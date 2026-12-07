@@ -12,7 +12,7 @@ class InsetGroup extends StatelessWidget {
     this.header,
     this.footer,
     this.separatorIndent = 56,
-    this.separatorEndIndent = 0,
+    this.separatorEndIndent = 16,
   });
 
   final List<Widget> children;
@@ -37,15 +37,18 @@ class InsetGroup extends StatelessWidget {
               child: Column(
                 children: [
                   for (final (index, child) in children.indexed) ...[
-                    if (index > 0)
-                      Padding(
-                        padding: EdgeInsetsDirectional.only(
-                          start: separatorIndent,
-                          end: separatorEndIndent,
-                        ),
-                        child: Container(height: 0.5, color: colors.separator),
-                      ),
-                    child,
+                    Stack(
+                      children: [
+                        child,
+                        if (index > 0)
+                          PositionedDirectional(
+                            top: 0,
+                            start: separatorIndent,
+                            end: separatorEndIndent,
+                            child: const InsetDivider(),
+                          ),
+                      ],
+                    ),
                   ],
                 ],
               ),
@@ -65,11 +68,33 @@ class InsetGroup extends StatelessWidget {
   }
 }
 
+class InsetDivider extends StatelessWidget {
+  const InsetDivider({super.key});
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 0.8,
+    child: ColoredBox(
+      color: Theme.of(context).brightness == Brightness.light
+          ? const Color(0xFFE7E7E8)
+          : const Color(0xFF38383B),
+    ),
+  );
+}
+
 /// A section title such as "Pinned" or "Today", with an optional collapse chevron.
 class SectionHeader extends StatelessWidget {
-  const SectionHeader({super.key, required this.title, this.collapsed, this.onToggle});
+  const SectionHeader({
+    super.key,
+    required this.title,
+    this.collapsed,
+    this.onToggle,
+    this.chevronColor,
+    this.padding = const EdgeInsets.fromLTRB(4, 8, 4, 8),
+  });
 
   final String title;
+  final Color? chevronColor;
+  final EdgeInsets padding;
   final bool? collapsed;
   final VoidCallback? onToggle;
 
@@ -80,7 +105,7 @@ class SectionHeader extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onToggle,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+        padding: padding,
         child: Row(
           children: [
             Expanded(
@@ -93,7 +118,11 @@ class SectionHeader extends StatelessWidget {
               AnimatedRotation(
                 turns: collapsed! ? -0.25 : 0,
                 duration: const Duration(milliseconds: 200),
-                child: Icon(NotesIcons.chevronDown, size: 18, color: colors.accent),
+                child: Icon(
+                  NotesIcons.chevronDown,
+                  size: chevronColor == null ? 18 : 16,
+                  color: chevronColor ?? colors.accent,
+                ),
               ),
           ],
         ),
@@ -115,6 +144,7 @@ class ListRow extends StatefulWidget {
     this.onTap,
     this.chevron = true,
     this.titleColor,
+    this.subtitle,
     this.trailing,
   }) : assert(icon == null || leading == null);
 
@@ -129,6 +159,7 @@ class ListRow extends StatefulWidget {
   final VoidCallback? onTap;
   final bool chevron;
   final Color? titleColor;
+  final String? subtitle;
   final Widget? trailing;
 
   @override
@@ -151,7 +182,9 @@ class _ListRowState extends State<ListRow> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         color: _pressed ? colors.cellPressed : colors.cell,
-        constraints: const BoxConstraints(minHeight: NotesMetrics.rowHeight),
+        constraints: BoxConstraints(
+          minHeight: widget.subtitle == null ? NotesMetrics.rowHeight : 70,
+        ),
         padding: EdgeInsetsDirectional.fromSTEB(
           16 + widget.indent,
           verticalPadding,
@@ -169,11 +202,22 @@ class _ListRowState extends State<ListRow> {
               const SizedBox(width: 12),
             ],
             Expanded(
-              child: Text(
-                widget.title,
-                style: NotesText.body.copyWith(color: widget.titleColor ?? colors.label),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.title,
+                    style: NotesText.body.copyWith(color: widget.titleColor ?? colors.label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (widget.subtitle != null)
+                    Text(
+                      widget.subtitle!,
+                      style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+                    ),
+                ],
               ),
             ),
             if (widget.value != null)
@@ -181,14 +225,24 @@ class _ListRowState extends State<ListRow> {
                 padding: const EdgeInsets.only(left: 8),
                 child: Text(
                   widget.value!,
-                  style: NotesText.body.copyWith(color: colors.secondaryLabel),
+                  style: NotesText.body.copyWith(
+                    color: Theme.of(context).brightness == Brightness.light
+                        ? const Color(0xFF848488)
+                        : const Color(0xFF9E9EA6),
+                  ),
                 ),
               ),
             ?widget.trailing,
             if (widget.chevron && widget.onTap != null)
               Padding(
                 padding: const EdgeInsets.only(left: 8),
-                child: Icon(NotesIcons.chevron, size: 16, color: colors.tertiaryLabel),
+                child: Icon(
+                  NotesIcons.chevron,
+                  size: 16,
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? const Color(0xFFBFBFC1)
+                      : const Color(0xFF616165),
+                ),
               ),
           ],
         ),

@@ -16,6 +16,7 @@ class NotesPage extends StatefulWidget {
     this.trailing = const [],
     this.bottomBar,
     this.showBack = true,
+    this.titleInset = NotesMetrics.gutter + 4,
   });
 
   final String title;
@@ -25,6 +26,7 @@ class NotesPage extends StatefulWidget {
   final List<Widget> trailing;
   final Widget? bottomBar;
   final bool showBack;
+  final double titleInset;
 
   @override
   State<NotesPage> createState() => _NotesPageState();
@@ -40,7 +42,7 @@ class _NotesPageState extends State<NotesPage> {
     super.initState();
     _scroll.addListener(() {
       _collapsed.value = _scroll.offset > 44;
-      _offset.value = _scroll.offset;
+      _offset.value = _scroll.offset.clamp(0.0, 24.0);
     });
   }
 
@@ -79,7 +81,11 @@ class _NotesPageState extends State<NotesPage> {
                 child: SizedBox(height: padding.top + barTop + NotesMetrics.iconButton + 8),
               ),
               SliverToBoxAdapter(
-                child: _LargeTitle(title: widget.title, subtitle: widget.subtitle),
+                child: _LargeTitle(
+                  title: widget.title,
+                  subtitle: widget.subtitle,
+                  inset: widget.titleInset,
+                ),
               ),
               ...widget.slivers,
               SliverToBoxAdapter(child: SizedBox(height: padding.bottom + 120)),
@@ -130,7 +136,8 @@ class _NotesPageState extends State<NotesPage> {
 }
 
 class _LargeTitle extends StatelessWidget {
-  const _LargeTitle({required this.title, this.subtitle});
+  const _LargeTitle({required this.title, this.subtitle, required this.inset});
+  final double inset;
 
   final String title;
   final String? subtitle;
@@ -139,7 +146,7 @@ class _LargeTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter + 4, 4, NotesMetrics.gutter, 12),
+      padding: EdgeInsets.fromLTRB(inset, 4, NotesMetrics.gutter, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

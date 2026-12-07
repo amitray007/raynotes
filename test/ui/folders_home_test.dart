@@ -1,0 +1,68 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:raynotes/app.dart';
+import 'package:raynotes/data/note_lock.dart';
+import 'package:raynotes/data/store.dart';
+import 'package:raynotes/sync/sync_engine.dart';
+import 'package:raynotes/theme/tokens.dart';
+import 'package:raynotes/ui/folders_screen.dart';
+import 'package:raynotes/ui/widgets/inset_group.dart';
+import 'package:sembast/sembast_memory.dart';
+
+void main() {
+  late NotesStore store;
+  setUp(() async {
+    final db = await newDatabaseFactoryMemory().openDatabase('home');
+    store = await NotesStore.open(db);
+    final parent = await store.createFolder('Work');
+    final child = await store.createFolder('Project', parentId: parent.id);
+    await store.createNote(folderId: child.id);
+    addTearDown(db.close);
+  });
+  testWidgets('folder counts and nested disclosure survive a section collapse', (tester) async {
+    final locker = NoteLocker();
+    addTearDown(locker.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        store: store,
+        sync: SyncEngine(store),
+        locker: locker,
+        child: MaterialApp(
+          theme: notesTheme(Brightness.light),
+          builder: (context, child) =>
+              lg.GlassAccessibilityScope(reduceTransparency: true, child: child!),
+          home: const FoldersScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rows = tester.widgetList<ListRow>(find.byType(ListRow));
+    expect(rows.map((row) => row.title).take(4), ['Notes', 'Work', 'Project', 'All Notes']);
+    expect(rows.firstWhere((row) => row.title == 'Project').value, '1');
+
+    await tester.tap(find.byTooltip('Collapse Work'));
+    await tester.pumpAndSettle();
+    expect(find.text('Project').hitTestable(), findsNothing);
+    await tester.tap(find.text('All Folders'));
+    await tester.pumpAndSettle();
+    expect(find.text('Work').hitTestable(), findsNothing);
+    expect(find.text('All Notes').hitTestable(), findsNothing);
+    await tester.tap(find.text('All Folders'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Expand Work'), findsOneWidget);
+    expect(find.text('Project').hitTestable(), findsNothing);
+    await tester.tap(find.byTooltip('Expand Work'));
+    await tester.pumpAndSettle();
+    expect(find.text('Project').hitTestable(), findsOneWidget);
+    await tester.drag(find.text('Project'), const Offset(-320, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Move').hitTestable(), findsOneWidget);
+    expect(find.text('Delete').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Move'));
+    await tester.pumpAndSettle();
+    expect(find.text('Move Folder'), findsOneWidget);
+    expect(find.text('All Folders').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

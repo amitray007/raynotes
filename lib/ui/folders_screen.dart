@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -27,13 +30,16 @@ class FoldersScreen extends StatefulWidget {
 }
 
 class _FoldersScreenState extends State<FoldersScreen> {
-  bool _collapsed = false;
+  // Cache each stretch of rows as one paint layer while the glass bars move
+  // over it. Longer outlines still build in bounded groups as they scroll.
+  static const _rootsPerGroup = 16;
+  final _collapsed = ValueNotifier(false);
   bool _editing = false;
   final _collapsedFolders = <String>{};
   NotesStore? _store;
-  late Stream<FolderTree> _folders;
-  late Stream<List<Note>> _notes;
-  late Stream<List<Note>> _trash;
+  late Stream<List<_Branch>> _folders;
+  late Stream<_Counts> _notes;
+  late Stream<int> _trash;
 
   @override
   void didChangeDependencies() {
@@ -41,9 +47,15 @@ class _FoldersScreenState extends State<FoldersScreen> {
     final store = AppScope.of(context).store;
     if (identical(store, _store)) return;
     _store = store;
-    _folders = store.watchFolders().map(FolderTree.new);
-    _notes = store.watchNotes();
-    _trash = store.watchNotes(trash: true);
+    _folders = store.watchFolders().map(_outline);
+    _notes = store.watchNotes().map(_Counts.new);
+    _trash = store.watchNotes(trash: true).map((rows) => rows.length);
+  }
+
+  @override
+  void dispose() {
+    _collapsed.dispose();
+    super.dispose();
   }
 
   Widget _dim(Widget row) =>
@@ -52,29 +64,27 @@ class _FoldersScreenState extends State<FoldersScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    return StreamBuilder<FolderTree>(
+    return StreamBuilder<List<_Branch>>(
       stream: _folders,
-      builder: (context, folderSnap) => StreamBuilder<List<Note>>(
+      builder: (context, folderSnap) => StreamBuilder<_Counts>(
         stream: _notes,
-        builder: (context, noteSnap) => StreamBuilder<List<Note>>(
+        builder: (context, noteSnap) => StreamBuilder<int>(
           stream: _trash,
           builder: (context, trashSnap) {
-            final tree = folderSnap.data;
-            final notes = noteSnap.data ?? const <Note>[];
-            final counts = <String, int>{};
-            for (final n in notes) {
-              counts[n.folderId] = (counts[n.folderId] ?? 0) + 1;
-            }
-            final tags = (notes.expand((n) => n.tags).toSet().toList()..sort());
+            final roots = folderSnap.data ?? const <_Branch>[];
+            final counts = noteSnap.data;
+            final tags = counts?.tags ?? const <String>[];
             return NotesPage(
               title: 'Folders',
               showBack: false,
+              titleInset: NotesMetrics.gutter,
               trailing: [
                 GlassIconButton(
                   icon: NotesIcons.newFolder,
                   label: 'New Folder',
                   onPressed: () => openFolderEditor(context),
                 ),
+                const SizedBox(width: 12),
                 if (_editing)
                   GlassIconButton(
                     icon: NotesIcons.done,
@@ -83,90 +93,115 @@ class _FoldersScreenState extends State<FoldersScreen> {
                     onPressed: () => setState(() => _editing = false),
                   )
                 else
-                  GlassTextButton(label: 'Edit', onPressed: () => setState(() => _editing = true)),
+                  SizedBox(
+                    width: 63,
+                    child: GlassTextButton(
+                      label: 'Edit',
+                      onPressed: () => setState(() => _editing = true),
+                    ),
+                  ),
               ],
               slivers: [
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
-                    child: SectionHeader(
-                      title: 'All Folders',
-                      collapsed: _collapsed,
-                      onToggle: () => setState(() => _collapsed = !_collapsed),
+                    child: ValueListenableBuilder(
+                      valueListenable: _collapsed,
+                      builder: (context, collapsed, _) => SectionHeader(
+                        title: 'All Folders',
+                        chevronColor: Theme.of(context).brightness == Brightness.light
+                            ? const Color(0xFF7F7F85)
+                            : const Color(0xFF94949A),
+                        padding: const EdgeInsets.fromLTRB(0, 4, 16, 9),
+                        collapsed: collapsed,
+                        onToggle: () => _collapsed.value = !collapsed,
+                      ),
                     ),
                   ),
                 ),
-                if (!_collapsed) ...[
-                  SliverToBoxAdapter(
-                    child: InsetGroup(
-                      separatorEndIndent: 16,
-                      children: [
-                        _dim(
-                          ListRow(
-                            title: 'All Notes',
-                            icon: NotesIcons.allNotes,
-                            value: '${notes.length}',
-                            onTap: _editing ? null : () => _push(context, const AllNotesScope()),
-                          ),
-                        ),
-                        if (tree != null)
-                          for (final (:folder, :depth) in tree.rows(collapsed: _collapsedFolders))
-                            _FolderTile(
-                              key: ValueKey(folder.id),
-                              folder: folder,
-                              depth: depth,
-                              count: counts[folder.id] ?? 0,
-                              editing: _editing,
-                              collapsed: _collapsedFolders.contains(folder.id),
-                              onToggle: tree.hasChildren(folder.id)
-                                  ? () => _toggleFolder(folder.id)
-                                  : null,
-                              onOpen: () => _push(context, FolderScope(folder)),
-                              onAction: (action) => _folderAction(
-                                context,
-                                folder,
-                                action,
-                                count: counts[folder.id] ?? 0,
-                                hasChildren: tree.hasChildren(folder.id),
-                              ),
-                            ),
-                      ],
-                    ),
+                ValueListenableBuilder(
+                  valueListenable: _collapsed,
+                  builder: (context, collapsed, child) => TweenAnimationBuilder<double>(
+                    tween: Tween(end: collapsed ? 0 : 1),
+                    duration: _duration(context),
+                    curve: Curves.easeInOutCubic,
+                    builder: (context, extent, child) =>
+                        _RevealSliver(extent: extent, child: child!),
+                    child: child,
                   ),
-                  SliverToBoxAdapter(
-                    child: InsetGroup(
-                      children: [
-                        _dim(
-                          ListRow(
-                            title: 'Pinned',
-                            icon: NotesIcons.pin,
-                            value: '${notes.where((n) => n.pinned).length}',
-                            onTap: _editing ? null : () => _push(context, const PinnedScope()),
-                          ),
+                  child: SliverMainAxisGroup(
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+                        sliver: SliverList.builder(
+                          itemCount: (roots.length / _rootsPerGroup).ceil(),
+                          itemBuilder: (context, index) {
+                            final start = index * _rootsPerGroup;
+                            final end = math.min(roots.length, start + _rootsPerGroup);
+                            return ClipRRect(
+                              borderRadius: BorderRadius.vertical(
+                                top: start == 0
+                                    ? const Radius.circular(NotesMetrics.groupRadius)
+                                    : Radius.zero,
+                                bottom: end == roots.length
+                                    ? const Radius.circular(NotesMetrics.groupRadius)
+                                    : Radius.zero,
+                              ),
+                              child: Column(
+                                children: [
+                                  for (var i = start; i < end; i++)
+                                    _branch(context, roots[i], 0, i == 0, counts),
+                                ],
+                              ),
+                            );
+                          },
                         ),
-                        _dim(
-                          ListRow(
-                            title: 'Recently Deleted',
-                            icon: NotesIcons.trash,
-                            value: '${trashSnap.data?.length ?? 0}',
-                            onTap: _editing ? null : () => _push(context, const TrashScope()),
-                          ),
-                        ),
-                        _dim(
-                          ListRow(
-                            title: 'Settings',
-                            icon: NotesIcons.settings,
-                            onTap: _editing
-                                ? null
-                                : () => Navigator.of(context).push(
+                      ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 30),
+                          child: InsetGroup(
+                            children: [
+                              _dim(
+                                ListRow(
+                                  title: 'All Notes',
+                                  icon: NotesIcons.allNotes,
+                                  value: _editing ? null : '${counts?.total ?? 0}',
+                                  onTap: () => _push(context, const AllNotesScope()),
+                                ),
+                              ),
+                              _dim(
+                                ListRow(
+                                  title: 'Pinned',
+                                  icon: NotesIcons.pin,
+                                  value: _editing ? null : '${counts?.pinned ?? 0}',
+                                  onTap: () => _push(context, const PinnedScope()),
+                                ),
+                              ),
+                              _dim(
+                                ListRow(
+                                  title: 'Recently Deleted',
+                                  icon: NotesIcons.trash,
+                                  value: _editing ? null : '${trashSnap.data ?? 0}',
+                                  onTap: () => _push(context, const TrashScope()),
+                                ),
+                              ),
+                              _dim(
+                                ListRow(
+                                  title: 'Settings',
+                                  icon: NotesIcons.settings,
+                                  onTap: () => Navigator.of(context).push(
                                     MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
                                   ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
                 if (tags.isNotEmpty)
                   SliverToBoxAdapter(
                     child: Padding(
@@ -207,9 +242,45 @@ class _FoldersScreenState extends State<FoldersScreen> {
   void _push(BuildContext context, NotesScope scope) =>
       Navigator.of(context).push(notesRoute(scope));
 
-  void _toggleFolder(String id) => setState(() {
-    if (!_collapsedFolders.remove(id)) _collapsedFolders.add(id);
-  });
+  Widget _branch(BuildContext context, _Branch branch, int depth, bool first, _Counts? counts) {
+    final folder = branch.folder;
+    final count = counts?.byFolder[folder.id] ?? 0;
+    Widget tile(bool collapsed, VoidCallback? toggle) => Stack(
+      children: [
+        _FolderTile(
+          folder: folder,
+          depth: depth,
+          count: count,
+          editing: _editing,
+          collapsed: collapsed,
+          onToggle: toggle,
+          onOpen: () => _push(context, FolderScope(folder)),
+          onAction: (action) => _folderAction(
+            context,
+            folder,
+            action,
+            count: count,
+            hasChildren: branch.children.isNotEmpty,
+          ),
+        ),
+        if (!first) const Positioned(top: 0, left: 56, right: 16, child: InsetDivider()),
+      ],
+    );
+    if (branch.children.isEmpty) {
+      return KeyedSubtree(key: ValueKey(folder.id), child: tile(false, null));
+    }
+    return _FolderBranch(
+      key: ValueKey(folder.id),
+      id: folder.id,
+      collapsed: _collapsedFolders,
+      tile: tile,
+      children: Column(
+        children: [
+          for (final child in branch.children) _branch(context, child, depth + 1, false, counts),
+        ],
+      ),
+    );
+  }
 
   void _folderAction(
     BuildContext context,
@@ -221,8 +292,6 @@ class _FoldersScreenState extends State<FoldersScreen> {
     switch (action) {
       case _FolderAction.edit:
         openFolderEditor(context, folder: folder);
-      case _FolderAction.add:
-        openFolderEditor(context, parentId: folder.id);
       case _FolderAction.move:
         openMoveFolder(context, folder, count);
       case _FolderAction.delete:
@@ -246,10 +315,191 @@ class _FoldersScreenState extends State<FoldersScreen> {
   }
 }
 
-enum _FolderAction { edit, add, move, delete }
+Duration _duration(BuildContext context) =>
+    lg.GlassAccessibilityData.of(context).reduceMotion || MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : const Duration(milliseconds: 280);
+
+class _Counts {
+  _Counts(List<Note> notes) : total = notes.length {
+    final unique = <String>{};
+    for (final note in notes) {
+      byFolder.update(note.folderId, (n) => n + 1, ifAbsent: () => 1);
+      if (note.pinned) pinned++;
+      unique.addAll(note.tags);
+    }
+    tags = unique.toList()..sort();
+  }
+  final int total;
+  final byFolder = <String, int>{};
+  int pinned = 0;
+  late final List<String> tags;
+}
+
+class _Branch {
+  _Branch(this.folder);
+  final Folder folder;
+  final children = <_Branch>[];
+}
+
+List<_Branch> _outline(List<Folder> folders) {
+  final roots = <_Branch>[];
+  final path = <_Branch>[];
+  for (final (:folder, :depth) in FolderTree(folders).rows()) {
+    path.length = depth;
+    final node = _Branch(folder);
+    (path.isEmpty ? roots : path.last.children).add(node);
+    path.add(node);
+  }
+  return roots;
+}
+
+class _FolderBranch extends StatefulWidget {
+  const _FolderBranch({
+    super.key,
+    required this.id,
+    required this.collapsed,
+    required this.tile,
+    required this.children,
+  });
+  final String id;
+  final Set<String> collapsed;
+  final Widget Function(bool, VoidCallback?) tile;
+  final Widget children;
+  @override
+  State<_FolderBranch> createState() => _FolderBranchState();
+}
+
+class _FolderBranchState extends State<_FolderBranch> with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    value: widget.collapsed.contains(widget.id) ? 0 : 1,
+  );
+  late final _reveal = CurvedAnimation(parent: _controller, curve: Curves.easeInOutCubic);
+  @override
+  void dispose() {
+    _reveal.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    _controller.duration = _duration(context);
+    setState(() {
+      if (widget.collapsed.remove(widget.id)) {
+        _controller.forward();
+      } else {
+        widget.collapsed.add(widget.id);
+        _controller.reverse();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = widget.id;
+    final folded = widget.collapsed.contains(id);
+    return Column(
+      children: [
+        widget.tile(folded, _toggle),
+        SizeTransition(
+          sizeFactor: _reveal,
+          alignment: Alignment.bottomCenter,
+          child: IgnorePointer(
+            ignoring: folded,
+            child: ExcludeSemantics(
+              excluding: folded,
+              child: RepaintBoundary(child: widget.children),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Slides the visible cards behind their header. The lazy list keeps its
+/// viewport constraints and paint layers throughout the disclosure animation.
+class _RevealSliver extends SingleChildRenderObjectWidget {
+  const _RevealSliver({required this.extent, required Widget child}) : super(child: child);
+  final double extent;
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderReveal(extent);
+  @override
+  void updateRenderObject(BuildContext context, _RenderReveal renderObject) =>
+      renderObject.extent = extent;
+}
+
+class _RenderReveal extends RenderProxySliver {
+  _RenderReveal(this._extent);
+  double _extent;
+  double _shift = 0;
+
+  set extent(double value) {
+    if (value == _extent) return;
+    if (_extent == 1 || value == 1) markNeedsSemanticsUpdate();
+    _extent = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    if (_extent == 0) {
+      geometry = SliverGeometry.zero;
+      return;
+    }
+    super.performLayout();
+    if (_extent == 1 || geometry!.scrollOffsetCorrection != null) return;
+    final visible = math.min(geometry!.scrollExtent, constraints.remainingPaintExtent);
+    final height = visible * _extent;
+    _shift = visible - height;
+    final paint = calculatePaintOffset(constraints, from: 0, to: height);
+    geometry = SliverGeometry(
+      scrollExtent: height,
+      paintExtent: paint,
+      maxPaintExtent: height,
+      cacheExtent: calculateCacheOffset(constraints, from: 0, to: height),
+      hasVisualOverflow: true,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_extent == 0) return;
+    if (_extent == 1) {
+      super.paint(context, offset);
+    } else {
+      context.pushClipRect(
+        needsCompositing,
+        offset,
+        Offset.zero & Size(constraints.crossAxisExtent, geometry!.paintExtent),
+        (context, origin) => super.paint(context, origin - Offset(0, _shift)),
+      );
+    }
+  }
+
+  @override
+  bool hitTestChildren(
+    SliverHitTestResult result, {
+    required double mainAxisPosition,
+    required double crossAxisPosition,
+  }) =>
+      _extent == 1 &&
+      super.hitTestChildren(
+        result,
+        mainAxisPosition: mainAxisPosition,
+        crossAxisPosition: crossAxisPosition,
+      );
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    if (_extent == 1) super.visitChildrenForSemantics(visitor);
+  }
+}
+
+enum _FolderAction { edit, move, delete }
 
 const _edit = MenuAction(_FolderAction.edit, 'Edit Folder', icon: CupertinoIcons.pencil);
-const _add = MenuAction(_FolderAction.add, 'Add Folder', icon: NotesIcons.newFolder);
 const _move = MenuAction(_FolderAction.move, 'Move Folder', icon: NotesIcons.move);
 const _remove = MenuAction(
   _FolderAction.delete,
@@ -260,7 +510,6 @@ const _remove = MenuAction(
 
 class _FolderTile extends StatelessWidget {
   const _FolderTile({
-    super.key,
     required this.folder,
     required this.depth,
     required this.count,
@@ -284,12 +533,13 @@ class _FolderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final locked = folder.id == defaultFolderId;
+    const actions = [_move, _edit, _remove];
     final row = ListRow(
       title: folder.name,
-      value: '$count',
+      value: editing ? null : '$count',
       indent: folderIndent(depth),
       leading: FolderGlyph(appearance: folder.appearance),
-      onTap: editing ? null : onOpen,
+      onTap: editing && !locked ? null : onOpen,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -299,15 +549,15 @@ class _FolderTile extends StatelessWidget {
               onPressed: onToggle,
               constraints: const BoxConstraints.tightFor(width: 44, height: 44),
               padding: EdgeInsets.zero,
-              icon: Icon(
-                collapsed ? NotesIcons.chevron : NotesIcons.chevronDown,
-                size: 15,
-                color: colors.accent,
+              icon: AnimatedRotation(
+                turns: collapsed ? -0.25 : 0,
+                duration: _duration(context),
+                child: Icon(NotesIcons.chevronDown, size: 15, color: colors.secondaryLabel),
               ),
             ),
-          if (editing)
+          if (editing && !locked)
             ActionMenu<_FolderAction>(
-              actions: locked ? const [_edit, _add] : const [_move, _edit, _add, _remove],
+              actions: actions,
               onSelected: onAction,
               builder: (context, open) => IconButton(
                 tooltip: 'Folder options',
@@ -328,11 +578,14 @@ class _FolderTile extends StatelessWidget {
         ],
       ),
     );
+    if (locked) return editing ? Opacity(opacity: 0.4, child: IgnorePointer(child: row)) : row;
     if (editing) return row;
-    final actions = locked ? const [_edit, _add] : const [_move, _edit, _remove];
     final preview = lg.GlassContextMenu(
       longPressDuration: const Duration(milliseconds: 450),
       originSlotColor: colors.groupedBackground,
+      quality: overlayGlassQuality,
+      backdropBlur: 2,
+      previewBorderRadius: NotesMetrics.groupRadius,
       previewBuilder: (context) => _FolderPreview(folder: folder, count: count),
       actions: [
         for (final action in actions)
@@ -345,19 +598,19 @@ class _FolderTile extends StatelessWidget {
       ],
       child: row,
     );
-    if (locked) return preview;
     return Slidable(
       key: ValueKey('swipe-${folder.id}'),
       endActionPane: ActionPane(
         motion: const BehindMotion(),
-        extentRatio: (270 / (MediaQuery.sizeOf(context).width - NotesMetrics.gutter * 2)).clamp(
+        extentRatio: (313 / (MediaQuery.sizeOf(context).width - NotesMetrics.gutter * 2)).clamp(
           0.0,
           0.92,
         ),
         children: [
+          const SizedBox(width: 5),
           for (final (action, label, color) in const [
             (_edit, 'Edit', Color(0xFFF59626)),
-            (_move, 'Move', Color(0xFF625CDB)),
+            (_move, 'Move', Color(0xFF787AFF)),
             (_remove, 'Delete', Color(0xFFFF383C)),
           ])
             _Pill(
@@ -366,6 +619,7 @@ class _FolderTile extends StatelessWidget {
               color: color,
               onTap: () => onAction(action.value),
             ),
+          const SizedBox(width: 5),
         ],
       ),
       child: preview,
@@ -394,16 +648,26 @@ class _Pill extends StatelessWidget {
               onTap();
             },
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 3),
+              margin: const EdgeInsets.symmetric(horizontal: 5),
+              width: double.infinity,
               height: 43,
               decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(22)),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 17, color: const Color(0xFFFFFFFF)),
-                  const SizedBox(width: 4),
-                  Text(label, style: NotesText.footnote.copyWith(color: const Color(0xFFFFFFFF))),
-                ],
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 17, color: const Color(0xFFFFFFFF)),
+                      const SizedBox(width: 4),
+                      Text(
+                        label,
+                        style: NotesText.footnote.copyWith(color: const Color(0xFFFFFFFF)),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -423,12 +687,13 @@ class _FolderPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final viewport = MediaQuery.sizeOf(context);
+    final safeHeight = viewport.height - MediaQuery.paddingOf(context).vertical;
     return Material(
       type: MaterialType.transparency,
       child: Container(
         width: (viewport.width - 32).clamp(0.0, 400.0),
-        height: (viewport.height * 0.38).clamp(128.0, 330.0),
-        padding: const EdgeInsets.all(24),
+        height: (safeHeight - 196).clamp(80.0, 372.0),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         decoration: BoxDecoration(
           color: colors.cell,
           borderRadius: BorderRadius.circular(NotesMetrics.groupRadius),
@@ -437,14 +702,20 @@ class _FolderPreview extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: Center(child: FolderGlyph(appearance: folder.appearance, size: 72)),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: FolderGlyph(appearance: folder.appearance, size: 96),
+                ),
+              ),
             ),
             Text(
               folder.name,
-              style: NotesText.title2.copyWith(color: colors.label),
+              style: NotesText.body.copyWith(color: colors.label, fontWeight: FontWeight.w500),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
+            const SizedBox(height: 2),
             Text(
               count == 0 ? 'No Notes' : '$count ${count == 1 ? 'Note' : 'Notes'}',
               style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),

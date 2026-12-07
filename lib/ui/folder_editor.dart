@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import '../app.dart';
 import '../data/models.dart';
 import '../theme/tokens.dart';
+import 'folder_emoji.dart';
 import 'widgets/chrome_bar.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/folder_glyph.dart';
@@ -137,6 +138,7 @@ class _FolderEditorState extends State<_FolderEditor> {
   bool _customizing = false;
   late bool _emojiMode = _appearance.emoji != null;
   int _emojiCategory = 0;
+  final _emojiByCategory = <int, List<String>>{};
 
   @override
   void dispose() {
@@ -166,11 +168,7 @@ class _FolderEditorState extends State<_FolderEditor> {
         if (!didPop && _customizing) _customize(false);
       },
       child: FolderPage(
-        title: _customizing
-            ? 'Customize Folder'
-            : widget.folder == null
-            ? 'New Folder'
-            : 'Edit Folder',
+        title: widget.folder == null ? 'New Folder' : 'Edit Folder',
         onBack: _customizing ? () => _customize(false) : null,
         done: ValueListenableBuilder(
           valueListenable: _name,
@@ -185,7 +183,7 @@ class _FolderEditorState extends State<_FolderEditor> {
           if (_customizing)
             Padding(
               padding: const EdgeInsets.only(bottom: 22),
-              child: Center(child: FolderGlyph(appearance: _appearance, size: 72)),
+              child: Center(child: FolderGlyph(appearance: _appearance, size: 64)),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 16),
@@ -193,18 +191,17 @@ class _FolderEditorState extends State<_FolderEditor> {
               key: ValueKey(_customizing),
               controller: _name,
               placeholder: 'Name',
+              placeholderStyle: NotesText.body.copyWith(color: colors.tertiaryLabel),
               autofocus: widget.folder == null && !_customizing,
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _submit(),
-              clearButtonMode: _customizing
-                  ? OverlayVisibilityMode.editing
-                  : OverlayVisibilityMode.never,
+              clearButtonMode: OverlayVisibilityMode.editing,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
               style: NotesText.body.copyWith(color: colors.label),
               decoration: BoxDecoration(
                 color: colors.cell,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(26),
               ),
             ),
           ),
@@ -215,6 +212,7 @@ class _FolderEditorState extends State<_FolderEditor> {
               children: [
                 ListRow(
                   title: 'Customize',
+                  subtitle: "Choose the folder's icon and color",
                   leading: FolderGlyph(appearance: _appearance),
                   onTap: () => _customize(true),
                 ),
@@ -228,7 +226,17 @@ class _FolderEditorState extends State<_FolderEditor> {
   List<Widget> _customization(NotesColors colors) {
     final appearance = _appearance;
     final tint = folderTint(context, appearance.color);
-    final emoji = _emojiGroups.values.elementAt(_emojiCategory);
+    final emoji = _emojiMode
+        ? _emojiByCategory.putIfAbsent(
+            _emojiCategory,
+            () => folderEmoji.values.elementAt(_emojiCategory).split(' '),
+          )
+        : const <String>[];
+    final customized =
+        appearance.icon != null ||
+        appearance.emoji != null ||
+        appearance.color != null ||
+        appearance.background;
     return [
       InsetGroup(
         separatorIndent: 16,
@@ -254,7 +262,7 @@ class _FolderEditorState extends State<_FolderEditor> {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final swatchesPerRow = constraints.maxWidth >= 352 ? 8 : 4;
+                final swatchesPerRow = constraints.maxWidth >= 320 ? 8 : 4;
                 final width = constraints.maxWidth / swatchesPerRow;
                 return Wrap(
                   children: [
@@ -299,62 +307,97 @@ class _FolderEditorState extends State<_FolderEditor> {
       if (_emojiMode)
         Padding(
           padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 12, NotesMetrics.gutter, 0),
-          child: lg.GlassSegmentedControl(
-            segments: [for (final group in _emojiGroups.keys) lg.GlassSegment(label: group)],
-            selectedIndex: _emojiCategory,
-            onSegmentSelected: (index) => setState(() => _emojiCategory = index),
+          child: Row(
+            children: [
+              for (final (i, group) in folderEmoji.keys.indexed)
+                Expanded(
+                  child: IconButton(
+                    tooltip: group,
+                    isSelected: i == _emojiCategory,
+                    onPressed: () => setState(() => _emojiCategory = i),
+                    padding: EdgeInsets.zero,
+                    icon: Icon(
+                      _categoryIcons[i],
+                      size: 17,
+                      color: i == _emojiCategory ? tint : colors.secondaryLabel,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 12, NotesMetrics.gutter, 16),
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            if (_emojiMode)
-              for (final value in emoji)
-                _PickerTile(
-                  label: value,
-                  selected: value == appearance.emoji,
-                  tint: tint,
-                  onTap: () => _setAppearance(
-                    FolderAppearance(
-                      emoji: value,
-                      color: appearance.color,
-                      background: appearance.background,
-                    ),
+        child: _emojiMode
+            ? SizedBox(
+                height: 192,
+                child: GridView.builder(
+                  key: ValueKey(_emojiCategory),
+                  primary: false,
+                  itemCount: emoji.length,
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 46,
                   ),
-                  child: Text(value, style: const TextStyle(fontSize: 23)),
-                )
-            else
-              for (final entry in folderIcons.entries)
-                _PickerTile(
-                  label: entry.value.label,
-                  selected: appearance.emoji == null && (appearance.icon ?? 'folder') == entry.key,
-                  tint: tint,
-                  onTap: () => _setAppearance(
-                    FolderAppearance(
-                      icon: entry.key,
-                      color: appearance.color,
-                      background: appearance.background,
-                    ),
-                  ),
-                  child: Icon(entry.value.icon, size: 23, color: tint),
+                  itemBuilder: (context, index) {
+                    final value = emoji[index];
+                    return Semantics(
+                      button: true,
+                      selected: value == appearance.emoji,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _setAppearance(
+                          FolderAppearance(
+                            emoji: value,
+                            color: appearance.color,
+                            background: appearance.background,
+                          ),
+                        ),
+                        child: Center(child: Text(value, style: const TextStyle(fontSize: 24))),
+                      ),
+                    );
+                  },
                 ),
-          ],
-        ),
+              )
+            : SizedBox(
+                height: 52,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: folderIcons.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (context, index) {
+                    final entry = folderIcons.entries.elementAt(index);
+                    return _PickerTile(
+                      size: 52,
+                      label: entry.value.label,
+                      selected:
+                          appearance.emoji == null && (appearance.icon ?? 'folder') == entry.key,
+                      tint: tint,
+                      onTap: () => _setAppearance(
+                        FolderAppearance(
+                          icon: entry.key,
+                          color: appearance.color,
+                          background: appearance.background,
+                        ),
+                      ),
+                      child: Icon(entry.value.icon, size: 23, color: tint),
+                    );
+                  },
+                ),
+              ),
       ),
       InsetGroup(
         children: [
           ListRow(
             title: 'Restore Defaults',
-            titleColor: colors.accent,
+            titleColor: customized ? colors.accent : colors.tertiaryLabel,
             chevron: false,
-            onTap: () => setState(() {
-              _appearance = const FolderAppearance();
-              _emojiMode = false;
-              _emojiCategory = 0;
-            }),
+            onTap: !customized
+                ? null
+                : () => setState(() {
+                    _appearance = const FolderAppearance();
+                    _emojiMode = false;
+                    _emojiCategory = 0;
+                  }),
           ),
         ],
       ),
@@ -389,8 +432,8 @@ class _ColorSwatch extends StatelessWidget {
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
         icon: Container(
-          width: 28,
-          height: 28,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: color,
@@ -411,6 +454,7 @@ class _PickerTile extends StatelessWidget {
     required this.tint,
     required this.onTap,
     required this.child,
+    this.size = 44,
   });
 
   final String label;
@@ -418,6 +462,7 @@ class _PickerTile extends StatelessWidget {
   final Color tint;
   final VoidCallback onTap;
   final Widget child;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -427,7 +472,7 @@ class _PickerTile extends StatelessWidget {
         tooltip: label,
         isSelected: selected,
         style: IconButton.styleFrom(
-          fixedSize: const Size.square(44),
+          fixedSize: Size.square(size),
           padding: EdgeInsets.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           backgroundColor: NotesColors.of(context).cell,
@@ -443,9 +488,14 @@ class _PickerTile extends StatelessWidget {
   }
 }
 
-const _emojiGroups = {
-  'Faces': ['😀', '😊', '😂', '🥰', '😎', '🤔', '🤩', '🥳', '😴', '😇', '🙃', '🤓', '🫠', '🥹'],
-  'Nature': ['🌱', '🌿', '🌻', '🌵', '🌲', '🍁', '🌈', '☀️', '🌙', '⭐', '🌊', '🐈', '🐕', '🦋'],
-  'Food': ['🍎', '🍋', '🍓', '🥑', '🍕', '🍜', '🧁', '🍰', '☕', '🫖', '🥐', '🍪', '🍣', '🍦'],
-  'Objects': ['📚', '📝', '📌', '🎨', '🎵', '🎮', '🎯', '💡', '💼', '🎁', '✈️', '🏠', '🔑', '🧭'],
-};
+const _categoryIcons = [
+  Icons.sentiment_satisfied_alt,
+  Icons.person_outline,
+  Icons.pets_outlined,
+  Icons.restaurant_outlined,
+  Icons.directions_car_outlined,
+  Icons.sports_soccer,
+  Icons.lightbulb_outline,
+  Icons.tag,
+  Icons.outlined_flag,
+];
