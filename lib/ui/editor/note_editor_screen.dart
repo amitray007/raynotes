@@ -11,6 +11,7 @@ import '../../theme/tokens.dart';
 import '../note_actions.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
+import 'attachments.dart';
 import 'editor_commands.dart';
 import 'editor_style.dart';
 import 'editor_toolbar.dart';
@@ -153,7 +154,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final empty =
         readNoteText(document).plainText.trim().isEmpty &&
         !hasChecklist(document) &&
-        !_hasBlock(document, const {'divider', 'table'});
+        !_hasBlock(document, const {'divider', 'table', 'image'});
     if (empty) {
       await scope.store.purgeNote(widget.noteId);
     } else if (_dirty) {
@@ -242,10 +243,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           formatOpen: _formatOpen,
                           onToggleFormat: () => setState(() => _formatOpen = !_formatOpen),
                           onDismiss: _done,
+                          onAttach: () => attachPhoto(context, editor),
                         )
                       : IdleToolbar(
                           onChecklist: () => _startEditingThen(toggleChecklist),
                           onTable: () => _startEditingThen(insertTable),
+                          onAttach: () {
+                            _editAtEnd();
+                            attachPhoto(context, editor);
+                          },
                           onCompose: () => createAndOpenNote(context, folderId: note.folderId),
                         ),
                 ),

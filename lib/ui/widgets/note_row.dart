@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../data/models.dart';
+import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
 import '../../theme/tokens.dart';
 import 'glass.dart';
@@ -56,6 +60,7 @@ class _NoteRowState extends State<NoteRow> {
     final note = widget.note;
     final now = widget.now ?? DateTime.now();
     final preview = note.preview.isEmpty ? 'No additional text' : note.preview;
+    final thumbnail = firstImage(note.document);
     final content = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),
@@ -67,42 +72,52 @@ class _NoteRowState extends State<NoteRow> {
         duration: const Duration(milliseconds: 150),
         color: _pressed ? colors.cellPressed : colors.cell,
         padding: const EdgeInsets.fromLTRB(20, 11, 16, 11),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Text(
-              note.title.isEmpty ? 'New Note' : note.title,
-              style: NotesText.headline.copyWith(color: colors.label),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 2),
-            Text.rich(
-              TextSpan(
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TextSpan(
-                    text: '${rowDate(note.updatedAt, now)}  ',
-                    style: TextStyle(color: colors.label.withValues(alpha: 0.75)),
-                  ),
-                  TextSpan(text: preview),
-                ],
-              ),
-              style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (widget.folderName != null) ...[
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Icon(NotesIcons.folder, size: 14, color: colors.secondaryLabel),
-                  const SizedBox(width: 4),
                   Text(
-                    widget.folderName!,
-                    style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+                    note.title.isEmpty ? 'New Note' : note.title,
+                    style: NotesText.headline.copyWith(color: colors.label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                  const SizedBox(height: 2),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${rowDate(note.updatedAt, now)}  ',
+                          style: TextStyle(color: colors.label.withValues(alpha: 0.75)),
+                        ),
+                        TextSpan(text: preview),
+                      ],
+                    ),
+                    style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (widget.folderName != null) ...[
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Icon(NotesIcons.folder, size: 14, color: colors.secondaryLabel),
+                        const SizedBox(width: 4),
+                        Text(
+                          widget.folderName!,
+                          style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
+            ),
+            if (thumbnail != null) ...[
+              const SizedBox(width: 12),
+              _Thumbnail(noteKey: '${note.id}:${note.updatedAt}', base64: thumbnail),
             ],
           ],
         ),
@@ -158,6 +173,46 @@ class _RoundAction extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A small rounded photo at the end of a row. Decoded bytes are kept per note
+/// version so scrolling does not decode the base64 again.
+class _Thumbnail extends StatelessWidget {
+  const _Thumbnail({required this.noteKey, required this.base64});
+
+  final String noteKey;
+  final String base64;
+
+  static final _cache = <String, Uint8List>{};
+
+  Uint8List? _bytes() {
+    final cached = _cache[noteKey];
+    if (cached != null) return cached;
+    try {
+      final bytes = base64Decode(base64);
+      if (_cache.length > 64) _cache.remove(_cache.keys.first);
+      return _cache[noteKey] = bytes;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _bytes();
+    if (bytes == null) return const SizedBox.shrink();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.memory(
+        bytes,
+        width: 48,
+        height: 48,
+        fit: BoxFit.cover,
+        cacheWidth: 144,
+        gaplessPlayback: true,
       ),
     );
   }

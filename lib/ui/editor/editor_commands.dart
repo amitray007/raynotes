@@ -92,6 +92,16 @@ Future<void> insertDivider(EditorState state) async {
   await state.apply(transaction);
 }
 
+/// Inserts a photo (base64 JPEG or PNG) below the current line.
+Future<void> insertImage(EditorState state, String base64) async {
+  final selection = state.selection;
+  final path = selection?.end.path ?? [state.document.root.children.length - 1];
+  final transaction = state.transaction
+    ..insertNodes(path.next, [imageNode(url: base64), paragraphNode()])
+    ..afterSelection = Selection.collapsed(Position(path: path.next.next));
+  await state.apply(transaction);
+}
+
 Future<void> insertTable(EditorState state) async {
   final selection = state.selection;
   if (selection == null) return;

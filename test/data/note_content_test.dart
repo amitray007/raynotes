@@ -76,4 +76,20 @@ void main() {
     expect(text.title.length, 120);
     expect(text.title.endsWith('…'), isTrue);
   });
+
+  test('the first photo is found for thumbnails', () {
+    final withPhoto = doc([
+      block('paragraph', 'Trip'),
+      {
+        'type': 'image',
+        'data': {'url': 'AAAA'},
+      },
+      {
+        'type': 'image',
+        'data': {'url': 'BBBB'},
+      },
+    ]);
+    expect(firstImage(withPhoto), 'AAAA');
+    expect(firstImage(doc([block('paragraph', 'No photo')])), isNull);
+  });
 }

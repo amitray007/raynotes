@@ -14,12 +14,14 @@ class KeyboardToolbar extends StatelessWidget {
     required this.formatOpen,
     required this.onToggleFormat,
     required this.onDismiss,
+    required this.onAttach,
   });
 
   final EditorState editor;
   final bool formatOpen;
   final VoidCallback onToggleFormat;
   final VoidCallback onDismiss;
+  final VoidCallback onAttach;
 
   @override
   Widget build(BuildContext context) {
@@ -61,7 +63,7 @@ class KeyboardToolbar extends StatelessWidget {
                   () => toggleChecklist(editor),
                 ),
                 _ToolButton.icon(CupertinoIcons.table, 'Table', () => insertTable(editor)),
-                _ToolButton.icon(CupertinoIcons.minus, 'Divider', () => insertDivider(editor)),
+                _ToolButton.icon(CupertinoIcons.paperclip, 'Attach Photo', onAttach),
                 _ToolButton.icon(
                   CupertinoIcons.list_bullet,
                   'Bulleted List',
@@ -150,6 +152,7 @@ class FormatPanel extends StatelessWidget {
                     'Block Quote',
                     () => toggleQuote(editor),
                   ),
+                  _ToolButton.icon(CupertinoIcons.minus, 'Divider', () => insertDivider(editor)),
                   _ToolButton.icon(
                     CupertinoIcons.decrease_indent,
                     'Decrease Indent',
@@ -183,11 +186,13 @@ class IdleToolbar extends StatelessWidget {
     super.key,
     required this.onChecklist,
     required this.onTable,
+    required this.onAttach,
     required this.onCompose,
   });
 
   final VoidCallback onChecklist;
   final VoidCallback onTable;
+  final VoidCallback onAttach;
   final VoidCallback onCompose;
 
   @override
@@ -204,6 +209,7 @@ class IdleToolbar extends StatelessWidget {
                 children: [
                   _ToolButton.icon(CupertinoIcons.checkmark_circle, 'Checklist', onChecklist),
                   _ToolButton.icon(CupertinoIcons.table, 'Table', onTable),
+                  _ToolButton.icon(CupertinoIcons.paperclip, 'Attach Photo', onAttach),
                 ],
               ),
             ),

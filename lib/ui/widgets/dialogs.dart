@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../../theme/tokens.dart';
 
@@ -100,6 +101,8 @@ Future<T?> showActionMenu<T>(
   String? title,
 }) {
   final colors = NotesColors.of(context);
+  // Sheets do not move above the keyboard, so it closes first.
+  SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
   return showCupertinoModalPopup<T>(
     context: context,
     builder: (context) => CupertinoActionSheet(
