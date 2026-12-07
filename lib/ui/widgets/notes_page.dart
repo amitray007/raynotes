@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../theme/tokens.dart';
 import 'glass.dart';
@@ -32,17 +33,22 @@ class NotesPage extends StatefulWidget {
 class _NotesPageState extends State<NotesPage> {
   final _scroll = ScrollController();
   final _collapsed = ValueNotifier(false);
+  final _offset = ValueNotifier(0.0);
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() => _collapsed.value = _scroll.offset > 44);
+    _scroll.addListener(() {
+      _collapsed.value = _scroll.offset > 44;
+      _offset.value = _scroll.offset;
+    });
   }
 
   @override
   void dispose() {
     _scroll.dispose();
     _collapsed.dispose();
+    _offset.dispose();
     super.dispose();
   }
 
@@ -79,7 +85,13 @@ class _NotesPageState extends State<NotesPage> {
               SliverToBoxAdapter(child: SizedBox(height: padding.bottom + 120)),
             ],
           ),
-          _EdgeFade(height: padding.top + barTop + NotesMetrics.iconButton + 12),
+          ValueListenableBuilder(
+            valueListenable: _offset,
+            builder: (context, offset, _) => _TopEdge(
+              fadeHeight: padding.top + barTop + NotesMetrics.iconButton + 12,
+              scrolled: offset,
+            ),
+          ),
           Positioned(
             top: padding.top + barTop,
             left: NotesMetrics.gutter,
@@ -177,12 +189,49 @@ class _InlineTitle extends StatelessWidget {
   }
 }
 
+/// The top edge over scrolled content. With transparency it is a progressive
+/// blur, strong at the top and gone 60 dp down, plus a light fade. With
+/// Reduce Transparency on it is the solid fade alone.
+class _TopEdge extends StatelessWidget {
+  const _TopEdge({required this.fadeHeight, required this.scrolled});
+
+  final double fadeHeight;
+  final double scrolled;
+
+  static const _blurHeight = 60.0;
+  static const _maxSigma = 14.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final solid = lg.GlassAccessibilityData.of(context).reduceTransparency;
+    final blur = !solid && scrolled > 0;
+    return Stack(
+      children: [
+        if (blur)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: _blurHeight,
+            child: IgnorePointer(
+              child: lg.ProgressiveBlur(maxSigma: _maxSigma * (scrolled / 24).clamp(0.0, 1.0)),
+            ),
+          ),
+        _EdgeFade(height: fadeHeight, strength: blur ? 0.3 : 1),
+      ],
+    );
+  }
+}
+
 /// The soft fade under floating bars that keeps scrolled content readable,
 /// standing in for the iOS scroll edge effect.
 class _EdgeFade extends StatelessWidget {
-  const _EdgeFade({required this.height});
+  const _EdgeFade({required this.height, this.strength = 1});
 
   final double height;
+
+  /// 1 is a solid fade; less lets more of the content show.
+  final double strength;
 
   @override
   Widget build(BuildContext context) {
@@ -199,8 +248,8 @@ class _EdgeFade extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                background,
-                background.withValues(alpha: 0.85),
+                background.withValues(alpha: strength),
+                background.withValues(alpha: 0.85 * strength),
                 background.withValues(alpha: 0),
               ],
               stops: const [0, 0.6, 1],

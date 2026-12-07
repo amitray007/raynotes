@@ -7,12 +7,9 @@ import '../app.dart';
 import '../data/models.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
-import 'note_actions.dart';
 import 'notes_screen.dart';
-import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'widgets/action_menu.dart';
-import 'widgets/bottom_bar.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
 import 'widgets/inset_group.dart';
@@ -70,10 +67,6 @@ class _FoldersScreenState extends State<FoldersScreen> {
                 else
                   GlassTextButton(label: 'Edit', onPressed: () => setState(() => _editing = true)),
               ],
-              bottomBar: SearchComposeBar(
-                onSearch: () => openSearch(context),
-                onCompose: () => createAndOpenNote(context),
-              ),
               slivers: [
                 SliverToBoxAdapter(
                   child: Padding(
@@ -183,8 +176,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
   }
 
   void _push(BuildContext context, NotesScope scope) =>
-      Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => NotesScreen(scope: scope)));
+      Navigator.of(context).push(notesRoute(scope));
 
   Future<void> _newFolder(BuildContext context) async {
     final scope = AppScope.of(context);

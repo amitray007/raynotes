@@ -141,9 +141,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ListRow(
                 title: '#$tag',
                 icon: CupertinoIcons.number,
-                onTap: () => Navigator.of(context).pushReplacement(
-                  MaterialPageRoute<void>(builder: (_) => NotesScreen(scope: TagScope(tag))),
-                ),
+                onTap: () => Navigator.of(context).pushReplacement(notesRoute(TagScope(tag))),
               ),
           ],
         ),

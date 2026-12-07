@@ -9,6 +9,8 @@ import 'sync/sync_engine.dart';
 import 'theme/tokens.dart';
 import 'ui/app_lock.dart';
 import 'ui/folders_screen.dart';
+import 'ui/glass_gate.dart';
+import 'ui/widgets/chrome_bar.dart';
 import 'ui/shortcuts.dart';
 
 final _navigator = GlobalKey<NavigatorState>();
@@ -61,17 +63,28 @@ class RaynotesApp extends StatelessWidget {
               darkTheme: notesTheme(Brightness.dark, accent: preset),
               themeMode: mode.data ?? ThemeMode.system,
               navigatorKey: _navigator,
+              navigatorObservers: [chromeBar],
               builder: (context, child) => AnnotatedRegion(
                 value: _systemBars(Theme.of(context).brightness),
                 child: _GlassTheming(
                   store: store,
                   child: AppLockGate(
                     store: store,
-                    child: AppShortcuts(navigator: _navigator, child: child!),
+                    child: GlassGate(
+                      store: store,
+                      child: AppShortcuts(
+                        navigator: _navigator,
+                        child: ChromeBarHost(navigator: _navigator, child: child!),
+                      ),
+                    ),
                   ),
                 ),
               ),
-              home: const FoldersScreen(),
+              initialRoute: '/',
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                settings: const RouteSettings(name: '/', arguments: ChromeBarSpec()),
+                builder: (_) => const FoldersScreen(),
+              ),
             );
           },
         ),
