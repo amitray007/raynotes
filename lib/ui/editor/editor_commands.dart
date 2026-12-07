@@ -59,6 +59,33 @@ Future<void> applyBlockStyle(EditorState state, BlockStyle style) => _convert(
   },
 );
 
+const _noteLinkPrefix = 'raynotes:note/';
+
+/// The address of a link to another note.
+String noteLink(String noteId) => '$_noteLinkPrefix$noteId';
+
+/// The note a link points to, or null for a web address.
+String? noteIdFromLink(String href) =>
+    href.startsWith(_noteLinkPrefix) ? href.substring(_noteLinkPrefix.length) : null;
+
+/// Typing `>>` opens the note link picker, as in Notes. The first `>` is
+/// removed and the second is not typed.
+CharacterShortcutEvent quickNoteLinkEvent(void Function() openPicker) => CharacterShortcutEvent(
+  key: 'link to a note with >>',
+  character: '>',
+  handler: (state) async {
+    final selection = state.selection;
+    if (selection == null || !selection.isCollapsed) return false;
+    final node = state.getNodeAtPath(selection.end.path);
+    final offset = selection.end.offset;
+    final text = node?.delta?.toPlainText();
+    if (text == null || offset == 0 || text[offset - 1] != '>') return false;
+    await state.apply(state.transaction..deleteText(node!, offset - 1, 1));
+    openPicker();
+    return true;
+  },
+);
+
 /// Adds https:// when the address has no scheme, as Notes does.
 String normalizeUrl(String raw) {
   final url = raw.trim();

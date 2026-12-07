@@ -178,6 +178,13 @@ class NotesStore {
     }
   }
 
+  /// The most recently edited notes, for the note link picker.
+  Future<List<Note>> recentNotes({int limit = 5}) async {
+    final notes = await _notesWhere(_db, (n) => n.visible)
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return notes.take(limit).toList();
+  }
+
   Future<List<Note>> search(String query) async {
     final needle = query.trim().toLowerCase();
     if (needle.isEmpty) return const [];

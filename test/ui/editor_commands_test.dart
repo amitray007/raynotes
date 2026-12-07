@@ -64,4 +64,24 @@ void main() {
     expect(markdown, contains('See [guide](https://x.org)'));
     expect(markdown, contains('`let x = 1`'));
   });
+
+  test('note links round-trip and stay apart from web links', () {
+    expect(noteIdFromLink(noteLink('abc-1')), 'abc-1');
+    expect(noteIdFromLink('https://x.org'), isNull);
+    expect(normalizeUrl(noteLink('abc-1')), noteLink('abc-1'));
+  });
+
+  test('typing >> removes the first > and opens the note picker', () async {
+    final editor = editorWith('See >');
+    editor.selection = Selection.collapsed(Position(path: [0], offset: 5));
+    var opened = 0;
+    final event = quickNoteLinkEvent(() => opened++);
+    expect(await event.handler(editor), isTrue);
+    expect(editor.getNodeAtPath([0])!.delta!.toPlainText(), 'See ');
+    expect(opened, 1);
+
+    final plain = editorWith('a');
+    plain.selection = Selection.collapsed(Position(path: [0], offset: 1));
+    expect(await event.handler(plain), isFalse);
+  });
 }

@@ -2,12 +2,21 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 
+import '../../app.dart';
+import '../../data/models.dart';
 import '../../theme/tokens.dart';
+import '../note_actions.dart';
 import '../widgets/glass.dart';
 import 'editor_commands.dart';
 
 /// Opens the Add Link sheet for the current selection and applies it.
-Future<void> editLinkAtSelection(BuildContext context, EditorState editor) async {
+/// With [pickNote], the sheet starts on the list of notes (the `>>` shortcut).
+Future<void> editLinkAtSelection(
+  BuildContext context,
+  EditorState editor, {
+  bool pickNote = false,
+  String? currentNoteId,
+}) async {
   final selection = editor.selection;
   if (selection == null) return;
   final existing = linkAt(editor, selection);
@@ -16,6 +25,8 @@ Future<void> editLinkAtSelection(BuildContext context, EditorState editor) async
     url: existing ?? '',
     name: selection.isSingle ? editor.getTextInSelection(selection).join() : '',
     editing: existing != null,
+    pickNote: pickNote,
+    currentNoteId: currentNoteId,
   );
   if (result == null) return;
   if (result.url.isEmpty) {
@@ -25,17 +36,25 @@ Future<void> editLinkAtSelection(BuildContext context, EditorState editor) async
   }
 }
 
-/// The Notes "Add Link" sheet: an address and an optional name. An empty
-/// address in the result means Remove Link.
+/// The Notes "Add Link" sheet: a web address or a note, and an optional
+/// name. An empty address in the result means Remove Link.
 Future<({String name, String url})?> showLinkSheet(
   BuildContext context, {
   String url = '',
   String name = '',
   bool editing = false,
+  bool pickNote = false,
+  String? currentNoteId,
 }) {
   return showCupertinoModalPopup<({String name, String url})>(
     context: context,
-    builder: (context) => _LinkSheet(url: url, name: name, editing: editing),
+    builder: (context) => _LinkSheet(
+      url: url,
+      name: name,
+      editing: editing,
+      pickNote: pickNote,
+      currentNoteId: currentNoteId,
+    ),
   );
 }
 
@@ -52,26 +71,103 @@ TextSpanDecoratorForAttribute notesLinkDecorator() {
         downAt = DateTime.now();
       }
       ..onTapUp = (_) {
-        if (DateTime.now().difference(downAt) < kLongPressTimeout) safeLaunchUrl(href);
+        if (DateTime.now().difference(downAt) >= kLongPressTimeout) return;
+        final noteId = noteIdFromLink(href);
+        if (noteId != null) {
+          openNote(context, noteId);
+        } else {
+          safeLaunchUrl(href);
+        }
       };
     return TextSpan(style: before.style, text: text.text, recognizer: recognizer);
   };
 }
 
 class _LinkSheet extends StatefulWidget {
-  const _LinkSheet({required this.url, required this.name, required this.editing});
+  const _LinkSheet({
+    required this.url,
+    required this.name,
+    required this.editing,
+    required this.pickNote,
+    this.currentNoteId,
+  });
 
   final String url;
   final String name;
   final bool editing;
+  final bool pickNote;
+
+  /// The note being edited, left out of the note list.
+  final String? currentNoteId;
 
   @override
   State<_LinkSheet> createState() => _LinkSheetState();
 }
 
 class _LinkSheetState extends State<_LinkSheet> {
-  late final _url = TextEditingController(text: widget.url);
+  late final _noteLinkId = noteIdFromLink(widget.url);
+  late final _url = TextEditingController(text: _noteLinkId == null ? widget.url : '');
   late final _name = TextEditingController(text: widget.name);
+
+  /// The note this link points to while Link To shows its title.
+  String? _noteId;
+  String _noteTitle = '';
+  List<Note> _matches = const [];
+  int _query = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _url.addListener(_onUrlChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  Future<void> _start() async {
+    final store = AppScope.of(context).store;
+    final id = _noteLinkId;
+    if (id != null) {
+      final note = await store.note(id);
+      if (!mounted) return;
+      _noteId = id;
+      _noteTitle = note?.title ?? 'Deleted Note';
+      _url.text = _noteTitle;
+    } else if (widget.pickNote) {
+      await _search('');
+    }
+  }
+
+  void _onUrlChanged() {
+    final text = _url.text.trim();
+    if (_noteId != null && text == _noteTitle) return;
+    _noteId = null;
+    _search(text);
+  }
+
+  /// Notes matching what is typed in Link To. Web addresses skip the search.
+  Future<void> _search(String text) async {
+    final looksLikeUrl = text.contains('.') || text.contains(':') || text.contains('/');
+    final query = ++_query;
+    final store = AppScope.of(context).store;
+    List<Note> notes;
+    if (looksLikeUrl) {
+      notes = const [];
+    } else if (text.isEmpty) {
+      notes = widget.pickNote ? await store.recentNotes(limit: 6) : const [];
+    } else {
+      notes = await store.search(text);
+    }
+    notes = notes.where((n) => n.id != widget.currentNoteId).take(5).toList();
+    if (mounted && query == _query) setState(() => _matches = notes);
+  }
+
+  void _pick(Note note) {
+    _noteId = note.id;
+    _noteTitle = note.title;
+    _url.text = note.title;
+    if (_name.text.trim().isEmpty) _name.text = note.title;
+    setState(() => _matches = const []);
+    if (widget.pickNote) _done();
+  }
 
   @override
   void dispose() {
@@ -81,6 +177,12 @@ class _LinkSheetState extends State<_LinkSheet> {
   }
 
   void _done() {
+    final noteId = _noteId;
+    if (noteId != null) {
+      final name = _name.text.trim();
+      Navigator.of(context).pop((name: name.isEmpty ? _noteTitle : name, url: noteLink(noteId)));
+      return;
+    }
     if (_url.text.trim().isEmpty) return;
     Navigator.of(context).pop((name: _name.text.trim(), url: _url.text.trim()));
   }
@@ -142,7 +244,7 @@ class _LinkSheetState extends State<_LinkSheet> {
                       _Field(
                         label: 'Link To',
                         controller: _url,
-                        placeholder: 'URL',
+                        placeholder: 'URL or note title',
                         autofocus: widget.url.isEmpty,
                         keyboardType: TextInputType.url,
                         onSubmitted: _done,
@@ -160,6 +262,21 @@ class _LinkSheetState extends State<_LinkSheet> {
                     ],
                   ),
                 ),
+                if (_matches.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: colors.cell,
+                      borderRadius: BorderRadius.circular(NotesMetrics.groupRadius),
+                    ),
+                    child: Column(
+                      children: [
+                        for (final (i, note) in _matches.indexed)
+                          _NoteMatch(note: note, first: i == 0, onTap: () => _pick(note)),
+                      ],
+                    ),
+                  ),
+                ],
                 if (widget.editing)
                   CupertinoButton(
                     onPressed: () => Navigator.of(context).pop((name: '', url: '')),
@@ -220,6 +337,44 @@ class _Field extends StatelessWidget {
           ),
           const SizedBox(width: 8),
         ],
+      ),
+    );
+  }
+}
+
+class _NoteMatch extends StatelessWidget {
+  const _NoteMatch({required this.note, required this.first, required this.onTap});
+
+  final Note note;
+  final bool first;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        height: NotesMetrics.rowHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(
+          border: first ? null : Border(top: BorderSide(color: colors.separator, width: 0.5)),
+        ),
+        child: Row(
+          children: [
+            Icon(CupertinoIcons.doc_text, size: 20, color: colors.accent),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                note.title.isEmpty ? 'New Note' : note.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: NotesText.body.copyWith(color: colors.label),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

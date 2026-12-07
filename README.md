@@ -11,6 +11,7 @@ Notes live on the device and sync through your own Cloudflare R2 bucket.
 - Search across note text, with suggestions for checklists, photos and pinned notes
 - Editor with Title, Heading, Subheading, Body and Monostyled styles, bold, italic, underline,
   strikethrough, highlight, links, lists, checklists, quotes, dividers and tables
+- Links between notes: type `>>` or search for a note in the link sheet
 - Photos from the camera or gallery, with thumbnails in the note list
 - Uncheck All and Move Checked to Bottom for checklists
 - Copy a note as Markdown
