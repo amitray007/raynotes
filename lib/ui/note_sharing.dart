@@ -13,7 +13,8 @@ import 'widgets/dialogs.dart';
 
 enum ShareFormat { text, markdown, pdf }
 
-const _shareFormats = [
+/// The formats a note can be shared as, for share menus.
+const shareFormats = [
   MenuAction(ShareFormat.text, 'Text', icon: CupertinoIcons.textformat),
   MenuAction(
     ShareFormat.markdown,
@@ -33,9 +34,14 @@ Future<void> shareNote(BuildContext context, Note note, {bool unlocked = false})
   final format = await showActionMenu<ShareFormat>(
     context,
     title: 'Share As',
-    actions: _shareFormats,
+    actions: shareFormats,
   );
   if (format == null || !context.mounted) return;
+  await shareNoteAs(context, note, format);
+}
+
+/// Shares [note] as [format], for a menu that already asked for it.
+Future<void> shareNoteAs(BuildContext context, Note note, ShareFormat format) async {
   switch (format) {
     case ShareFormat.text:
       await _shareText(context, note, readNoteText(note.document).plainText, 'Copied as Text');

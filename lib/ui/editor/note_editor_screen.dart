@@ -377,7 +377,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           menuActions: _menuActions(note),
                           headerActions: _headerActions(note),
                           onMenuChoice: (choice) => _onMenuChoice(choice, note),
-                          onShare: () => shareNote(context, _currentNote(), unlocked: true),
+                          onShare: (format) => shareNoteAs(context, _currentNote(), format),
                           onDone: _done,
                         ),
                 ),
@@ -621,7 +621,7 @@ class _TopBar extends StatelessWidget {
   final List<MenuAction<String>> menuActions;
   final List<MenuAction<String>> headerActions;
   final ValueChanged<String> onMenuChoice;
-  final VoidCallback onShare;
+  final ValueChanged<ShareFormat> onShare;
   final VoidCallback onDone;
 
   @override
@@ -645,7 +645,13 @@ class _TopBar extends StatelessWidget {
                 onPressed: undo.redoStack.isEmpty ? null : undo.redo,
               ),
             ],
-            BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: onShare),
+            // Share As grows out of the share button, like the More menu.
+            ActionMenu<ShareFormat>(
+              actions: shareFormats,
+              onSelected: onShare,
+              builder: (context, open) =>
+                  BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
+            ),
             ActionMenu<String>(
               actions: menuActions,
               header: headerActions,
