@@ -73,17 +73,22 @@ void main() {
 
     final field = find.byType(CupertinoSearchTextField);
     await tester.enterText(field, 'Trip');
+    await tester.pump();
+    expect(find.text('Recent Notes'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 120));
     await tester.pumpAndSettle();
     expect(find.text('Notes'), findsWidgets);
     expect(find.text('2 Found'), findsOneWidget);
     expect(cards, findsNWidgets(2));
 
     await tester.enterText(field, '#trav');
+    await tester.pump(const Duration(milliseconds: 120));
     await tester.pumpAndSettle();
     expect(find.text('1 Found'), findsOneWidget);
     expect(tester.widget<NoteRow>(cards).note.title, 'Trip Photos');
 
     await tester.enterText(field, 'zzzz');
+    await tester.pump(const Duration(milliseconds: 120));
     await tester.pumpAndSettle();
     expect(find.text('No result found'), findsOneWidget);
     expect(cards, findsNothing);

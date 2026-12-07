@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:appflowy_editor/appflowy_editor.dart' as editor;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Material;
 import 'package:flutter/services.dart';
@@ -12,7 +11,7 @@ import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
 import '../../theme/tokens.dart';
-import '../editor/editor_style.dart';
+import 'chrome_bar.dart';
 import 'glass.dart';
 import 'inset_group.dart';
 
@@ -140,7 +139,7 @@ class NoteRow extends StatefulWidget {
 }
 
 class _NoteRowState extends State<NoteRow> {
-  bool _pressed = false;
+  final _pressed = ValueNotifier(false);
   late String? _image = _imageOf(widget.note);
 
   @override
@@ -155,20 +154,30 @@ class _NoteRowState extends State<NoteRow> {
   String? _imageOf(Note note) => note.locked ? null : firstImage(note.document);
 
   @override
+  void dispose() {
+    _pressed.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final selecting = widget.selected != null;
     final content = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: widget.onTap == null ? null : (_) => setState(() => _pressed = true),
-      onTapCancel: widget.onTap == null ? null : () => setState(() => _pressed = false),
-      onTapUp: widget.onTap == null ? null : (_) => setState(() => _pressed = false),
+      onTapDown: widget.onTap == null ? null : (_) => _pressed.value = true,
+      onTapCancel: widget.onTap == null ? null : () => _pressed.value = false,
+      onTapUp: widget.onTap == null ? null : (_) => _pressed.value = false,
       onTap: widget.onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        height: _rowHeight,
-        color: _pressed ? colors.cellPressed : colors.cell,
-        padding: EdgeInsets.fromLTRB(selecting ? 16 : 28, 0, 20, 0),
+      child: ValueListenableBuilder(
+        valueListenable: _pressed,
+        builder: (context, pressed, child) => AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          height: _rowHeight,
+          color: pressed ? colors.cellPressed : colors.cell,
+          padding: EdgeInsets.fromLTRB(selecting ? 16 : 28, 0, 20, 0),
+          child: child,
+        ),
         child: Row(
           children: [
             if (selecting) ...[
@@ -187,7 +196,8 @@ class _NoteRowState extends State<NoteRow> {
             longPressDuration: const Duration(milliseconds: 450),
             originSlotColor: colors.groupedBackground,
             previewBorderRadius: NotesMetrics.groupRadius,
-            previewBuilder: (context) => _NotePreview(note: widget.note),
+            previewBuilder: (context) =>
+                _NotePreview(note: widget.note, actions: widget.menuActions),
             actions: widget.menuActions,
             child: content,
           );
@@ -422,62 +432,160 @@ class _SelectCircle extends StatelessWidget {
   }
 }
 
-/// The lifted card uses the editor's read-only block renderers.
-class _NotePreview extends StatefulWidget {
-  const _NotePreview({required this.note});
+/// The lifted card paints a bounded excerpt directly from the stored blocks.
+class _NotePreview extends StatelessWidget {
+  const _NotePreview({required this.note, required this.actions});
 
   final Note note;
+  final List<Widget> actions;
 
-  @override
-  State<_NotePreview> createState() => _NotePreviewState();
-}
-
-class _NotePreviewState extends State<_NotePreview> {
-  late final editor.EditorState? _editor = widget.note.locked
-      ? null
-      : (editor.EditorState(
-          document: editor.Document.fromJson(Map<String, dynamic>.from(widget.note.document)),
-        )..editable = false);
-
-  @override
-  void dispose() {
-    _editor?.dispose();
-    super.dispose();
-  }
+  static const _maxBlocks = 10;
 
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final media = MediaQuery.of(context);
-    final height = media.size.height - media.padding.vertical;
-    final state = _editor;
-    final scale = widget.note.textSize.scale;
-    return Material(
-      color: colors.editorBackground,
-      child: SizedBox(
+    final height = media.size.height - media.padding.vertical - media.viewInsets.vertical;
+    // The platter has 8 dp of padding per edge, a 16 dp gap and 16 dp screen margins.
+    final menuHeight = actions.fold(64.0, (sum, action) {
+      return sum +
+          switch (action) {
+            lg.GlassContextMenuAction(:final height) => height,
+            PreferredSizeWidget(:final preferredSize) => preferredSize.height,
+            _ => 64,
+          };
+    });
+    final blocks = note.locked ? const <Widget>[] : _blocks(colors);
+    return HideChromeBar(
+      active: true,
+      child: Container(
         width: media.size.width - 2 * NotesMetrics.gutter,
-        height: min(height * 0.55, max(96, height - 270)),
-        child: state == null
-            ? Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  widget.note.title.isEmpty ? 'Locked Note' : widget.note.title,
-                  style: NotesText.title3.copyWith(color: colors.label),
-                ),
-              )
-            : ExcludeFocus(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: editor.AppFlowyEditor(
-                    editorState: state,
-                    editable: false,
-                    editorStyle: notesEditorStyle(colors, scale: scale),
-                    // A preview is read-only: checklist circles ignore taps.
-                    blockComponentBuilders: notesBlockBuilders(colors, editor: state),
-                  ),
-                ),
-              ),
+        constraints: BoxConstraints(maxHeight: min(height * 0.55, max(0, height - menuHeight))),
+        child: Material(
+          color: colors.editorBackground,
+          child: SingleChildScrollView(
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+            child: blocks.isEmpty
+                ? Text(
+                    note.title.isNotEmpty ? note.title : (note.locked ? 'Locked Note' : 'New Note'),
+                    style: NotesText.title3.copyWith(color: colors.label),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: blocks),
+          ),
+        ),
       ),
     );
+  }
+
+  List<Widget> _blocks(NotesColors colors) {
+    final root = note.document['document'];
+    if (root is! Map || root['children'] is! List) return const [];
+    final blocks = <Widget>[];
+
+    void visit(List<Object?> children, int depth) {
+      var number = 0;
+      for (final block in children.take(_maxBlocks)) {
+        if (blocks.length == _maxBlocks) return;
+        if (block is! Map) continue;
+        final type = block['type'];
+        final data = block['data'];
+        number = type == 'numbered_list' ? number + 1 : 0;
+        if (data is Map && data['delta'] is List) {
+          blocks.add(_line(type, data, colors, depth, number));
+        }
+        final nested = block['children'];
+        if (nested is List && depth < 3) visit(nested, depth + 1);
+      }
+    }
+
+    visit(root['children'] as List, 0);
+    return blocks;
+  }
+
+  Widget _line(Object? type, Map data, NotesColors colors, int depth, int number) {
+    final size = note.textSize.scale;
+    final heading = type == 'heading' ? data['level'] : null;
+    final base = switch (heading) {
+      1 => NotesText.title1,
+      2 => NotesText.title2,
+      3 => NotesText.headline,
+      _ => NotesText.body,
+    };
+    final style = base.copyWith(
+      height: 1.35,
+      fontFamily: data['monostyled'] == true ? 'monospace' : note.font.family,
+      color: type == 'quote' ? colors.secondaryLabel : colors.label,
+    );
+    final spans = <TextSpan>[];
+    var remaining = 512;
+    for (final op in (data['delta'] as List).take(64)) {
+      if (op is! Map || op['insert'] is! String) continue;
+      final text = op['insert'] as String;
+      final attrs = op['attributes'];
+      final excerpt = text.length <= remaining ? text : '${text.substring(0, remaining)}…';
+      spans.add(TextSpan(text: excerpt, style: attrs is Map ? _inline(attrs, colors) : null));
+      remaining -= text.length;
+      if (remaining <= 0) break;
+    }
+    final line = Text.rich(
+      TextSpan(children: spans.isEmpty ? const [TextSpan(text: ' ')] : spans),
+      style: style,
+      textScaler: TextScaler.linear(size),
+      maxLines: heading == null ? 4 : 2,
+      overflow: TextOverflow.ellipsis,
+    );
+    final marker = switch (type) {
+      'todo_list' => Icon(
+        data['checked'] == true ? CupertinoIcons.check_mark_circled_solid : CupertinoIcons.circle,
+        color: data['checked'] == true ? colors.accent : colors.tertiaryLabel,
+        size: 22 * size,
+      ),
+      'bulleted_list' => Text(data['dashed'] == true ? '–' : '•', style: style),
+      'numbered_list' => Text('$number.', style: style),
+      'quote' => Container(width: 3, height: 22 * size, color: colors.tertiaryLabel),
+      _ => null,
+    };
+    return Padding(
+      padding: EdgeInsets.only(
+        left: depth * 14,
+        top: heading != null && heading != 1 ? 10 : 3,
+        bottom: 3,
+      ),
+      child: marker == null
+          ? line
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                marker,
+                const SizedBox(width: 10),
+                Expanded(child: line),
+              ],
+            ),
+    );
+  }
+
+  TextStyle _inline(Map attrs, NotesColors colors) {
+    final link = attrs['href'] is String;
+    final code = attrs['code'] == true;
+    return TextStyle(
+      fontWeight: attrs['bold'] == true ? FontWeight.w700 : null,
+      fontStyle: attrs['italic'] == true ? FontStyle.italic : null,
+      fontFamily: code ? 'monospace' : null,
+      color: link ? colors.accent : _storedColor(attrs['font_color']),
+      backgroundColor: code ? colors.fill : _storedColor(attrs['bg_color']),
+      decoration: TextDecoration.combine([
+        if (link || attrs['underline'] == true) TextDecoration.underline,
+        if (attrs['strikethrough'] == true) TextDecoration.lineThrough,
+      ]),
+    );
+  }
+
+  Color? _storedColor(Object? value) {
+    final argb = value is String ? int.tryParse(value) : null;
+    return argb == null ? null : Color(argb);
   }
 }

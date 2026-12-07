@@ -114,8 +114,14 @@ class BenchScenarios {
       await driver.pause(180);
     });
     await _backTo(settingsPage);
+    final owner = await driver.widget('Settings after returning from Sync', settingsPage);
+    await driver.until(
+      'Settings return transition',
+      () => ModalRoute.of(owner)?.secondaryAnimation?.isDismissed ?? true,
+    );
     final settings = await _scrollable(settingsPage);
     settings.jumpTo(0);
+    await driver.binding.endOfFrame;
     await driver.pause(380);
     await metrics.measure('settings_scroll', () => _fling(settings));
   }
@@ -244,6 +250,11 @@ class BenchScenarios {
       await driver.binding.endOfFrame;
       await driver.pause(45);
     }
+    await driver.widget(
+      'applied search query',
+      (widget) => SearchScreen.showsQuery(widget, query),
+      below: search,
+    );
     await driver.widget('search result', _longNote, hittable: true, below: search);
   }
 }

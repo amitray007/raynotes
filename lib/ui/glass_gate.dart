@@ -11,12 +11,20 @@ const glassGateFrames = 24;
 const _sampleLimit = 5 * glassGateFrames;
 
 const glassGateLimit = Duration(milliseconds: 20);
+const _severelySlowFrames = 6;
+const _severelySlowFrameLimit = Duration(milliseconds: 80);
 
 bool glassTooSlow(List<Duration> raster) {
   if (raster.length < glassGateFrames) return false;
   final sorted = [...raster]..sort();
   return sorted[sorted.length ~/ 2] > glassGateLimit;
 }
+
+// Six consecutive severe misses can already stall the UI for half a second.
+@visibleForTesting
+bool glassStalled(List<Duration> raster) =>
+    raster.length >= _severelySlowFrames &&
+    raster.reversed.take(_severelySlowFrames).every((frame) => frame > _severelySlowFrameLimit);
 
 /// Keeps the device tier and downgrades glass after a sustained slow stretch.
 class GlassGate extends StatefulWidget {
@@ -87,8 +95,8 @@ class _GlassGateState extends State<GlassGate> {
         continue;
       }
       _raster.add(timing.rasterDuration);
-      if (_raster.length < glassGateFrames) continue;
-      final frosted = glassTooSlow(_raster);
+      final frosted = glassStalled(_raster) || glassTooSlow(_raster);
+      if (!frosted && _raster.length < glassGateFrames) continue;
       _raster.clear();
       if (frosted) {
         _stop();

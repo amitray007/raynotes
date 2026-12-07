@@ -38,7 +38,11 @@ Future<void> _initialize() async {
 }
 
 Future<void> _launch(NotesStore store) async {
-  final initialFrosted = await store.adaptiveGlassFrosted();
+  final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  final initialLock = kIsWeb ? Future<bool?>.value() : store.appLock();
+  final initialDisplay = await store.watchDisplayPreferences().first;
+  final appLocked = await initialLock;
+  if (benchEnabled) markStartup('preferences_ready');
   final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
@@ -46,24 +50,28 @@ Future<void> _launch(NotesStore store) async {
     RaynotesApp(
       store: store,
       sync: sync,
-      locker: NoteLocker(
-        onLock: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-            ? () => unawaited(attachmentOpens.closeAll())
-            : null,
-      ),
-      initialFrosted: initialFrosted,
-      androidEntries: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+      locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
+      initialDisplay: initialDisplay,
+      initialAppLock: appLocked,
+      androidEntries: android,
     ),
   );
+  if (benchEnabled) markStartup('run_app');
   unawaited(
     afterFirstFrame(() async {
+      if (benchEnabled) markStartup('post_framework_frame');
+      // The first framework frame can finish while the raster thread still
+      // draws it. Allow time for that draw before warming the shaders.
+      // CanvasKit can leave its timings buffered when the first page is idle.
+      await WidgetsBinding.instance.waitUntilFirstFrameRasterized.timeout(
+        Duration(seconds: android ? 5 : 1),
+        onTimeout: () {},
+      );
       unawaited(LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true));
       if (!benchEnabled && demoMode) await seedDemoNotes(store);
       if (!benchEnabled && !demoMode) {
         unawaited(_showWelcome(store, sync));
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-          unawaited(_startLocalBackups(store));
-        }
+        if (android) unawaited(_startLocalBackups(store));
       }
       await sync.start();
     }),

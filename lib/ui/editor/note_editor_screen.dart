@@ -493,72 +493,74 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           : Stack(
               children: [
                 Positioned.fill(
-                  child: AppFlowyEditor(
-                    key: ObjectKey(editor),
-                    editorState: editor,
-                    editable: !note.readOnly,
-                    editorScrollController: _editorScroll,
-                    editorStyle: notesEditorStyle(
-                      colors,
-                      links: notesLinkDecorator(),
-                      find: find,
-                      scale: scale,
-                      font: note.font,
-                      dark: Theme.of(context).brightness == Brightness.dark,
-                    ),
-                    commandShortcutEvents: notesCommandShortcuts(
-                      onLink: () => editLinkAtSelection(context, editor),
-                    ),
-                    characterShortcutEvents: [
-                      quickNoteLinkEvent(
-                        () => editLinkAtSelection(
-                          context,
-                          editor,
-                          pickNote: true,
-                          currentNoteId: widget.noteId,
-                        ),
+                  child: RepaintBoundary(
+                    child: AppFlowyEditor(
+                      key: ObjectKey(editor),
+                      editorState: editor,
+                      editable: !note.readOnly,
+                      editorScrollController: _editorScroll,
+                      editorStyle: notesEditorStyle(
+                        colors,
+                        links: notesLinkDecorator(),
+                        find: find,
+                        scale: scale,
+                        font: note.font,
+                        dark: Theme.of(context).brightness == Brightness.dark,
                       ),
-                      if (note.mathResults == MathResults.insert) insertMathResultEvent,
-                      ...standardCharacterShortcutEvents,
-                    ],
-                    blockComponentBuilders: notesBlockBuilders(
-                      colors,
-                      editor: editor,
-                      onChecked: (item) {
-                        if (_checkedSort == CheckedSort.automatic) sinkCheckedItem(editor, item);
-                      },
-                    ),
-                    autoScrollTopInset: media.padding.top + 64,
-                    blockWrapper: (context, {required node, required child}) {
-                      if (node.type == ImageBlockKeys.type) {
-                        child = NotePhoto(view: _attachmentView, node: node, child: child);
-                      }
-                      if (node.type == TableBlockKeys.type) {
-                        child = TableEdges(editor: editor, table: node, child: child);
-                      }
-                      return _folds!.wrap(context, node: node, child: child);
-                    },
-                    header: Column(
-                      children: [
-                        ValueListenableBuilder(
-                          valueListenable: _editedAt,
-                          builder: (context, date, _) => _DateLine(
-                            text: editorDate(date),
-                            readOnly: note.readOnly,
-                            top: media.padding.top + 64,
-                            colors: colors,
+                      commandShortcutEvents: notesCommandShortcuts(
+                        onLink: () => editLinkAtSelection(context, editor),
+                      ),
+                      characterShortcutEvents: [
+                        quickNoteLinkEvent(
+                          () => editLinkAtSelection(
+                            context,
+                            editor,
+                            pickNote: true,
+                            currentNoteId: widget.noteId,
                           ),
                         ),
-                        PageCoverHeader(root: editor.document.root),
+                        if (note.mathResults == MathResults.insert) insertMathResultEvent,
+                        ...standardCharacterShortcutEvents,
                       ],
-                    ),
-                    footer: Listener(
-                      behavior: HitTestBehavior.opaque,
-                      // A raw listener: the editor's own gestures clear the
-                      // selection on this tap, so the caret is placed after them.
-                      onPointerUp: (_) =>
-                          WidgetsBinding.instance.addPostFrameCallback((_) => _editAtEnd()),
-                      child: SizedBox(height: keyboard + 160 + media.size.height / 2),
+                      blockComponentBuilders: notesBlockBuilders(
+                        colors,
+                        editor: editor,
+                        onChecked: (item) {
+                          if (_checkedSort == CheckedSort.automatic) sinkCheckedItem(editor, item);
+                        },
+                      ),
+                      autoScrollTopInset: media.padding.top + 64,
+                      blockWrapper: (context, {required node, required child}) {
+                        if (node.type == ImageBlockKeys.type) {
+                          child = NotePhoto(view: _attachmentView, node: node, child: child);
+                        }
+                        if (node.type == TableBlockKeys.type) {
+                          child = TableEdges(editor: editor, table: node, child: child);
+                        }
+                        return _folds!.wrap(context, node: node, child: child);
+                      },
+                      header: Column(
+                        children: [
+                          ValueListenableBuilder(
+                            valueListenable: _editedAt,
+                            builder: (context, date, _) => _DateLine(
+                              text: editorDate(date),
+                              readOnly: note.readOnly,
+                              top: media.padding.top + 64,
+                              colors: colors,
+                            ),
+                          ),
+                          PageCoverHeader(root: editor.document.root),
+                        ],
+                      ),
+                      footer: Listener(
+                        behavior: HitTestBehavior.opaque,
+                        // A raw listener: the editor's own gestures clear the
+                        // selection on this tap, so the caret is placed after them.
+                        onPointerUp: (_) =>
+                            WidgetsBinding.instance.addPostFrameCallback((_) => _editAtEnd()),
+                        child: SizedBox(height: keyboard + 160 + media.size.height / 2),
+                      ),
                     ),
                   ),
                 ),
@@ -576,8 +578,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                         canRedo: _history.value.redo,
                         editor: editor,
                         onBack: () => Navigator.of(context).maybePop(),
-                        menuActions: _menuActions(note),
-                        headerActions: _headerActions(note),
+                        moreEntries: () =>
+                            (actions: _menuActions(note), header: _headerActions(note)),
                         onMenuChoice: (choice) => _onMenuChoice(choice, _note!),
                         onDone: _done,
                       ),
@@ -1011,6 +1013,9 @@ const _shareActions = <MenuAction<String>>[
   ),
 ];
 
+({List<MenuAction<String>> actions, List<MenuAction<String>> header}) _shareEntries() =>
+    (actions: _shareActions, header: const []);
+
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.editing,
@@ -1018,8 +1023,7 @@ class _TopBar extends StatelessWidget {
     required this.canUndo,
     required this.canRedo,
     required this.onBack,
-    required this.menuActions,
-    required this.headerActions,
+    required this.moreEntries,
     required this.onMenuChoice,
     required this.onDone,
   });
@@ -1029,8 +1033,8 @@ class _TopBar extends StatelessWidget {
   final bool canUndo;
   final bool canRedo;
   final VoidCallback onBack;
-  final List<MenuAction<String>> menuActions;
-  final List<MenuAction<String>> headerActions;
+  final ({List<MenuAction<String>> actions, List<MenuAction<String>> header}) Function()
+  moreEntries;
   final ValueChanged<String> onMenuChoice;
   final VoidCallback onDone;
 
@@ -1064,19 +1068,18 @@ class _TopBar extends StatelessWidget {
                 ),
               ],
               // Share As grows out of the share button, like the More menu.
-              ActionMenu<String>(
+              ActionMenu<String>.lazy(
                 border: editorOverlayBorder(context),
                 surfaceColor: editorOverlayColor(context),
-                actions: _shareActions,
+                entriesBuilder: _shareEntries,
                 onSelected: onMenuChoice,
                 builder: (context, open) =>
                     BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
               ),
-              ActionMenu<String>(
+              ActionMenu<String>.lazy(
                 border: editorOverlayBorder(context),
                 surfaceColor: editorOverlayColor(context),
-                actions: menuActions,
-                header: headerActions,
+                entriesBuilder: moreEntries,
                 onSelected: onMenuChoice,
                 builder: (context, open) =>
                     BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),

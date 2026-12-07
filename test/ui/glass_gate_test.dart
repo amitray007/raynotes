@@ -4,6 +4,12 @@ import 'package:raynotes/ui/glass_gate.dart';
 List<Duration> _frames(int count, int ms) => List.filled(count, Duration(milliseconds: ms));
 
 void main() {
+  test('six consecutive severe raster stalls trigger an early fallback', () {
+    expect(glassStalled(_frames(5, 81)), isFalse);
+    expect(glassStalled([..._frames(5, 81), ..._frames(1, 20)]), isFalse);
+    expect(glassStalled(_frames(6, 81)), isTrue);
+  });
+
   test('keeps glass on until enough frames were seen', () {
     expect(glassTooSlow(_frames(glassGateFrames - 1, 40)), isFalse);
   });

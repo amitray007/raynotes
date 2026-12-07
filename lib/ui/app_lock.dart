@@ -30,21 +30,28 @@ Future<bool> deviceCanAuthenticate() async {
 /// Covers the app with [AppLockView] while App Lock is on and the app opened
 /// fresh or came back after the chosen delay. Does nothing on the web.
 class AppLockGate extends StatefulWidget {
-  const AppLockGate({super.key, required this.store, required this.child, this.wrapChild});
+  const AppLockGate({
+    super.key,
+    required this.store,
+    required this.child,
+    this.wrapChild,
+    this.initiallyEnabled,
+  });
 
   final NotesStore store;
   final Widget child;
   final Widget Function(bool locked, Widget child)? wrapChild;
+  final bool? initiallyEnabled;
 
   @override
   State<AppLockGate> createState() => _AppLockGateState();
 }
 
 class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
-  bool _enabled = false;
+  late bool _enabled = widget.initiallyEnabled ?? false;
   AppLockDelay _delay = AppLockDelay.immediately;
   // Starts locked until the preference is read, so notes never flash.
-  bool _locked = !kIsWeb;
+  late bool _locked = !kIsWeb && (widget.initiallyEnabled ?? true);
   bool _asking = false;
   DateTime? _leftAt;
 
@@ -54,13 +61,21 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     if (kIsWeb) return;
     WidgetsBinding.instance.addObserver(this);
     widget.store.watchAppLock().listen((on) {
-      if (!mounted) return;
+      if (!mounted || (on == _enabled && (on || !_locked))) return;
       setState(() {
         _enabled = on;
         if (!on) _locked = false;
       });
     });
     widget.store.watchAppLockDelay().listen((delay) => _delay = delay);
+    if (widget.initiallyEnabled != null) {
+      if (_locked) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _locked) _unlock();
+        });
+      }
+      return;
+    }
     widget.store.appLock().then((on) {
       if (!mounted) return;
       setState(() {

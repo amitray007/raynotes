@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'data/note_lock.dart';
@@ -47,12 +48,14 @@ class RaynotesApp extends StatefulWidget {
     required this.sync,
     required this.locker,
     this.androidEntries = false,
-    this.initialFrosted,
+    this.initialDisplay = defaultDisplayPreferences,
+    this.initialAppLock,
   });
 
   /// Share targets, the Quick Note tile and widgets route into the app.
   final bool androidEntries;
-  final bool? initialFrosted;
+  final DisplayPreferences initialDisplay;
+  final bool? initialAppLock;
   final NotesStore store;
   final SyncEngine sync;
   final NoteLocker locker;
@@ -62,12 +65,18 @@ class RaynotesApp extends StatefulWidget {
 }
 
 class _RaynotesAppState extends State<RaynotesApp> {
-  late var _display = widget.store.watchDisplayPreferences();
+  late var _display = _watchDisplay();
+
+  Stream<DisplayPreferences> _watchDisplay() => widget.store.watchDisplayPreferences().skipWhile(
+    (settings) => settings == widget.initialDisplay,
+  );
 
   @override
   void didUpdateWidget(RaynotesApp oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.store != oldWidget.store) _display = widget.store.watchDisplayPreferences();
+    if (widget.store != oldWidget.store || widget.initialDisplay != oldWidget.initialDisplay) {
+      _display = _watchDisplay();
+    }
   }
 
   @override
@@ -79,8 +88,9 @@ class _RaynotesAppState extends State<RaynotesApp> {
       locker: widget.locker,
       child: StreamBuilder<DisplayPreferences>(
         stream: _display,
+        initialData: widget.initialDisplay,
         builder: (context, snapshot) {
-          final settings = snapshot.data ?? defaultDisplayPreferences;
+          final settings = snapshot.data ?? widget.initialDisplay;
           final glass = settings.glass != GlassStylePref.classic;
           return MaterialApp(
             title: 'Raynotes',
@@ -94,6 +104,9 @@ class _RaynotesAppState extends State<RaynotesApp> {
               value: _systemBars(Theme.of(context).brightness),
               child: LiquidGlassWidgets.wrap(
                 adaptiveQuality: true,
+                adaptiveConfig: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                    ? const GlassAdaptiveScopeConfig(initialQuality: GlassQuality.standard)
+                    : null,
                 respectSystemAccessibility: true,
                 brightnessResolver: Theme.maybeBrightnessOf,
                 theme: _tinted(
@@ -104,12 +117,11 @@ class _RaynotesAppState extends State<RaynotesApp> {
                   reduceTransparency: settings.reduceTransparency ? true : null,
                   child: GlassGate(
                     adaptive: glass,
-                    frosted: snapshot.hasData
-                        ? settings.adaptiveGlassFrosted
-                        : widget.initialFrosted,
+                    frosted: settings.adaptiveGlassFrosted,
                     onDecision: store.setAdaptiveGlassFrosted,
                     child: AppLockGate(
                       store: store,
+                      initiallyEnabled: widget.initialAppLock,
                       wrapChild: widget.androidEntries
                           ? (locked, child) => AndroidEntries(
                               locked: locked,

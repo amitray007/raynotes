@@ -116,7 +116,7 @@ flutter --version --machine >"$work/flutter.json"
 
 capture() {
   adb logcat -c
-  adb logcat -v brief flutter:I '*:S' >"$1" &
+  "$adb_bin" -s "emulator-$port" logcat -v brief flutter:I '*:S' >"$1" &
   logcat_pid=$!
 }
 end_capture() {
@@ -124,11 +124,23 @@ end_capture() {
   wait "$logcat_pid" 2>/dev/null || true
   logcat_pid=
 }
+app_pid() {
+  local pid deadline=$((SECONDS + 10))
+  until pid=$(adb shell pidof -s "$package" | tr -d '\r') && [[ "$pid" =~ ^[0-9]+$ ]]; do
+    if (( SECONDS >= deadline )); then
+      printf 'Could not find the running Raynotes process.\n' >&2
+      return 1
+    fi
+    sleep 0.2
+  done
+  printf '%s\n' "$pid"
+}
+log_prefix() { printf '\\( *%s\\): RAYNOTES_BENCH' "$1"; }
 wait_for() {
-  local event="$1" log="$2" deadline=$((SECONDS + 360))
-  until grep -q "RAYNOTES_BENCH {\"event\":\"$event\"" "$log"; do
+  local event="$1" log="$2" prefix="$3" deadline=$((SECONDS + 360))
+  until grep -Eq "$prefix \{\"event\":\"$event\"" "$log"; do
     if (( SECONDS > deadline )) || ! kill -0 "$emulator_pid" 2>/dev/null ||
-        grep -q 'RAYNOTES_BENCH {"event":"error"' "$log"; then
+        grep -Eq "$prefix \{\"event\":\"error\"" "$log"; then
       grep -E 'RAYNOTES_BENCH|rendering backend' "$log" | tail -24 >&2 || true
       show_emulator_errors
       printf 'Android benchmark did not reach %s.\n' "$event" >&2
@@ -143,18 +155,25 @@ for (( run=1; run<=runs; run++ )); do
   adb shell pm clear "$package"
   capture "$work/seed-$run"
   adb shell am start -n "$activity" || { show_emulator_errors; exit 1; }
-  wait_for fixture "$work/seed-$run"
-  grep -q '"seeded":true' "$work/seed-$run"
+  seed_pid=$(app_pid)
+  seed_prefix=$(log_prefix "$seed_pid")
+  wait_for fixture "$work/seed-$run" "$seed_prefix"
+  grep -Eq "$seed_prefix .*\"seeded\":true" "$work/seed-$run"
   adb shell am force-stop "$package"
   end_capture
 
   capture "$work/time-$run.log"
   adb shell am start -W -n "$activity" | tee "$work/am-$run"
   grep -q 'Status: ok' "$work/am-$run"
-  wait_for done "$work/time-$run.log"
+  timed_pid=$(app_pid)
+  timed_prefix=$(log_prefix "$timed_pid")
+  wait_for done "$work/time-$run.log" "$timed_prefix"
   adb shell dumpsys meminfo "$package" >"$work/memory-$run"
   adb shell am force-stop "$package"
   end_capture
+  # Keep only the timed process if the log buffer contains another launch.
+  grep -E "$timed_prefix" "$work/time-$run.log" >"$work/filtered-$run.log"
+  mv "$work/filtered-$run.log" "$work/time-$run.log"
 done
 
 node tool/bench/android_results.mjs "$work" "$output" "$mode" "$runs" "$avd" "$gpu"

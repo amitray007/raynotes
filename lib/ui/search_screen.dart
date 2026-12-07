@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -31,6 +33,10 @@ Future<void> openSearch(BuildContext context) async {
 }
 
 class _SearchOverlay extends PopupRoute<String> {
+  // Once the fade settles, Search covers the previous route completely.
+  @override
+  bool get opaque => true;
+
   @override
   void dispose() {
     // A removed navigator can dispose the overlay without popping it.
@@ -63,48 +69,34 @@ class _SearchOverlay extends PopupRoute<String> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => FadeTransition(opacity: animation, child: child);
+  ) => FadeTransition(
+    opacity: animation,
+    child: RepaintBoundary(child: child),
+  );
 }
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
+
+  /// Matches the rendered search summary after a query has been applied.
+  static bool showsQuery(Widget widget, String query) =>
+      widget is _SearchSummary && widget.query == query;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends State<SearchScreen> {
+  static const _queryDelay = Duration(milliseconds: 120);
   final _input = TextEditingController();
   final _query = ValueNotifier('');
   final _scroll = ScrollController();
-  NotesStore? _store;
-  late Stream<List<Note>> _notes;
-  late Stream<Map<String, String>> _folderNames;
-  final _index = <String, ({String plainText, String folded})>{};
-  final _rows = <String, NoteRow>{};
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final store = AppScope.of(context).store;
-    if (store == _store) return;
-    _store = store;
-    _folderNames = store.watchFolders().map((folders) => {for (final f in folders) f.id: f.name});
-    _notes = store.watchNotes().map((notes) {
-      final currentIds = notes.map((note) => note.id).toSet();
-      _index.removeWhere((id, _) => !currentIds.contains(id));
-      _rows.removeWhere((id, _) => !currentIds.contains(id));
-      for (final note in notes) {
-        final text = note.locked ? note.title : note.plainText;
-        if (_index[note.id]?.plainText == text) continue;
-        _index[note.id] = (plainText: text, folded: text.toLowerCase());
-      }
-      return sortNotes(notes, NoteSort.dateEdited);
-    });
-  }
+  Timer? _debounce;
+  late final _results = _SearchResults(query: _query, scroll: _scroll, onOpen: _close);
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _input.dispose();
     _query.dispose();
     _scroll.dispose();
@@ -112,10 +104,19 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _changeQuery(String value) {
+    _debounce?.cancel();
     final query = value.trim();
     if (query == _query.value) return;
-    _query.value = query;
-    if (_scroll.hasClients && _scroll.offset != 0) _scroll.jumpTo(0);
+    void apply() {
+      _query.value = query;
+      if (_scroll.hasClients && _scroll.offset != 0) _scroll.jumpTo(0);
+    }
+
+    if (query.isEmpty) {
+      apply();
+    } else {
+      _debounce = Timer(_queryDelay, apply);
+    }
   }
 
   void _close([String? noteId]) {
@@ -126,60 +127,53 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    final media = MediaQuery.of(context);
-    final bottom = math.max(media.viewInsets.bottom, media.viewPadding.bottom) + 8;
+    final top = math.max(MediaQuery.paddingOf(context).top, 52.0);
+    final bottom =
+        math.max(
+          MediaQuery.viewInsetsOf(context).bottom,
+          MediaQuery.viewPaddingOf(context).bottom,
+        ) +
+        8;
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
       child: Material(
         color: colors.groupedBackground,
         child: Stack(
           children: [
-            Positioned.fill(
-              top: math.max(media.padding.top, 52),
-              bottom: bottom + NotesMetrics.barHeight + 8,
-              child: StreamBuilder<Map<String, String>>(
-                stream: _folderNames,
-                builder: (context, folders) => StreamBuilder<List<Note>>(
-                  stream: _notes,
-                  builder: (context, snapshot) => ValueListenableBuilder(
-                    valueListenable: _query,
-                    builder: (context, query, _) =>
-                        _results(query, snapshot.data ?? const [], folders.data ?? const {}),
-                  ),
-                ),
-              ),
-            ),
+            Positioned.fill(top: top, bottom: bottom + NotesMetrics.barHeight + 8, child: _results),
             Positioned(
               left: 8,
               right: 8,
               bottom: bottom,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: NotesMetrics.barHeight,
-                      child: GlassSurface(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: CupertinoSearchTextField(
-                          controller: _input,
-                          autofocus: true,
-                          decoration: const BoxDecoration(),
-                          style: NotesText.body.copyWith(color: colors.label),
-                          placeholderStyle: NotesText.body.copyWith(color: colors.secondaryLabel),
-                          onChanged: _changeQuery,
-                          suffixMode: OverlayVisibilityMode.always,
+              child: RepaintBoundary(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: NotesMetrics.barHeight,
+                        child: GlassSurface(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: CupertinoSearchTextField(
+                            controller: _input,
+                            autofocus: true,
+                            decoration: const BoxDecoration(),
+                            style: NotesText.body.copyWith(color: colors.label),
+                            placeholderStyle: NotesText.body.copyWith(color: colors.secondaryLabel),
+                            onChanged: _changeQuery,
+                            suffixMode: OverlayVisibilityMode.always,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  GlassIconButton(
-                    icon: CupertinoIcons.xmark,
-                    label: 'Close Search',
-                    size: NotesMetrics.barHeight,
-                    onPressed: _close,
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    GlassIconButton(
+                      icon: CupertinoIcons.xmark,
+                      label: 'Close Search',
+                      size: NotesMetrics.barHeight,
+                      onPressed: _close,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -187,48 +181,105 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
     );
   }
+}
+
+class _SearchResults extends StatefulWidget {
+  const _SearchResults({required this.query, required this.scroll, required this.onOpen});
+
+  final ValueListenable<String> query;
+  final ScrollController scroll;
+  final ValueChanged<String> onOpen;
+
+  @override
+  State<_SearchResults> createState() => _SearchResultsState();
+}
+
+class _SearchResultsState extends State<_SearchResults> {
+  static const _rowCacheLimit = 32;
+  NotesStore? _store;
+  late Stream<List<Note>> _notes;
+  late Stream<Map<String, String>> _folderNames;
+  final _index = <String, ({String plainText, String folded})>{};
+  final _rows = <String, NoteRow>{};
+  List<Note>? _source;
+  List<Note> _matches = const [];
+  String _needle = '';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final store = AppScope.of(context).store;
+    if (store == _store) return;
+    _store = store;
+    _source = null;
+    _index.clear();
+    _rows.clear();
+    _folderNames = store.watchFolders().map((folders) => {for (final f in folders) f.id: f.name});
+    _notes = store.watchNotes().map((notes) {
+      final currentIds = notes.map((note) => note.id).toSet();
+      _index.removeWhere((id, _) => !currentIds.contains(id));
+      _rows.removeWhere((id, _) => !currentIds.contains(id));
+      for (final note in notes) {
+        if (note.locked && _rows[note.id]?.note.locked == false) _rows.remove(note.id);
+        if (note.locked && _index[note.id]?.plainText != note.title) _index.remove(note.id);
+      }
+      return sortNotes(notes, NoteSort.dateEdited);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: StreamBuilder<Map<String, String>>(
+      stream: _folderNames,
+      builder: (context, folders) => StreamBuilder<List<Note>>(
+        stream: _notes,
+        builder: (context, snapshot) => ValueListenableBuilder(
+          valueListenable: widget.query,
+          builder: (context, query, _) =>
+              _results(query, snapshot.data ?? const [], folders.data ?? const {}),
+        ),
+      ),
+    ),
+  );
+
+  bool _matchesText(Note note, String needle) {
+    final text = note.locked ? note.title : note.plainText;
+    var entry = _index[note.id];
+    if (entry == null || entry.plainText != text) {
+      entry = _index[note.id] = (plainText: text, folded: text.toLowerCase());
+    }
+    return entry.folded.contains(needle);
+  }
+
+  List<Note> _filter(List<Note> notes, String needle) {
+    final sameSource = identical(_source, notes);
+    if (sameSource && needle == _needle) return _matches;
+    final candidates = sameSource && _needle.isNotEmpty && needle.startsWith(_needle)
+        ? _matches
+        : notes;
+    final tag = needle.startsWith('#') ? needle.substring(1) : null;
+    _source = notes;
+    _needle = needle;
+    return _matches = needle.isEmpty
+        ? notes.take(10).toList()
+        : [
+            for (final note in candidates)
+              if (tag != null
+                  ? note.tags.any((value) => value.startsWith(tag))
+                  : _matchesText(note, needle))
+                note,
+          ];
+  }
 
   Widget _results(String query, List<Note> notes, Map<String, String> folders) {
     final needle = query.toLowerCase();
-    final tagPrefix = needle.startsWith('#') ? needle.substring(1) : null;
-    final results = needle.isEmpty
-        ? notes.take(10).toList()
-        : [
-            for (final note in notes)
-              if (tagPrefix != null
-                  ? note.tags.any((tag) => tag.startsWith(tagPrefix))
-                  : _index[note.id]?.folded.contains(needle) ?? false)
-                note,
-          ];
-    final title = query.isEmpty
-        ? 'Recent Notes'
-        : results.isEmpty
-        ? 'No result found'
-        : 'Notes';
-    final colors = NotesColors.of(context);
+    final results = _filter(notes, needle);
     return CustomScrollView(
-      controller: _scroll,
+      controller: widget.scroll,
       physics: const BouncingScrollPhysics(),
       slivers: [
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 9),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(title, style: NotesText.title3.copyWith(color: colors.label)),
-                  ),
-                ),
-                if (query.isNotEmpty && results.isNotEmpty)
-                  Text(
-                    '${results.length} Found',
-                    style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
-                  ),
-              ],
-            ),
-          ),
+          child: _SearchSummary(query: query, count: results.length),
         ),
         NoteSliver(
           notes: results,
@@ -241,18 +292,54 @@ class _SearchScreenState extends State<SearchScreen> {
   NoteRow _row(Note note, String? folderName, String needle) {
     final title = note.title.isEmpty ? 'New Note' : note.title;
     final highlighted = title.toLowerCase().contains(needle) ? needle : '';
-    final cached = _rows[note.id];
+    final cached = _rows.remove(note.id);
     if (cached != null &&
         identical(cached.note, note) &&
         cached.folderName == folderName &&
         cached.highlight == highlighted) {
-      return cached;
+      return _rows[note.id] = cached;
     }
+    if (_rows.length == _rowCacheLimit) _rows.remove(_rows.keys.first);
     return _rows[note.id] = NoteRow(
       note: note,
       folderName: folderName,
       highlight: highlighted,
-      onTap: () => _close(note.id),
+      onTap: () => widget.onOpen(note.id),
+    );
+  }
+}
+
+class _SearchSummary extends StatelessWidget {
+  const _SearchSummary({required this.query, required this.count});
+
+  final String query;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final title = query.isEmpty
+        ? 'Recent Notes'
+        : count == 0
+        ? 'No result found'
+        : 'Notes';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 9),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title, style: NotesText.title3.copyWith(color: colors.label)),
+            ),
+          ),
+          if (query.isNotEmpty && count > 0)
+            Text(
+              '$count Found',
+              style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+            ),
+        ],
+      ),
     );
   }
 }
