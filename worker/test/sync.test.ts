@@ -171,7 +171,8 @@ describe('handler', () => {
     const legacy = await (await call('/v1/pull')).json() as PullResponse;
     expect(legacy.records).toEqual([]);
     expect(legacy.passwordCheck).toBeUndefined();
-    const optedIn = await (await call('/v1/pull?since=9999999999999999&lock=1')).json() as PullResponse;
+    const afterCheck = (await store.get(current.key))!.rev + 1;
+    const optedIn = await (await call(`/v1/pull?since=${afterCheck}&lock=1`)).json() as PullResponse;
     expect(optedIn.records).toEqual([]);
     expect(optedIn.passwordCheck).toEqual(current);
   });
