@@ -121,6 +121,7 @@ class _WelcomeState extends State<_Welcome> {
                         label: 'Continue',
                         style: lg.GlassButtonStyle.prominent,
                         surfaceStyle: lg.GlassSurfaceStyle.solid,
+                        shape: const lg.LiquidRoundedRectangle(borderRadius: 25),
                         onTap: _finish,
                         enabled: !_saving,
                         height: 50,
