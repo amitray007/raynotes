@@ -1,6 +1,9 @@
+import 'dart:async';
+
+import 'package:cryptography_flutter/cryptography_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:cryptography_flutter/cryptography_flutter.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -19,14 +22,16 @@ Future<void> main() async {
   }
   await _initialize();
   final store = await NotesStore.open(await openNotesDatabase());
-  await seedDemoNotes(store);
   _launch(store);
 }
 
 Future<void> _initialize() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  await LiquidGlassWidgets.initialize();
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    // Keep decoded, off-screen photos from filling the default 100 MiB cache.
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 32 * 1024 * 1024;
+  }
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 }
 
 void _launch(NotesStore store) {
@@ -41,5 +46,28 @@ void _launch(NotesStore store) {
       androidEntries: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
     ),
   );
-  sync.start();
+  unawaited(_startAfterFirstFrame(store, sync));
+}
+
+Future<void> _startAfterFirstFrame(NotesStore store, SyncEngine sync) async {
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  final scheduler = SchedulerBinding.instance;
+  unawaited(
+    scheduler
+        .scheduleTask<Future<void>>(
+          () => LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true),
+          Priority.idle,
+          debugLabel: 'Raynotes shader warm-up',
+        )
+        .then((warmUp) => warmUp),
+  );
+  final start = await scheduler.scheduleTask<Future<void>>(
+    () {
+      if (!benchEnabled && demoMode) return seedDemoNotes(store).then((_) => sync.start());
+      return sync.start();
+    },
+    Priority.idle,
+    debugLabel: 'Raynotes sync startup',
+  );
+  await start;
 }

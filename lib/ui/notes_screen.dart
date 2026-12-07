@@ -78,6 +78,7 @@ class _NotesScreenState extends State<NotesScreen> {
   late Stream<NoteSort> _sort;
   late Stream<SortDirection> _order;
   late Stream<Map<String, String>> _folderNames;
+  static const _rowCacheLimit = 32;
   final _rows = <String, _CachedRow>{};
   (List<Note>, NoteSort, SortDirection, DateTime)? _groupInputs;
   List<NoteGroup> _grouped = const [];
@@ -109,9 +110,13 @@ class _NotesScreenState extends State<NotesScreen> {
 
   void _subscribeNotes(NotesStore store) {
     _notes = _watch(store).map((notes) {
-      final ids = notes.map((note) => note.id).toSet();
-      _rows.removeWhere((id, _) => !ids.contains(id));
-      _selected.retainAll(ids);
+      if (_rows.isNotEmpty) {
+        final ids = {for (final note in notes) note.id};
+        _rows.removeWhere((id, _) => !ids.contains(id));
+      }
+      if (_selected.isNotEmpty) {
+        _selected.retainAll(notes.map((note) => note.id));
+      }
       return notes;
     });
   }
@@ -162,12 +167,7 @@ class _NotesScreenState extends State<NotesScreen> {
     FolderScope(:final folder) => store.watchNotes(folderId: folder.id),
     AllNotesScope() => store.watchNotes(),
     TrashScope() => store.watchNotes(trash: true),
-    PinnedScope() => store.watchNotes().map(
-      (n) => [
-        for (final x in n)
-          if (x.pinned) x,
-      ],
-    ),
+    PinnedScope() => store.watchNotes(pinned: true),
     TagScope(:final tag) => store.watchNotes(tag: tag),
   };
 
@@ -187,13 +187,13 @@ class _NotesScreenState extends State<NotesScreen> {
               final sort = sortSnap.data ?? NoteSort.dateEdited;
               final order = orderSnap.data ?? SortDirection.natural;
               final folderNames = folderSnap.data ?? const <String, String>{};
-              final picked = [
-                for (final note in notes)
-                  if (_selected.contains(note.id)) note,
-              ];
+              final picked = _selecting && _selected.isNotEmpty
+                  ? notes.where((note) => _selected.contains(note.id)).toList()
+                  : const <Note>[];
               return HideChromeBar(
                 active: _selecting,
                 child: NotesPage(
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(120),
                   title: _selecting && picked.isNotEmpty ? '${picked.length} Selected' : _title,
                   subtitle: _isTrash && notes.isEmpty ? 'No Notes' : noteCountLabel(notes.length),
                   trailing: [
@@ -287,11 +287,15 @@ class _NotesScreenState extends State<NotesScreen> {
 
   Widget _cachedRow(Note note, String? folderName, DateTime day) {
     final selected = _selecting ? _selected.contains(note.id) : null;
-    final cached = _rows[note.id];
-    if (cached != null && cached.matches(note, folderName, day, selected)) return cached.widget;
+    final cached = _rows.remove(note.id);
+    if (cached != null && cached.matches(note, folderName, day, selected)) {
+      _rows[note.id] = cached;
+      return cached.widget;
+    }
     final widget = _isTrash
         ? _trashRow(context, note, folderName)
         : _noteRow(context, note, folderName, selected);
+    if (_rows.length == _rowCacheLimit) _rows.remove(_rows.keys.first);
     _rows[note.id] = _CachedRow(note, folderName, day, selected, widget);
     return widget;
   }

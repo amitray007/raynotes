@@ -5,8 +5,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
-import 'sync/sync_engine.dart';
 import 'platform/android_entries.dart';
+import 'sync/sync_engine.dart';
 import 'theme/tokens.dart';
 import 'ui/app_lock.dart';
 import 'ui/folders_screen.dart';
@@ -38,7 +38,7 @@ class AppScope extends InheritedWidget {
       store != oldWidget.store || sync != oldWidget.sync || locker != oldWidget.locker;
 }
 
-class RaynotesApp extends StatelessWidget {
+class RaynotesApp extends StatefulWidget {
   const RaynotesApp({
     super.key,
     required this.store,
@@ -47,94 +47,86 @@ class RaynotesApp extends StatelessWidget {
     this.androidEntries = false,
   });
 
+  /// Share targets, the Quick Note tile and widgets route into the app.
   final bool androidEntries;
-
   final NotesStore store;
   final SyncEngine sync;
   final NoteLocker locker;
 
   @override
+  State<RaynotesApp> createState() => _RaynotesAppState();
+}
+
+class _RaynotesAppState extends State<RaynotesApp> {
+  late var _display = widget.store.watchDisplayPreferences();
+
+  @override
+  void didUpdateWidget(RaynotesApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.store != oldWidget.store) _display = widget.store.watchDisplayPreferences();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final store = widget.store;
     return AppScope(
       store: store,
-      sync: sync,
-      locker: locker,
-      child: StreamBuilder<ThemeMode>(
-        stream: store.watchThemeMode(),
-        builder: (context, mode) => StreamBuilder<AccentColor>(
-          stream: store.watchAccent(),
-          builder: (context, accent) {
-            final preset = accent.data ?? AccentPreset.yellow;
-            return MaterialApp(
-              title: 'Raynotes',
-              debugShowCheckedModeBanner: false,
-              theme: notesTheme(Brightness.light, accent: preset),
-              darkTheme: notesTheme(Brightness.dark, accent: preset),
-              themeMode: mode.data ?? ThemeMode.system,
-              navigatorKey: _navigator,
-              navigatorObservers: [chromeBar],
-              builder: (context, child) => AnnotatedRegion(
-                value: _systemBars(Theme.of(context).brightness),
-                child: _GlassTheming(
-                  store: store,
-                  child: AppLockGate(
-                    store: store,
-                    wrapChild: androidEntries
-                        ? (locked, child) => AndroidEntries(
-                            locked: locked,
-                            navigator: _navigator,
-                            store: store,
-                            child: child,
-                          )
-                        : null,
-                    child: AppShortcuts(
-                      navigator: _navigator,
-                      child: ChromeBarHost(navigator: _navigator, child: child!),
+      sync: widget.sync,
+      locker: widget.locker,
+      child: StreamBuilder<DisplayPreferences>(
+        stream: _display,
+        initialData: defaultDisplayPreferences,
+        builder: (context, snapshot) {
+          final settings = snapshot.data ?? defaultDisplayPreferences;
+          final glass = settings.glass != GlassStylePref.classic;
+          return MaterialApp(
+            title: 'Raynotes',
+            debugShowCheckedModeBanner: false,
+            theme: notesTheme(Brightness.light, accent: settings.accent),
+            darkTheme: notesTheme(Brightness.dark, accent: settings.accent),
+            themeMode: settings.mode,
+            navigatorKey: _navigator,
+            navigatorObservers: [chromeBar],
+            builder: (context, child) => AnnotatedRegion(
+              value: _systemBars(Theme.of(context).brightness),
+              child: LiquidGlassWidgets.wrap(
+                adaptiveQuality: true,
+                respectSystemAccessibility: true,
+                brightnessResolver: Theme.maybeBrightnessOf,
+                theme: _tinted(
+                  glass ? const GlassThemeData.ios27() : const GlassThemeData.classic(),
+                  NotesColors.of(context).accent,
+                ),
+                child: GlassAccessibilityScope(
+                  reduceTransparency: settings.reduceTransparency ? true : null,
+                  child: GlassGate(
+                    adaptive: glass,
+                    child: AppLockGate(
+                      store: store,
+                      wrapChild: widget.androidEntries
+                          ? (locked, child) => AndroidEntries(
+                              locked: locked,
+                              navigator: _navigator,
+                              store: store,
+                              child: child,
+                            )
+                          : null,
+                      child: AppShortcuts(
+                        navigator: _navigator,
+                        child: ChromeBarHost(navigator: _navigator, child: child!),
+                      ),
                     ),
                   ),
                 ),
               ),
-              initialRoute: '/',
-              onGenerateRoute: (_) => MaterialPageRoute<void>(
-                settings: const RouteSettings(name: '/', arguments: ChromeBarSpec()),
-                builder: (_) => const FoldersScreen(),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-/// Applies the glass look and Reduce Transparency preferences to every glass widget below.
-class _GlassTheming extends StatelessWidget {
-  const _GlassTheming({required this.store, required this.child});
-
-  final NotesStore store;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<GlassStylePref>(
-      stream: store.watchGlassStyle(),
-      builder: (context, style) => StreamBuilder<bool>(
-        stream: store.watchReduceTransparency(),
-        builder: (context, reduce) => LiquidGlassWidgets.wrap(
-          adaptiveQuality: true,
-          respectSystemAccessibility: true,
-          brightnessResolver: Theme.maybeBrightnessOf,
-          theme: _tinted(
-            style.data == GlassStylePref.classic
-                ? const GlassThemeData.classic()
-                : const GlassThemeData.ios27(),
-            NotesColors.of(context).accent,
-          ),
-          child: GlassAccessibilityScope(
-            reduceTransparency: reduce.data == true ? true : null,
-            child: GlassGate(adaptive: style.data != GlassStylePref.classic, child: child),
-          ),
-        ),
+            ),
+            initialRoute: '/',
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              settings: const RouteSettings(name: '/', arguments: ChromeBarSpec()),
+              builder: (_) => const FoldersScreen(),
+            ),
+          );
+        },
       ),
     );
   }

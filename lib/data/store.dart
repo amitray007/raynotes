@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
 
@@ -13,6 +14,14 @@ import 'sync_record.dart';
 const defaultFolderId = 'notes';
 const notePasswordCheckKey = 'lock.passwordCheck';
 const trashRetention = Duration(days: 30);
+
+typedef NoteCounts = ({
+  int total,
+  int pinned,
+  int trash,
+  Map<String, int> byFolder,
+  List<String> tags,
+});
 
 typedef Clock = int Function();
 int systemClock() => DateTime.now().millisecondsSinceEpoch;
@@ -138,16 +147,63 @@ class NotesStore {
 
   // Notes
 
-  Stream<List<Note>> watchNotes({String? folderId, bool trash = false, String? tag}) => _notes
-      .query()
+  Stream<List<Note>> watchNotes({
+    String? folderId,
+    bool trash = false,
+    String? tag,
+    bool pinned = false,
+  }) => _notes
+      .query(
+        finder: Finder(
+          filter: Filter.and([
+            Filter.notEquals('purged', true),
+            if (trash) Filter.notNull('deletedAt') else Filter.isNull('deletedAt'),
+            if (folderId != null) Filter.equals('folderId', folderId),
+            if (pinned) Filter.equals('pinned', true),
+            if (tag != null) Filter.arrayContains('tags', tag),
+          ]),
+        ),
+      )
       .onSnapshots(_db)
-      .map(
-        (rows) => rows.map((r) => Note.fromJson(r.value)).where((note) {
-          if (trash ? !note.inTrash : !note.visible) return false;
-          if (folderId != null && note.folderId != folderId) return false;
-          if (tag != null && !note.tags.contains(tag)) return false;
-          return true;
-        }).toList(),
+      .map((rows) => rows.map((row) => Note.fromJson(row.value)).toList());
+
+  /// Keeps the Folders screen independent of note documents and body edits.
+  Stream<NoteCounts> watchNoteCounts() => _notes
+      .query(finder: Finder(filter: Filter.notEquals('purged', true)))
+      .onSnapshots(_db)
+      .map((rows) {
+        var total = 0;
+        var pinned = 0;
+        var trash = 0;
+        final byFolder = <String, int>{};
+        final tags = <String>{};
+        for (final row in rows) {
+          final json = row.value;
+          if (json['deletedAt'] != null) {
+            trash++;
+            continue;
+          }
+          total++;
+          if (json['pinned'] == true) pinned++;
+          final folderId = json['folderId'] as String;
+          byFolder[folderId] = (byFolder[folderId] ?? 0) + 1;
+          tags.addAll((json['tags'] as List?)?.cast<String>() ?? const []);
+        }
+        return (
+          total: total,
+          pinned: pinned,
+          trash: trash,
+          byFolder: byFolder,
+          tags: tags.toList()..sort(),
+        );
+      })
+      .distinct(
+        (before, after) =>
+            before.total == after.total &&
+            before.pinned == after.pinned &&
+            before.trash == after.trash &&
+            mapEquals(before.byFolder, after.byFolder) &&
+            listEquals(before.tags, after.tags),
       );
 
   Stream<List<String>> watchTags() =>
@@ -336,17 +392,16 @@ class NotesStore {
   }
 
   /// Deletes a note for good. A tombstone stays so other devices delete it too.
-  Future<void> purgeNote(String id) => _update(
-    id,
-    (n) => n.copyWith(
-      purged: true,
-      lock: () => null,
-      document: const {},
-      title: '',
-      preview: '',
-      plainText: '',
-      tags: const [],
-    ),
+  Future<void> purgeNote(String id) => _update(id, _purgedNote);
+
+  Note _purgedNote(Note note) => note.copyWith(
+    purged: true,
+    lock: () => null,
+    document: const {},
+    title: '',
+    preview: '',
+    plainText: '',
+    tags: const [],
   );
 
   Future<void> emptyTrash() async {
@@ -359,8 +414,18 @@ class NotesStore {
   /// on, call it only after a pull, so a restore from another device wins.
   Future<void> purgeExpiredTrash() async {
     final cutoff = _now() - trashRetention.inMilliseconds;
-    for (final note in await _notesWhere(_db, (n) => n.inTrash && n.deletedAt! < cutoff)) {
-      await purgeNote(note.id);
+    final expired = await _notes.findKeys(
+      _db,
+      finder: Finder(
+        filter: Filter.and([
+          Filter.notEquals('purged', true),
+          Filter.notNull('deletedAt'),
+          Filter.lessThan('deletedAt', cutoff),
+        ]),
+      ),
+    );
+    for (final id in expired) {
+      await _update(id, _purgedNote, where: (note) => note.inTrash && note.deletedAt! < cutoff);
     }
   }
 
@@ -428,6 +493,11 @@ class NotesStore {
   // Settings and sync state
 
   Future<T?> readMeta<T>(String key) async => await _meta.record(key).get(_db) as T?;
+
+  Stream<Map<String, Object?>> watchMetaEntries(List<String> keys) => _meta
+      .query(finder: Finder(filter: Filter.inList(Field.key, keys)))
+      .onSnapshots(_db)
+      .map((rows) => {for (final row in rows) row.key: row.value});
 
   Future<void> writeMeta(String key, Object? value) => _meta.record(key).put(_db, value);
 

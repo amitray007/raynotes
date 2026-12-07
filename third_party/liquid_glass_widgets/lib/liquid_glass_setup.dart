@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'theme/glass_theme.dart';
 import 'theme/glass_theme_data.dart';
@@ -102,10 +103,13 @@ class LiquidGlassWidgets {
   /// | `liquid_glass_geometry_blended.frag` | Geometry / SDF pass |
   /// | `liquid_glass_render.frag` | Final composite pass |
   /// | `lens_content_warp.frag` | Tab-bar lens content warp |
-  /// Controls shader preloading and warm-up behaviour during [initialize].
+  ///
+  /// Set [warmUpDrawWhenIdle] when calling after startup so the sample draw
+  /// waits for idle time again after the shader programs finish loading.
   static Future<void> initialize({
     bool enablePerformanceMonitor = true,
     GlassWarmUpMode warmUpMode = GlassWarmUpMode.auto,
+    bool warmUpDrawWhenIdle = false,
   }) async {
     debugPrint('[LiquidGlass] Initializing library...');
 
@@ -136,7 +140,16 @@ class LiquidGlassWidgets {
     }
 
     await Future.wait(precacheFutures);
-    await LightweightLiquidGlass.warmUpDraw();
+    if (warmUpDrawWhenIdle) {
+      final draw = await SchedulerBinding.instance.scheduleTask<Future<void>>(
+        LightweightLiquidGlass.warmUpDraw,
+        Priority.idle,
+        debugLabel: 'Liquid Glass sample draw',
+      );
+      await draw;
+    } else {
+      await LightweightLiquidGlass.warmUpDraw();
+    }
 
     // 2. Register the debug performance monitor (no-op in release builds).
     if (enablePerformanceMonitor && !kReleaseMode) {

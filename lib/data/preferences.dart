@@ -69,7 +69,33 @@ const _appLockDelayKey = 'pref.appLockDelay';
 const _themeModeKey = 'pref.themeMode';
 const _accentKey = 'pref.accent';
 
+typedef DisplayPreferences = ({
+  ThemeMode mode,
+  AccentColor accent,
+  GlassStylePref glass,
+  bool reduceTransparency,
+});
+
+const DisplayPreferences defaultDisplayPreferences = (
+  mode: ThemeMode.system,
+  accent: AccentPreset.yellow,
+  glass: GlassStylePref.glass,
+  reduceTransparency: false,
+);
+
 extension Preferences on NotesStore {
+  Stream<DisplayPreferences> watchDisplayPreferences() =>
+      watchMetaEntries(const [_themeModeKey, _accentKey, _glassStyleKey, _reduceTransparencyKey])
+          .map(
+            (values) => (
+              mode: _enumFrom(ThemeMode.values, values[_themeModeKey] as String?, ThemeMode.system),
+              accent: _accentFrom(values[_accentKey]),
+              glass: _glassStyleFrom(values[_glassStyleKey] as String?),
+              reduceTransparency: values[_reduceTransparencyKey] == true,
+            ),
+          )
+          .distinct();
+
   Stream<NoteSort> watchSort() => watchMeta<String>(_sortKey).map(_sortFrom);
 
   Future<NoteSort> sort() async => _sortFrom(await readMeta<String>(_sortKey));
@@ -94,10 +120,7 @@ extension Preferences on NotesStore {
 
   Future<void> setThemeMode(ThemeMode mode) => writeMeta(_themeModeKey, mode.name);
 
-  Stream<AccentColor> watchAccent() => watchMeta<Object>(_accentKey).map((value) {
-    if (value is int && value >= 0 && value <= 0xffffff) return CustomAccent(value);
-    return AccentPreset.values.asNameMap()[value] ?? AccentPreset.yellow;
-  });
+  Stream<AccentColor> watchAccent() => watchMeta<Object>(_accentKey).map(_accentFrom);
 
   Future<void> setAccent(AccentPreset accent) => writeMeta(_accentKey, accent.name);
 
@@ -157,6 +180,11 @@ extension Preferences on NotesStore {
   Future<bool> glassGateRan() async => await readMeta<bool>(_glassGateKey) ?? false;
 
   Future<void> setGlassGateRan() => writeMeta(_glassGateKey, true);
+}
+
+AccentColor _accentFrom(Object? value) {
+  if (value is int && value >= 0 && value <= 0xffffff) return CustomAccent(value);
+  return AccentPreset.values.asNameMap()[value] ?? AccentPreset.yellow;
 }
 
 GlassStylePref _glassStyleFrom(String? name) =>

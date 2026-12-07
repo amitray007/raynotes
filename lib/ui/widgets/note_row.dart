@@ -59,18 +59,9 @@ class _NoteCard extends StatelessWidget {
     const radius = Radius.circular(NotesMetrics.groupRadius);
     final card = first
         ? child
-        : Stack(
-            fit: StackFit.expand,
-            children: [
-              child,
-              Positioned(
-                top: 0,
-                left: 20,
-                right: 0,
-                height: 0.5,
-                child: IgnorePointer(child: ColoredBox(color: NotesColors.of(context).separator)),
-              ),
-            ],
+        : CustomPaint(
+            foregroundPainter: _NoteSeparator(NotesColors.of(context).separator),
+            child: child,
           );
     if (!first && !last) return card;
     return ClipRRect(
@@ -81,6 +72,21 @@ class _NoteCard extends StatelessWidget {
       child: card,
     );
   }
+}
+
+class _NoteSeparator extends CustomPainter {
+  const _NoteSeparator(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 20) return;
+    canvas.drawRect(Rect.fromLTRB(20, 0, size.width, 0.5), Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_NoteSeparator oldDelegate) => color != oldDelegate.color;
 }
 
 /// One swipe action: a round colored button with a caption, as in iOS 26+.

@@ -74,7 +74,7 @@ String _dateGroupTitle(DateTime date, DateTime now) {
   if (days == 1) return 'Yesterday';
   if (days < 7) return 'Previous 7 Days';
   if (days < 30) return 'Previous 30 Days';
-  if (date.year == now.year) return DateFormat.MMMM().format(date);
+  if (date.year == now.year) return _dateFormat('MMMM').format(date);
   return '${date.year}';
 }
 
@@ -83,10 +83,17 @@ String _dateGroupTitle(DateTime date, DateTime now) {
 String rowDate(int millis, DateTime now) {
   final date = DateTime.fromMillisecondsSinceEpoch(millis);
   final days = _dayDiff(date, now);
-  if (days <= 0) return DateFormat.Hm().format(date);
+  if (days <= 0) return _dateFormat('Hm').format(date);
   if (days == 1) return 'Yesterday';
-  if (days < 7) return DateFormat.EEEE().format(date);
-  return DateFormat.yMd().format(date);
+  if (days < 7) return _dateFormat('EEEE').format(date);
+  return _dateFormat('yMd').format(date);
+}
+
+final _listDateFormats = <(String, String), DateFormat>{};
+
+DateFormat _dateFormat(String skeleton) {
+  final locale = Intl.getCurrentLocale();
+  return _listDateFormats.putIfAbsent((skeleton, locale), () => DateFormat(skeleton, locale));
 }
 
 /// The date line above a note, for example "8 June 2026 at 18:51".

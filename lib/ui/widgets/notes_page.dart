@@ -18,6 +18,7 @@ class NotesPage extends StatefulWidget {
     this.trailing = const [],
     this.bottomBar,
     this.showBack = true,
+    this.scrollCacheExtent,
     this.titleInset = NotesMetrics.gutter + 4,
   });
 
@@ -28,6 +29,7 @@ class NotesPage extends StatefulWidget {
   final List<Widget> trailing;
   final Widget? bottomBar;
   final bool showBack;
+  final ScrollCacheExtent? scrollCacheExtent;
   final double titleInset;
 
   @override
@@ -78,6 +80,7 @@ class _NotesPageState extends State<NotesPage> {
         children: [
           CustomScrollView(
             controller: _scroll,
+            scrollCacheExtent: widget.scrollCacheExtent,
             physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
             slivers: [
               SliverToBoxAdapter(

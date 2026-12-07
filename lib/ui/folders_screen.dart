@@ -32,14 +32,13 @@ class FoldersScreen extends StatefulWidget {
 class _FoldersScreenState extends State<FoldersScreen> {
   // Cache each stretch of rows as one paint layer while the glass bars move
   // over it. Longer outlines still build in bounded groups as they scroll.
-  static const _rootsPerGroup = 16;
+  static const _rootsPerGroup = 4;
   final _collapsed = ValueNotifier(false);
   bool _editing = false;
   final _collapsedFolders = <String>{};
   NotesStore? _store;
   late Stream<List<_Branch>> _folders;
-  late Stream<_Counts> _notes;
-  late Stream<int> _trash;
+  late Stream<NoteCounts> _notes;
 
   @override
   void didChangeDependencies() {
@@ -48,8 +47,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
     if (identical(store, _store)) return;
     _store = store;
     _folders = store.watchFolders().map(_outline);
-    _notes = store.watchNotes().map(_Counts.new);
-    _trash = store.watchNotes(trash: true).map((rows) => rows.length);
+    _notes = store.watchNoteCounts();
   }
 
   @override
@@ -66,175 +64,170 @@ class _FoldersScreenState extends State<FoldersScreen> {
     final colors = NotesColors.of(context);
     return StreamBuilder<List<_Branch>>(
       stream: _folders,
-      builder: (context, folderSnap) => StreamBuilder<_Counts>(
+      builder: (context, folderSnap) => StreamBuilder<NoteCounts>(
         stream: _notes,
-        builder: (context, noteSnap) => StreamBuilder<int>(
-          stream: _trash,
-          builder: (context, trashSnap) {
-            final roots = folderSnap.data ?? const <_Branch>[];
-            final counts = noteSnap.data;
-            final tags = counts?.tags ?? const <String>[];
-            return NotesPage(
-              title: 'Folders',
-              showBack: false,
-              titleInset: NotesMetrics.gutter,
-              trailing: [
+        builder: (context, noteSnap) {
+          final roots = folderSnap.data ?? const <_Branch>[];
+          final counts = noteSnap.data;
+          final tags = counts?.tags ?? const <String>[];
+          return NotesPage(
+            title: 'Folders',
+            showBack: false,
+            titleInset: NotesMetrics.gutter,
+            trailing: [
+              GlassIconButton(
+                icon: NotesIcons.newFolder,
+                label: 'New Folder',
+                onPressed: () => openFolderEditor(context),
+              ),
+              const SizedBox(width: 12),
+              if (_editing)
                 GlassIconButton(
-                  icon: NotesIcons.newFolder,
-                  label: 'New Folder',
-                  onPressed: () => openFolderEditor(context),
+                  icon: NotesIcons.done,
+                  label: 'Done',
+                  filled: true,
+                  onPressed: () => setState(() => _editing = false),
+                )
+              else
+                SizedBox(
+                  width: 63,
+                  child: GlassTextButton(
+                    label: 'Edit',
+                    onPressed: () => setState(() => _editing = true),
+                  ),
                 ),
-                const SizedBox(width: 12),
-                if (_editing)
-                  GlassIconButton(
-                    icon: NotesIcons.done,
-                    label: 'Done',
-                    filled: true,
-                    onPressed: () => setState(() => _editing = false),
-                  )
-                else
-                  SizedBox(
-                    width: 63,
-                    child: GlassTextButton(
-                      label: 'Edit',
-                      onPressed: () => setState(() => _editing = true),
+            ],
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+                  child: ValueListenableBuilder(
+                    valueListenable: _collapsed,
+                    builder: (context, collapsed, _) => SectionHeader(
+                      title: 'All Folders',
+                      chevronColor: Theme.of(context).brightness == Brightness.light
+                          ? const Color(0xFF7F7F85)
+                          : const Color(0xFF94949A),
+                      padding: const EdgeInsets.fromLTRB(0, 4, 16, 9),
+                      collapsed: collapsed,
+                      onToggle: () => _collapsed.value = !collapsed,
                     ),
                   ),
-              ],
-              slivers: [
+                ),
+              ),
+              ValueListenableBuilder(
+                valueListenable: _collapsed,
+                builder: (context, collapsed, child) => TweenAnimationBuilder<double>(
+                  tween: Tween(end: collapsed ? 0 : 1),
+                  duration: _duration(context),
+                  curve: Curves.easeInOutCubic,
+                  builder: (context, extent, child) => _RevealSliver(extent: extent, child: child!),
+                  child: child,
+                ),
+                child: SliverMainAxisGroup(
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+                      sliver: SliverList.builder(
+                        itemCount: (roots.length / _rootsPerGroup).ceil(),
+                        itemBuilder: (context, index) {
+                          final start = index * _rootsPerGroup;
+                          final end = math.min(roots.length, start + _rootsPerGroup);
+                          final group = Column(
+                            children: [
+                              for (var i = start; i < end; i++)
+                                _branch(context, roots[i], 0, i == 0, counts),
+                            ],
+                          );
+                          if (start != 0 && end != roots.length) return group;
+                          const radius = Radius.circular(NotesMetrics.groupRadius);
+                          return ClipRRect(
+                            borderRadius: BorderRadius.vertical(
+                              top: start == 0 ? radius : Radius.zero,
+                              bottom: end == roots.length ? radius : Radius.zero,
+                            ),
+                            child: group,
+                          );
+                        },
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 30),
+                        child: InsetGroup(
+                          children: [
+                            _dim(
+                              ListRow(
+                                title: 'All Notes',
+                                icon: NotesIcons.allNotes,
+                                value: _editing ? null : '${counts?.total ?? 0}',
+                                onTap: () => _push(context, const AllNotesScope()),
+                              ),
+                            ),
+                            _dim(
+                              ListRow(
+                                title: 'Pinned',
+                                icon: NotesIcons.pin,
+                                value: _editing ? null : '${counts?.pinned ?? 0}',
+                                onTap: () => _push(context, const PinnedScope()),
+                              ),
+                            ),
+                            _dim(
+                              ListRow(
+                                title: 'Recently Deleted',
+                                icon: NotesIcons.trash,
+                                value: _editing ? null : '${counts?.trash ?? 0}',
+                                onTap: () => _push(context, const TrashScope()),
+                              ),
+                            ),
+                            _dim(
+                              ListRow(
+                                title: 'Settings',
+                                icon: NotesIcons.settings,
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (tags.isNotEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
-                    child: ValueListenableBuilder(
-                      valueListenable: _collapsed,
-                      builder: (context, collapsed, _) => SectionHeader(
-                        title: 'All Folders',
-                        chevronColor: Theme.of(context).brightness == Brightness.light
-                            ? const Color(0xFF7F7F85)
-                            : const Color(0xFF94949A),
-                        padding: const EdgeInsets.fromLTRB(0, 4, 16, 9),
-                        collapsed: collapsed,
-                        onToggle: () => _collapsed.value = !collapsed,
-                      ),
+                    padding: const EdgeInsets.fromLTRB(
+                      NotesMetrics.gutter,
+                      0,
+                      NotesMetrics.gutter,
+                      20,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SectionHeader(title: 'Tags'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final tag in tags)
+                              _TagChip(
+                                label: '#$tag',
+                                onTap: () => _push(context, TagScope(tag)),
+                                colors: colors,
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                ValueListenableBuilder(
-                  valueListenable: _collapsed,
-                  builder: (context, collapsed, child) => TweenAnimationBuilder<double>(
-                    tween: Tween(end: collapsed ? 0 : 1),
-                    duration: _duration(context),
-                    curve: Curves.easeInOutCubic,
-                    builder: (context, extent, child) =>
-                        _RevealSliver(extent: extent, child: child!),
-                    child: child,
-                  ),
-                  child: SliverMainAxisGroup(
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
-                        sliver: SliverList.builder(
-                          itemCount: (roots.length / _rootsPerGroup).ceil(),
-                          itemBuilder: (context, index) {
-                            final start = index * _rootsPerGroup;
-                            final end = math.min(roots.length, start + _rootsPerGroup);
-                            return ClipRRect(
-                              borderRadius: BorderRadius.vertical(
-                                top: start == 0
-                                    ? const Radius.circular(NotesMetrics.groupRadius)
-                                    : Radius.zero,
-                                bottom: end == roots.length
-                                    ? const Radius.circular(NotesMetrics.groupRadius)
-                                    : Radius.zero,
-                              ),
-                              child: Column(
-                                children: [
-                                  for (var i = start; i < end; i++)
-                                    _branch(context, roots[i], 0, i == 0, counts),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 30),
-                          child: InsetGroup(
-                            children: [
-                              _dim(
-                                ListRow(
-                                  title: 'All Notes',
-                                  icon: NotesIcons.allNotes,
-                                  value: _editing ? null : '${counts?.total ?? 0}',
-                                  onTap: () => _push(context, const AllNotesScope()),
-                                ),
-                              ),
-                              _dim(
-                                ListRow(
-                                  title: 'Pinned',
-                                  icon: NotesIcons.pin,
-                                  value: _editing ? null : '${counts?.pinned ?? 0}',
-                                  onTap: () => _push(context, const PinnedScope()),
-                                ),
-                              ),
-                              _dim(
-                                ListRow(
-                                  title: 'Recently Deleted',
-                                  icon: NotesIcons.trash,
-                                  value: _editing ? null : '${trashSnap.data ?? 0}',
-                                  onTap: () => _push(context, const TrashScope()),
-                                ),
-                              ),
-                              _dim(
-                                ListRow(
-                                  title: 'Settings',
-                                  icon: NotesIcons.settings,
-                                  onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (tags.isNotEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        NotesMetrics.gutter,
-                        0,
-                        NotesMetrics.gutter,
-                        20,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SectionHeader(title: 'Tags'),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final tag in tags)
-                                _TagChip(
-                                  label: '#$tag',
-                                  onTap: () => _push(context, TagScope(tag)),
-                                  colors: colors,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -242,7 +235,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
   void _push(BuildContext context, NotesScope scope) =>
       Navigator.of(context).push(notesRoute(scope));
 
-  Widget _branch(BuildContext context, _Branch branch, int depth, bool first, _Counts? counts) {
+  Widget _branch(BuildContext context, _Branch branch, int depth, bool first, NoteCounts? counts) {
     final folder = branch.folder;
     final count = counts?.byFolder[folder.id] ?? 0;
     Widget tile(bool collapsed, VoidCallback? toggle) => Stack(
@@ -319,22 +312,6 @@ Duration _duration(BuildContext context) =>
     lg.GlassAccessibilityData.of(context).reduceMotion || MediaQuery.disableAnimationsOf(context)
     ? Duration.zero
     : const Duration(milliseconds: 280);
-
-class _Counts {
-  _Counts(List<Note> notes) : total = notes.length {
-    final unique = <String>{};
-    for (final note in notes) {
-      byFolder.update(note.folderId, (n) => n + 1, ifAbsent: () => 1);
-      if (note.pinned) pinned++;
-      unique.addAll(note.tags);
-    }
-    tags = unique.toList()..sort();
-  }
-  final int total;
-  final byFolder = <String, int>{};
-  int pinned = 0;
-  late final List<String> tags;
-}
 
 class _Branch {
   _Branch(this.folder);
