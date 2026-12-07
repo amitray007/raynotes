@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/data/folder_tree.dart';
 import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/store.dart';
@@ -26,6 +27,67 @@ void main() {
     final folders = await store.folders();
     expect(folders.map((f) => f.id), [defaultFolderId]);
     expect(folders.single.name, 'Notes');
+  });
+
+  test('custom folders round-trip and legacy folders use the default appearance', () {
+    const old = {'id': 'journal', 'name': 'Journal', 'createdAt': 1, 'updatedAt': 2};
+    final legacy = Folder.fromJson(old);
+    expect(legacy.parentId, isNull);
+    expect(legacy.appearance.icon, isNull);
+    expect(legacy.appearance.emoji, isNull);
+    expect(legacy.appearance.color, isNull);
+    expect(legacy.appearance.background, isFalse);
+
+    final json = {
+      ...old,
+      'removed': false,
+      'parentId': 'notes',
+      'icon': 'star',
+      'color': 'purple',
+      'background': true,
+    };
+    final customized = Folder.fromJson(json);
+    expect(customized.toJson(), json);
+    expect(customized.appearance.color, FolderColor.purple);
+    expect(Folder.fromJson({...json, 'icon': null, 'emoji': '🌱'}).toJson()['emoji'], '🌱');
+  });
+
+  test(
+    'moves preserve descendants and reject self, descendants, and missing destinations',
+    () async {
+      final work = await store.createFolder('Work');
+      final team = await store.createFolder('Team', parentId: work.id);
+      final draft = await store.createFolder('Draft', parentId: team.id);
+
+      expect(await store.moveFolder(work.id, work.id), isFalse);
+      expect(await store.moveFolder(work.id, draft.id), isFalse);
+      expect(await store.moveFolder(work.id, 'missing'), isFalse);
+      expect(await store.moveFolder(defaultFolderId, work.id), isFalse);
+      expect(await store.moveFolder(work.id, defaultFolderId), isTrue);
+      expect((await store.folder(work.id))?.parentId, defaultFolderId);
+      expect((await store.folder(team.id))?.parentId, work.id);
+      expect((await store.folder(draft.id))?.parentId, team.id);
+
+      final tree = FolderTree(await store.folders());
+      expect(tree.rows().map((row) => row.depth), [0, 1, 2, 3]);
+      expect(tree.rows(collapsed: {work.id}).map((row) => row.folder.id), [
+        defaultFolderId,
+        work.id,
+      ]);
+      expect(await store.moveFolder(work.id, null), isTrue);
+      expect((await store.folder(work.id))?.parentId, isNull);
+    },
+  );
+
+  test('the outline can display missing parents and cycles from concurrent offline moves', () {
+    const one = Folder(id: 'a', name: 'A', createdAt: 1, updatedAt: 1, parentId: 'b');
+    const two = Folder(id: 'b', name: 'B', createdAt: 1, updatedAt: 1, parentId: 'a');
+    const three = Folder(id: 'c', name: 'C', createdAt: 1, updatedAt: 1, parentId: 'missing');
+    final tree = FolderTree([two, one, three]);
+    expect(tree.rows().map((row) => (row.folder.id, row.depth)), [('a', 0), ('b', 1), ('c', 0)]);
+    expect(tree.subtreeIds('a'), {'a', 'b'});
+    expect(tree.canMove('c', 'b'), isFalse);
+    expect(tree.canMove('a', null), isTrue);
   });
 
   test('editing a note derives its text and marks it pending', () async {
@@ -149,6 +211,55 @@ void main() {
     expect(moved!.inTrash, isTrue);
     expect(moved.folderId, defaultFolderId);
     expect((await store.folders()).map((f) => f.name), ['Notes']);
+  });
+
+  test('removing a subtree trashes its notes, keeping existing trash dates and siblings', () async {
+    final parent = await store.createFolder('Work');
+    final child = await store.createFolder('Team', parentId: parent.id);
+    final grandchild = await store.createFolder('Drafts', parentId: child.id);
+    final sibling = await store.createFolder('Personal');
+    final parentNote = await store.createNote(folderId: parent.id);
+    final childNote = await store.createNote(folderId: child.id);
+    final oldTrash = await store.createNote(folderId: grandchild.id);
+    final unrelated = await store.createNote(folderId: sibling.id);
+    await store.trashNote(oldTrash.id);
+
+    expect((await store.watchNotes(folderId: parent.id).first).map((note) => note.id), [
+      parentNote.id,
+    ]);
+    clock.now = 9000;
+    await store.removeFolder(parent.id);
+    expect((await store.folders()).map((f) => f.id), [defaultFolderId, sibling.id]);
+    expect((await store.note(unrelated.id))!.visible, isTrue);
+    final trash = await store.watchNotes(trash: true).first;
+    expect(
+      trash.map((note) => note.id),
+      unorderedEquals([parentNote.id, childNote.id, oldTrash.id]),
+    );
+    expect(trash.map((note) => note.folderId).toSet(), {defaultFolderId});
+    expect((await store.note(oldTrash.id))!.deletedAt, 1000);
+    expect(
+      (await store.pendingChanges()).where((r) => r.data['removed'] == true).map((r) => r.key.id),
+      unorderedEquals([parent.id, child.id, grandchild.id]),
+    );
+  });
+
+  test('a synced note arriving after its folder tombstone also goes to the trash', () async {
+    final folder = await store.createFolder('Work');
+    final note = await store.createNote();
+    await store.removeFolder(folder.id);
+    final remoteNote = note.copyWith(folderId: folder.id, updatedAt: 4000);
+    await store.applyRemote([
+      SyncRecord(
+        key: SyncKey(SyncKind.note, note.id),
+        updatedAt: remoteNote.updatedAt,
+        data: remoteNote.toJson(),
+      ),
+    ]);
+    final trashed = (await store.note(note.id))!;
+    expect(trashed.inTrash, isTrue);
+    expect(trashed.folderId, defaultFolderId);
+    expect(trashed.updatedAt, greaterThan(remoteNote.updatedAt));
   });
 
   test('the default folder cannot be removed', () async {

@@ -12,12 +12,14 @@ class InsetGroup extends StatelessWidget {
     this.header,
     this.footer,
     this.separatorIndent = 56,
+    this.separatorEndIndent = 0,
   });
 
   final List<Widget> children;
   final Widget? header;
   final String? footer;
   final double separatorIndent;
+  final double separatorEndIndent;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +39,10 @@ class InsetGroup extends StatelessWidget {
                   for (final (index, child) in children.indexed) ...[
                     if (index > 0)
                       Padding(
-                        padding: EdgeInsets.only(left: separatorIndent),
+                        padding: EdgeInsetsDirectional.only(
+                          start: separatorIndent,
+                          end: separatorEndIndent,
+                        ),
                         child: Container(height: 0.5, color: colors.separator),
                       ),
                     child,
@@ -104,16 +109,20 @@ class ListRow extends StatefulWidget {
     required this.title,
     this.icon,
     this.iconColor,
+    this.leading,
+    this.indent = 0,
     this.value,
     this.onTap,
     this.chevron = true,
     this.titleColor,
     this.trailing,
-  });
+  }) : assert(icon == null || leading == null);
 
   final String title;
   final IconData? icon;
   final Color? iconColor;
+  final Widget? leading;
+  final double indent;
   final String? value;
   final VoidCallback? onTap;
   final bool chevron;
@@ -130,6 +139,7 @@ class _ListRowState extends State<ListRow> {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
+    final verticalPadding = widget.leading == null ? 10.0 : 4.0;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: widget.onTap == null ? null : (_) => setState(() => _pressed = true),
@@ -140,13 +150,20 @@ class _ListRowState extends State<ListRow> {
         duration: const Duration(milliseconds: 150),
         color: _pressed ? colors.cellPressed : colors.cell,
         constraints: const BoxConstraints(minHeight: NotesMetrics.rowHeight),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          16 + widget.indent,
+          verticalPadding,
+          16,
+          verticalPadding,
+        ),
         child: Row(
           children: [
-            if (widget.icon != null) ...[
+            if (widget.icon != null || widget.leading != null) ...[
               SizedBox(
                 width: 28,
-                child: Icon(widget.icon, size: 24, color: widget.iconColor ?? colors.accent),
+                child:
+                    widget.leading ??
+                    Icon(widget.icon, size: 24, color: widget.iconColor ?? colors.accent),
               ),
               const SizedBox(width: 12),
             ],

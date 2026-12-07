@@ -1,6 +1,7 @@
 import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
 
+import 'folder_tree.dart';
 import 'models.dart';
 import 'note_content.dart';
 import 'sync_record.dart';
@@ -48,32 +49,88 @@ class NotesStore {
     return json == null ? null : Folder.fromJson(json);
   }
 
-  Future<Folder> createFolder(String name) async {
+  Future<Folder> createFolder(
+    String name, {
+    String? parentId,
+    FolderAppearance appearance = const FolderAppearance(),
+  }) => _db.transaction((txn) async {
+    if (parentId != null) {
+      final parent = await _folders.record(parentId).get(txn);
+      if (parent == null || parent['removed'] == true) {
+        throw StateError('The parent folder is no longer available.');
+      }
+    }
     final now = _now();
-    final folder = Folder(id: _uuid.v4(), name: name.trim(), createdAt: now, updatedAt: now);
-    await _putFolder(folder);
+    final folder = Folder(
+      id: _uuid.v4(),
+      name: name.trim(),
+      createdAt: now,
+      updatedAt: now,
+      parentId: parentId,
+      appearance: appearance,
+    );
+    await _putFolder(folder, txn);
     return folder;
-  }
+  });
 
   Future<void> renameFolder(String id, String name) async {
-    final folder = await this.folder(id);
-    if (folder == null) return;
-    await _putFolder(folder.copyWith(name: name.trim(), updatedAt: _now()));
+    await updateFolder(id, name: name);
   }
 
-  /// Removes a folder and moves its notes to Recently Deleted.
-  Future<void> removeFolder(String id) async {
+  Future<bool> updateFolder(String id, {required String name, FolderAppearance? appearance}) =>
+      _db.transaction((txn) async {
+        final json = await _folders.record(id).get(txn);
+        if (json == null || json['removed'] == true) return false;
+        final folder = Folder.fromJson(json);
+        await _putFolder(
+          folder.copyWith(
+            name: name.trim(),
+            appearance: appearance,
+            updatedAt: _nextVersion(_now(), folder.updatedAt),
+          ),
+          txn,
+        );
+        return true;
+      });
+
+  /// Moves a folder intact, or returns false if the destination is invalid.
+  Future<bool> moveFolder(String id, String? parentId) => _db.transaction((txn) async {
+    if (id == defaultFolderId) return false;
+    final tree = await _readFolderTree(txn);
+    if (!tree.canMove(id, parentId)) return false;
+    final folder = tree[id]!;
+    if (folder.parentId != parentId) {
+      await _putFolder(
+        folder.copyWith(
+          parentId: () => parentId,
+          updatedAt: _nextVersion(_now(), folder.updatedAt),
+        ),
+        txn,
+      );
+    }
+    return true;
+  });
+
+  /// Removes the live subtree and moves its notes to Recently Deleted.
+  Future<void> removeFolder(String id) => _db.transaction((txn) async {
     if (id == defaultFolderId) return;
-    final folder = await this.folder(id);
-    if (folder == null) return;
+    final tree = await _readFolderTree(txn);
+    final ids = tree.subtreeIds(id)..remove(defaultFolderId);
+    if (ids.isEmpty) return;
     final now = _now();
-    await _db.transaction((txn) async {
-      for (final note in await _notesWhere(txn, (n) => n.folderId == id)) {
-        final moved = note.visible ? note.copyWith(deletedAt: () => now) : note;
-        await _putNote(moved.copyWith(folderId: defaultFolderId, updatedAt: now), txn);
-      }
-      await _putFolder(folder.copyWith(removed: true, updatedAt: now), txn);
-    });
+    await _trashNotesLeftIn(ids, now, txn);
+    for (final id in ids) {
+      final folder = tree[id]!;
+      await _putFolder(
+        folder.copyWith(removed: true, updatedAt: _nextVersion(now, folder.updatedAt)),
+        txn,
+      );
+    }
+  });
+
+  Future<FolderTree> _readFolderTree(DatabaseClient txn) async {
+    final rows = await _folders.find(txn);
+    return FolderTree(rows.map((row) => Folder.fromJson(row.value)));
   }
 
   // Notes
@@ -380,6 +437,8 @@ class NotesStore {
   Future<int> applyRemote(Iterable<SyncRecord> records) async {
     var applied = 0;
     await _db.transaction((txn) async {
+      final removedFolders = <String>{};
+      final changedNotes = <String>{};
       for (final record in records) {
         final store = record.key.kind == SyncKind.note ? _notes : _folders;
         final local = await store.record(record.key.id).get(txn);
@@ -388,9 +447,24 @@ class NotesStore {
         await store.record(record.key.id).put(txn, record.data);
         await _pending.record(record.key.toString()).delete(txn);
         applied++;
-        if (record.key.kind == SyncKind.folder && record.data['removed'] == true) {
-          await _trashNotesLeftIn(record.key.id, txn);
+        if (record.key.kind == SyncKind.note) {
+          changedNotes.add(record.key.id);
+        } else if (record.data['removed'] == true) {
+          removedFolders.add(record.key.id);
+        } else {
+          removedFolders.remove(record.key.id);
         }
+      }
+      // Notes and folder tombstones can arrive in either order on paged pulls.
+      final now = _now();
+      await _trashNotesLeftIn(removedFolders, now, txn);
+      for (final id in changedNotes) {
+        final json = await _notes.record(id).get(txn);
+        if (json == null) continue;
+        final note = Note.fromJson(json);
+        if (note.folderId == defaultFolderId || note.purged) continue;
+        final folder = await _folders.record(note.folderId).get(txn);
+        if (folder?['removed'] == true) await _trashNoteFromFolder(note, now, txn);
       }
     });
     return applied;
@@ -398,13 +472,28 @@ class NotesStore {
 
   /// A folder removed on another device can still hold notes this device
   /// added; they go to Recently Deleted, as the removing device did with its own.
-  Future<void> _trashNotesLeftIn(String folderId, DatabaseClient txn) async {
-    final now = _now();
-    for (final note in await _notesWhere(txn, (n) => n.folderId == folderId)) {
-      final moved = note.visible ? note.copyWith(deletedAt: () => now) : note;
-      await _putNote(moved.copyWith(folderId: defaultFolderId, updatedAt: now), txn);
+  Future<void> _trashNotesLeftIn(Set<String> folderIds, int now, DatabaseClient txn) async {
+    if (folderIds.isEmpty) return;
+    final rows = await _notes.find(
+      txn,
+      finder: Finder(filter: Filter.inList('folderId', folderIds.toList())),
+    );
+    for (final row in rows) {
+      final note = Note.fromJson(row.value);
+      if (!note.purged) await _trashNoteFromFolder(note, now, txn);
     }
   }
+
+  Future<void> _trashNoteFromFolder(Note note, int now, DatabaseClient txn) => _putNote(
+    note.copyWith(
+      deletedAt: () => note.deletedAt ?? now,
+      folderId: defaultFolderId,
+      updatedAt: _nextVersion(now, note.updatedAt),
+    ),
+    txn,
+  );
+
+  int _nextVersion(int now, int current) => now > current ? now : current + 1;
 
   // Internals
 

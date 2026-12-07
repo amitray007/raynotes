@@ -7,6 +7,7 @@ import '../data/note_groups.dart';
 import '../data/preferences.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
+import 'folder_editor.dart';
 import 'import_markdown.dart';
 import 'note_actions.dart';
 import 'note_sharing.dart';
@@ -355,6 +356,8 @@ class _NotesScreenState extends State<NotesScreen> {
     }
     return ActionMenu<_More>(
       actions: [
+        if (scope is FolderScope)
+          const MenuAction(_More.addFolder, 'Add Folder', icon: NotesIcons.newFolder),
         const MenuAction(_More.select, 'Select Notes', icon: CupertinoIcons.checkmark_circle),
         MenuAction(
           _More.sortBy,
@@ -393,6 +396,10 @@ class _NotesScreenState extends State<NotesScreen> {
           return;
         }
         switch (choice) {
+          case _More.addFolder:
+            if (scope case FolderScope(:final folder)) {
+              openFolderEditor(context, parentId: folder.id);
+            }
           case _More.select:
             _startSelecting();
           case _More.importMarkdown:
@@ -414,6 +421,7 @@ class _NotesScreenState extends State<NotesScreen> {
 }
 
 enum _More {
+  addFolder,
   select,
   sortBy,
   importMarkdown,

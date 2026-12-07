@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/sync/sync_engine.dart';
@@ -45,5 +46,48 @@ void main() {
     final sync = SyncEngine(store);
     await sync.saveSettings(SyncSettings(endpoint: _url!, token: 'wrong-token'));
     expect(sync.status.value.phase, SyncPhase.failed);
+  }, skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a Worker' : false);
+
+  test('folder appearance, moves and subtree deletion sync through the Worker', () async {
+    final run = const Uuid().v4().substring(0, 8);
+    final (phone, phoneSync) = await device('folder-phone-$run');
+    final (laptop, laptopSync) = await device('folder-laptop-$run');
+    final parent = await phone.createFolder(
+      'Work $run',
+      appearance: const FolderAppearance(
+        icon: 'briefcase',
+        color: FolderColor.indigo,
+        background: true,
+      ),
+    );
+    final child = await phone.createFolder(
+      'Drafts $run',
+      parentId: parent.id,
+      appearance: const FolderAppearance(emoji: '🌱', color: FolderColor.cyan),
+    );
+    final note = await phone.createNote(folderId: child.id);
+
+    await phoneSync.syncNow();
+    await laptopSync.syncNow();
+    expect((await laptop.folder(parent.id))?.toJson(), parent.toJson());
+    expect((await laptop.folder(child.id))?.toJson(), child.toJson());
+    expect((await laptop.note(note.id))?.folderId, child.id);
+
+    expect(await laptop.moveFolder(child.id, null), isTrue);
+    await laptop.updateFolder(child.id, name: child.name, appearance: const FolderAppearance());
+    await laptopSync.syncNow();
+    await phoneSync.syncNow();
+    final moved = (await phone.folder(child.id))!;
+    expect(moved.parentId, isNull);
+    expect(moved.appearance.emoji, isNull);
+    expect(moved.appearance.color, isNull);
+
+    await phone.moveFolder(child.id, parent.id);
+    await phone.removeFolder(parent.id);
+    await phoneSync.syncNow();
+    await laptopSync.syncNow();
+    expect((await laptop.folder(parent.id))?.removed, isTrue);
+    expect((await laptop.folder(child.id))?.removed, isTrue);
+    expect((await laptop.note(note.id))?.inTrash, isTrue);
   }, skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a Worker' : false);
 }

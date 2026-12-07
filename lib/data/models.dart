@@ -7,6 +7,8 @@ class Folder {
     required this.createdAt,
     required this.updatedAt,
     this.removed = false,
+    this.parentId,
+    this.appearance = const FolderAppearance(),
   });
 
   final String id;
@@ -14,13 +16,23 @@ class Folder {
   final int createdAt;
   final int updatedAt;
   final bool removed;
+  final String? parentId;
+  final FolderAppearance appearance;
 
-  Folder copyWith({String? name, int? updatedAt, bool? removed}) => Folder(
+  Folder copyWith({
+    String? name,
+    int? updatedAt,
+    bool? removed,
+    String? Function()? parentId,
+    FolderAppearance? appearance,
+  }) => Folder(
     id: id,
     name: name ?? this.name,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     removed: removed ?? this.removed,
+    parentId: parentId == null ? this.parentId : parentId(),
+    appearance: appearance ?? this.appearance,
   );
 
   Map<String, Object?> toJson() => {
@@ -29,6 +41,11 @@ class Folder {
     'createdAt': createdAt,
     'updatedAt': updatedAt,
     'removed': removed,
+    if (parentId != null) 'parentId': parentId,
+    if (appearance.icon != null) 'icon': appearance.icon,
+    if (appearance.emoji != null) 'emoji': appearance.emoji,
+    if (appearance.color != null) 'color': appearance.color!.name,
+    if (appearance.background) 'background': true,
   };
 
   factory Folder.fromJson(Map<String, Object?> json) => Folder(
@@ -37,7 +54,26 @@ class Folder {
     createdAt: json['createdAt'] as int,
     updatedAt: json['updatedAt'] as int,
     removed: json['removed'] as bool? ?? false,
+    parentId: json['parentId'] is String ? json['parentId'] as String : null,
+    appearance: FolderAppearance(
+      icon: json['icon'] is String ? json['icon'] as String : null,
+      emoji: json['emoji'] is String ? json['emoji'] as String : null,
+      color: FolderColor.values.asNameMap()[json['color']],
+      background: json['background'] == true,
+    ),
   );
+}
+
+enum FolderColor { yellow, orange, red, pink, purple, indigo, blue, cyan }
+
+/// Uses the standard folder glyph and the app accent unless customized.
+class FolderAppearance {
+  const FolderAppearance({this.icon, this.emoji, this.color, this.background = false});
+
+  final String? icon;
+  final String? emoji;
+  final FolderColor? color;
+  final bool background;
 }
 
 /// A note. [document] holds the editor document as JSON; the other text fields

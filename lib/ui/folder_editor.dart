@@ -1,0 +1,451 @@
+import 'package:flutter/cupertino.dart' show CupertinoTextField, OverlayVisibilityMode;
+import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+
+import '../app.dart';
+import '../data/models.dart';
+import '../theme/tokens.dart';
+import 'widgets/chrome_bar.dart';
+import 'widgets/dialogs.dart';
+import 'widgets/folder_glyph.dart';
+import 'widgets/glass.dart';
+import 'widgets/inset_group.dart';
+
+typedef _FolderDraft = ({String name, FolderAppearance appearance});
+
+/// Opens the same folder editor for creation, including subfolders, and editing.
+Future<Folder?> openFolderEditor(BuildContext context, {Folder? folder, String? parentId}) async {
+  final scope = AppScope.of(context);
+  final draft = await showFolderPage<_FolderDraft>(context, (_) => _FolderEditor(folder: folder));
+  if (draft == null) return null;
+  Folder? saved;
+  if (folder == null) {
+    try {
+      saved = await scope.store.createFolder(
+        draft.name,
+        parentId: parentId,
+        appearance: draft.appearance,
+      );
+    } on StateError {
+      // The parent may have disappeared while the editor was open.
+    }
+  } else if (await scope.store.updateFolder(
+    folder.id,
+    name: draft.name,
+    appearance: draft.appearance,
+  )) {
+    saved = await scope.store.folder(folder.id);
+  }
+  if (saved == null) {
+    if (context.mounted) {
+      await showNotice(context, title: 'Folder Unavailable');
+    }
+    return null;
+  }
+  scope.sync.noteLocalChange();
+  return saved;
+}
+
+Future<T?> showFolderPage<T>(BuildContext context, WidgetBuilder builder) async {
+  final colors = NotesColors.of(context);
+  final reducedMotion = lg.GlassAccessibilityData.of(context).reduceMotion;
+  chromeBar.hide(true);
+  try {
+    return await lg.GlassModalSheet.show<T>(
+      context: context,
+      detents: const {lg.GlassSheetDetent.large},
+      initialState: lg.GlassSheetState.full,
+      fullSize: 0.94,
+      surfaceStyle: lg.GlassSurfaceStyle.solid,
+      expandedColor: colors.groupedBackground,
+      expandedDarkColor: colors.groupedBackground,
+      fullTopBorderRadius: 28,
+      fullBottomBorderRadius: 0,
+      horizontalMargin: 0,
+      bottomMargin: 0,
+      showDragIndicator: false,
+      padding: EdgeInsets.zero,
+      sheetAnimationStyle: reducedMotion ? AnimationStyle.noAnimation : null,
+      builder: builder,
+    );
+  } finally {
+    chromeBar.hide(false);
+  }
+}
+
+class FolderPage extends StatelessWidget {
+  const FolderPage({
+    super.key,
+    required this.title,
+    required this.children,
+    this.onBack,
+    this.done,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final VoidCallback? onBack;
+  final Widget? done;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return Material(
+      type: MaterialType.transparency,
+      child: lg.GlassScaffold(
+        backgroundColor: colors.groupedBackground,
+        extendBody: false,
+        edgeFade: false,
+        appBar: lg.GlassAppBar(
+          toolbarHeight: 62,
+          padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+          title: Text(title, style: NotesText.headline.copyWith(color: colors.label)),
+          leading: GlassIconButton(
+            icon: onBack == null ? NotesIcons.close : NotesIcons.back,
+            label: onBack == null ? 'Close' : 'Back',
+            onPressed: onBack ?? () => Navigator.of(context).pop(),
+          ),
+          actions: [done ?? const SizedBox(width: NotesMetrics.iconButton)],
+        ),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ListView(
+              padding: const EdgeInsets.only(top: 14, bottom: 28),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              children: children,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FolderEditor extends StatefulWidget {
+  const _FolderEditor({required this.folder});
+
+  final Folder? folder;
+
+  @override
+  State<_FolderEditor> createState() => _FolderEditorState();
+}
+
+class _FolderEditorState extends State<_FolderEditor> {
+  late final _name = TextEditingController(text: widget.folder?.name);
+  late FolderAppearance _appearance = widget.folder?.appearance ?? const FolderAppearance();
+  bool _customizing = false;
+  late bool _emojiMode = _appearance.emoji != null;
+  int _emojiCategory = 0;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _customize(bool open) {
+    FocusScope.of(context).unfocus();
+    setState(() => _customizing = open);
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    if (name.isEmpty) return;
+    Navigator.of(context).pop<_FolderDraft>((name: name, appearance: _appearance));
+  }
+
+  void _setAppearance(FolderAppearance value) => setState(() => _appearance = value);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return PopScope(
+      canPop: !_customizing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _customizing) _customize(false);
+      },
+      child: FolderPage(
+        title: _customizing
+            ? 'Customize Folder'
+            : widget.folder == null
+            ? 'New Folder'
+            : 'Edit Folder',
+        onBack: _customizing ? () => _customize(false) : null,
+        done: ValueListenableBuilder(
+          valueListenable: _name,
+          builder: (context, value, _) => GlassIconButton(
+            icon: NotesIcons.done,
+            label: 'Done',
+            filled: true,
+            onPressed: value.text.trim().isEmpty ? null : _submit,
+          ),
+        ),
+        children: [
+          if (_customizing)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 22),
+              child: Center(child: FolderGlyph(appearance: _appearance, size: 72)),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 16),
+            child: CupertinoTextField(
+              key: ValueKey(_customizing),
+              controller: _name,
+              placeholder: 'Name',
+              autofocus: widget.folder == null && !_customizing,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              clearButtonMode: _customizing
+                  ? OverlayVisibilityMode.editing
+                  : OverlayVisibilityMode.never,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+              style: NotesText.body.copyWith(color: colors.label),
+              decoration: BoxDecoration(
+                color: colors.cell,
+                borderRadius: BorderRadius.circular(18),
+              ),
+            ),
+          ),
+          if (_customizing)
+            ..._customization(colors)
+          else
+            InsetGroup(
+              children: [
+                ListRow(
+                  title: 'Customize',
+                  leading: FolderGlyph(appearance: _appearance),
+                  onTap: () => _customize(true),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _customization(NotesColors colors) {
+    final appearance = _appearance;
+    final tint = folderTint(context, appearance.color);
+    final emoji = _emojiGroups.values.elementAt(_emojiCategory);
+    return [
+      InsetGroup(
+        separatorIndent: 16,
+        separatorEndIndent: 16,
+        children: [
+          ListRow(
+            title: 'Background',
+            chevron: false,
+            trailing: lg.GlassSwitch(
+              value: appearance.background,
+              semanticLabel: 'Background',
+              onChanged: (background) => _setAppearance(
+                FolderAppearance(
+                  icon: appearance.icon,
+                  emoji: appearance.emoji,
+                  color: appearance.color,
+                  background: background,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final swatchesPerRow = constraints.maxWidth >= 352 ? 8 : 4;
+                final width = constraints.maxWidth / swatchesPerRow;
+                return Wrap(
+                  children: [
+                    for (final color in FolderColor.values)
+                      SizedBox(
+                        width: width,
+                        child: _ColorSwatch(
+                          color: folderTint(context, color),
+                          label: color.name,
+                          selected: color == (appearance.color ?? FolderColor.yellow),
+                          onTap: () => _setAppearance(
+                            FolderAppearance(
+                              icon: appearance.icon,
+                              emoji: appearance.emoji,
+                              color: color,
+                              background: appearance.background,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+        child: lg.GlassSegmentedControl(
+          segments: const [
+            lg.GlassSegment(label: 'Icon'),
+            lg.GlassSegment(label: 'Emoji'),
+          ],
+          selectedIndex: _emojiMode ? 1 : 0,
+          onSegmentSelected: (index) {
+            FocusScope.of(context).unfocus();
+            setState(() => _emojiMode = index == 1);
+          },
+        ),
+      ),
+      if (_emojiMode)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 12, NotesMetrics.gutter, 0),
+          child: lg.GlassSegmentedControl(
+            segments: [for (final group in _emojiGroups.keys) lg.GlassSegment(label: group)],
+            selectedIndex: _emojiCategory,
+            onSegmentSelected: (index) => setState(() => _emojiCategory = index),
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 12, NotesMetrics.gutter, 16),
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            if (_emojiMode)
+              for (final value in emoji)
+                _PickerTile(
+                  label: value,
+                  selected: value == appearance.emoji,
+                  tint: tint,
+                  onTap: () => _setAppearance(
+                    FolderAppearance(
+                      emoji: value,
+                      color: appearance.color,
+                      background: appearance.background,
+                    ),
+                  ),
+                  child: Text(value, style: const TextStyle(fontSize: 23)),
+                )
+            else
+              for (final entry in folderIcons.entries)
+                _PickerTile(
+                  label: entry.value.label,
+                  selected: appearance.emoji == null && (appearance.icon ?? 'folder') == entry.key,
+                  tint: tint,
+                  onTap: () => _setAppearance(
+                    FolderAppearance(
+                      icon: entry.key,
+                      color: appearance.color,
+                      background: appearance.background,
+                    ),
+                  ),
+                  child: Icon(entry.value.icon, size: 23, color: tint),
+                ),
+          ],
+        ),
+      ),
+      InsetGroup(
+        children: [
+          ListRow(
+            title: 'Restore Defaults',
+            titleColor: colors.accent,
+            chevron: false,
+            onTap: () => setState(() {
+              _appearance = const FolderAppearance();
+              _emojiMode = false;
+              _emojiCategory = 0;
+            }),
+          ),
+        ],
+      ),
+    ];
+  }
+}
+
+class _ColorSwatch extends StatelessWidget {
+  const _ColorSwatch({
+    required this.color,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Color color;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cell = NotesColors.of(context).cell;
+    return Semantics(
+      selected: selected,
+      child: IconButton(
+        tooltip: label,
+        onPressed: onTap,
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(44),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: color,
+            border: selected ? Border.all(color: cell, width: 2) : null,
+            boxShadow: [if (selected) BoxShadow(color: color, spreadRadius: 2)],
+          ),
+          child: selected ? const Icon(NotesIcons.done, size: 17, color: Colors.white) : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _PickerTile extends StatelessWidget {
+  const _PickerTile({
+    required this.label,
+    required this.selected,
+    required this.tint,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final bool selected;
+  final Color tint;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      child: IconButton(
+        tooltip: label,
+        isSelected: selected,
+        style: IconButton.styleFrom(
+          fixedSize: const Size.square(44),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          backgroundColor: NotesColors.of(context).cell,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: selected ? BorderSide(color: tint, width: 2) : BorderSide.none,
+          ),
+        ),
+        onPressed: onTap,
+        icon: child,
+      ),
+    );
+  }
+}
+
+const _emojiGroups = {
+  'Faces': ['😀', '😊', '😂', '🥰', '😎', '🤔', '🤩', '🥳', '😴', '😇', '🙃', '🤓', '🫠', '🥹'],
+  'Nature': ['🌱', '🌿', '🌻', '🌵', '🌲', '🍁', '🌈', '☀️', '🌙', '⭐', '🌊', '🐈', '🐕', '🦋'],
+  'Food': ['🍎', '🍋', '🍓', '🥑', '🍕', '🍜', '🧁', '🍰', '☕', '🫖', '🥐', '🍪', '🍣', '🍦'],
+  'Objects': ['📚', '📝', '📌', '🎨', '🎵', '🎮', '🎯', '💡', '💼', '🎁', '✈️', '🏠', '🔑', '🧭'],
+};
