@@ -52,7 +52,7 @@ class RaynotesApp extends StatelessWidget {
       locker: locker,
       child: StreamBuilder<ThemeMode>(
         stream: store.watchThemeMode(),
-        builder: (context, mode) => StreamBuilder<AccentPreset>(
+        builder: (context, mode) => StreamBuilder<AccentColor>(
           stream: store.watchAccent(),
           builder: (context, accent) {
             final preset = accent.data ?? AccentPreset.yellow;

@@ -1,0 +1,344 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show Slider, Theme, ThemeMode;
+
+import '../../app.dart';
+import '../../data/preferences.dart';
+import '../../theme/tokens.dart';
+import '../widgets/inset_group.dart';
+import 'color_picker.dart';
+import 'page.dart';
+
+class AppearancePage extends StatelessWidget {
+  const AppearancePage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    return SettingsPage('Appearance', [
+      StreamBuilder(
+        stream: store.watchThemeMode(),
+        initialData: ThemeMode.system,
+        builder: (_, snap) {
+          final mode = snap.requireData;
+          final isDark = mode == ThemeMode.dark || mode == ThemeMode.system && dark;
+          return InsetGroup(
+            header: const SectionHeader(title: 'Theme'),
+            separatorIndent: 16,
+            children: [
+              Row(
+                children: [
+                  for (final entry in [ThemeMode.light, ThemeMode.dark])
+                    Expanded(
+                      child: _PreviewChoice(
+                        label: entry.label,
+                        dark: entry == ThemeMode.dark,
+                        selected: isDark == (entry == ThemeMode.dark),
+                        onTap: () => store.setThemeMode(entry),
+                      ),
+                    ),
+                ],
+              ),
+              ListRow(
+                title: 'Auto',
+                chevron: false,
+                trailing: CupertinoSwitch(
+                  value: mode == ThemeMode.system,
+                  activeTrackColor: NotesColors.of(context).accent,
+                  onChanged: (on) => store.setThemeMode(
+                    on
+                        ? ThemeMode.system
+                        : isDark
+                        ? ThemeMode.dark
+                        : ThemeMode.light,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+      InsetGroup(
+        separatorIndent: 16,
+        children: [
+          StreamBuilder(
+            stream: store.watchAccent(),
+            initialData: AccentPreset.yellow,
+            builder: (_, snap) => ListRow(
+              title: 'Color',
+              trailing: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: snap.requireData.on(Theme.of(context).brightness),
+                ),
+                child: const SizedBox.square(dimension: 22),
+              ),
+              onTap: () => showAccentPicker(context, store, snap.requireData),
+            ),
+          ),
+          StreamBuilder(
+            stream: store.watchGlassStyle(),
+            initialData: GlassStylePref.glass,
+            builder: (_, snap) => ListRow(
+              title: 'Style',
+              value: snap.requireData.label,
+              onTap: () => openSettingsPage(context, const _StylePage()),
+            ),
+          ),
+          StreamBuilder(
+            stream: store.watchFontStep(),
+            initialData: defaultFontStep,
+            builder: (_, snap) => ListRow(
+              title: 'Font & Size',
+              value: snap.requireData == defaultFontStep
+                  ? 'Default'
+                  : '${(17 * noteFontScales[snap.requireData]).round()} pt',
+              onTap: () => openSettingsPage(context, const _FontPage()),
+            ),
+          ),
+        ],
+      ),
+    ]);
+  }
+}
+
+class _StylePage extends StatelessWidget {
+  const _StylePage();
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return SettingsPage('Style', [
+      InsetGroup(
+        children: [
+          StreamBuilder(
+            stream: store.watchGlassStyle(),
+            initialData: GlassStylePref.glass,
+            builder: (_, snap) => Row(
+              children: [
+                for (final style in [GlassStylePref.classic, GlassStylePref.glass])
+                  Expanded(
+                    child: _PreviewChoice(
+                      label: style.label,
+                      dark: dark,
+                      style: style,
+                      selected: snap.data == style,
+                      onTap: () => store.setGlassStyle(style),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      InsetGroup(
+        children: [
+          StreamBuilder(
+            stream: store.watchReduceTransparency(),
+            initialData: false,
+            builder: (_, snap) => ListRow(
+              title: 'Reduce Transparency',
+              chevron: false,
+              trailing: CupertinoSwitch(
+                value: snap.requireData,
+                activeTrackColor: NotesColors.of(context).accent,
+                onChanged: store.setReduceTransparency,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ]);
+  }
+}
+
+class _PreviewChoice extends StatelessWidget {
+  const _PreviewChoice({
+    required this.label,
+    required this.dark,
+    required this.selected,
+    required this.onTap,
+    this.style,
+  });
+  final String label;
+  final bool dark, selected;
+  final GlassStylePref? style;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: CupertinoButton(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        onPressed: onTap,
+        child: ExcludeSemantics(
+          child: Column(
+            children: [
+              CustomPaint(
+                size: const Size(72, 136),
+                painter: _PhonePainter(dark, style, colors.accent),
+              ),
+              const SizedBox(height: 10),
+              Text(label, style: NotesText.body.copyWith(color: colors.label)),
+              const SizedBox(height: 6),
+              Icon(
+                selected ? CupertinoIcons.check_mark_circled_solid : CupertinoIcons.circle,
+                size: 23,
+                color: selected ? colors.accent : colors.tertiaryLabel,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhonePainter extends CustomPainter {
+  const _PhonePainter(this.dark, this.style, this.accent);
+  final bool dark;
+  final GlassStylePref? style;
+  final Color accent;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = dark ? const Color(0xffdedee2) : const Color(0xff49494c);
+    final fill = dark ? const Color(0xff151516) : const Color(0xfffdfdfd);
+    final brush = Paint();
+    void bar(double x, double y, double w, double h, Color color, {double radius = 1.2}) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(radius)),
+        brush..color = color,
+      );
+    }
+
+    bar(0, 0, 72, 136, const Color(0xffb6b6bc), radius: 13);
+    bar(1, 1, 70, 134, fill, radius: 12);
+    final classic = style == GlassStylePref.classic;
+    if (style != null) {
+      final control = classic ? accent : ink.withValues(alpha: .12);
+      bar(7, 11, classic ? 12 : 15, classic ? 6 : 14, control, radius: 7);
+      bar(classic ? 53 : 39, 11, classic ? 12 : 26, classic ? 6 : 14, control, radius: 7);
+      if (classic) bar(7, 29, 57, 8, ink.withValues(alpha: .08), radius: 4);
+      for (final (i, w) in [46.0, 54.0, 37.0, 48.0, 42.0].indexed) {
+        bar(10, 46 + i * 10, w, 4, ink.withValues(alpha: .36), radius: 2);
+      }
+      if (classic) {
+        bar(3, 114, 66, 12, ink.withValues(alpha: .08), radius: 4);
+      } else {
+        bar(6, 113, 43, 15, control, radius: 8);
+        bar(52, 113, 14, 15, control, radius: 8);
+      }
+      return;
+    }
+    bar(6, 8, 15, 8, accent.withValues(alpha: .3), radius: 4);
+    bar(44, 8, 21, 8, accent.withValues(alpha: .55), radius: 4);
+    bar(9, 31, 37, 4, ink);
+    for (final (i, w) in [51.0, 43.0, 49.0, 31.0].indexed) {
+      bar(9, 41 + i * 5, w, 2, ink.withValues(alpha: 0.48));
+    }
+    for (final (i, w) in [33.0, 46.0, 39.0].indexed) {
+      bar(9, 73 + i * 9, 4, 4, accent, radius: 2);
+      bar(16, 74 + i * 9, w, 2, ink.withValues(alpha: 0.45));
+    }
+    bar(8, 117, 56, 10, ink.withValues(alpha: .09), radius: 5);
+    bar(24, 130, 24, 2, ink.withValues(alpha: .35));
+  }
+
+  @override
+  bool shouldRepaint(_PhonePainter old) =>
+      dark != old.dark || style != old.style || accent != old.accent;
+}
+
+class _FontPage extends StatelessWidget {
+  const _FontPage();
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    return SettingsPage('Font & Size', [
+      StreamBuilder(
+        stream: store.watchFontStep(),
+        builder: (_, snap) {
+          if (!snap.hasData) return const Center(child: CupertinoActivityIndicator());
+          return _SizePreview(step: snap.requireData, save: store.setFontStep);
+        },
+      ),
+    ]);
+  }
+}
+
+class _SizePreview extends StatefulWidget {
+  const _SizePreview({required this.step, required this.save});
+  final int step;
+  final ValueChanged<int> save;
+  @override
+  State<_SizePreview> createState() => _SizePreviewState();
+}
+
+class _SizePreviewState extends State<_SizePreview> {
+  int? _drag;
+  @override
+  Widget build(BuildContext context) {
+    final step = _drag ?? widget.step, scale = noteFontScales[step];
+    final colors = NotesColors.of(context);
+    return Column(
+      children: [
+        InsetGroup(
+          children: [
+            Container(
+              alignment: Alignment.topLeft,
+              padding: const EdgeInsets.all(20),
+              constraints: const BoxConstraints(minHeight: 268),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Your notes will look like this',
+                    style: NotesText.title1.copyWith(color: colors.label, fontSize: 28 * scale),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Drag the slider to change the size of your notes.',
+                    style: NotesText.body.copyWith(color: colors.label, fontSize: 17 * scale),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: (MediaQuery.sizeOf(context).height - 580).clamp(0.0, 320.0)),
+        const InsetGroup(
+          children: [ListRow(title: 'Font', value: 'Inter', chevron: false)],
+        ),
+        InsetGroup(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  const Text('A', style: NotesText.caption),
+                  Expanded(
+                    child: Slider(
+                      divisions: 6,
+                      min: 0,
+                      max: 6,
+                      value: step.toDouble(),
+                      semanticFormatterCallback: (_) => '${(17 * scale).round()} points',
+                      onChanged: (v) => setState(() => _drag = v.round()),
+                      onChangeEnd: (v) {
+                        widget.save(v.round());
+                        setState(() => _drag = null);
+                      },
+                    ),
+                  ),
+                  const Text('A', style: NotesText.title3),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}

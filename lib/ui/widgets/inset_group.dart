@@ -108,8 +108,8 @@ class ListRow extends StatefulWidget {
     super.key,
     required this.title,
     this.icon,
-    this.iconColor,
     this.leading,
+    this.iconColor,
     this.indent = 0,
     this.value,
     this.onTap,
@@ -121,6 +121,8 @@ class ListRow extends StatefulWidget {
   final String title;
   final IconData? icon;
   final Color? iconColor;
+
+  /// A custom leading widget (folder glyph, settings tile) at its own size.
   final Widget? leading;
   final double indent;
   final String? value;
@@ -158,12 +160,11 @@ class _ListRowState extends State<ListRow> {
         ),
         child: Row(
           children: [
-            if (widget.icon != null || widget.leading != null) ...[
+            if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 12)],
+            if (widget.icon != null) ...[
               SizedBox(
                 width: 28,
-                child:
-                    widget.leading ??
-                    Icon(widget.icon, size: 24, color: widget.iconColor ?? colors.accent),
+                child: Icon(widget.icon, size: 24, color: widget.iconColor ?? colors.accent),
               ),
               const SizedBox(width: 12),
             ],

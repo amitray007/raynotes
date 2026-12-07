@@ -71,6 +71,7 @@ class StorageUsage {
     required this.photoBytes,
     required this.folders,
     required this.deleted,
+    this.noteSizes = const [],
   });
 
   final int notes;
@@ -79,20 +80,25 @@ class StorageUsage {
   final int photoBytes;
   final int folders;
   final int deleted;
+  final List<({String title, int bytes})> noteSizes;
 }
 
 Future<StorageUsage> measureStorage(NotesStore store) async {
   var notes = 0, noteBytes = 0, photos = 0, photoBytes = 0, deleted = 0;
+  final sizes = <({String title, int bytes})>[];
   for (final note in await store.allNotes()) {
     if (note.inTrash) deleted++;
     if (note.visible) notes++;
     var size = utf8.encode(jsonEncode(note.toJson())).length;
+    var mediaBytes = 0;
     for (final photo in _photos(note.document['document'])) {
       photos++;
-      photoBytes += photo.length * 3 ~/ 4;
+      mediaBytes += photo.length * 3 ~/ 4;
       size -= photo.length;
     }
+    photoBytes += mediaBytes;
     noteBytes += size;
+    if (!note.purged) sizes.add((title: note.title, bytes: size + mediaBytes));
   }
   final folders = (await store.allFolders()).where((f) => !f.removed).length;
   return StorageUsage(
@@ -102,6 +108,7 @@ Future<StorageUsage> measureStorage(NotesStore store) async {
     photoBytes: photoBytes,
     folders: folders,
     deleted: deleted,
+    noteSizes: sizes..sort((a, b) => b.bytes.compareTo(a.bytes)),
   );
 }
 

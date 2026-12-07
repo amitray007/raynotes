@@ -77,7 +77,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     }
   }
 
+  StreamSubscription<int>? _fontChanges;
+  int _fontStep = defaultFontStep;
+
   Future<void> _load() async {
+    _fontChanges = _scope.store.watchFontStep().listen((step) {
+      if (mounted && step != _fontStep) setState(() => _fontStep = step);
+    });
     _checkedSortChanges = _scope.store.watchCheckedSort().listen((value) => _checkedSort = value);
     final note = await _scope.store.note(widget.noteId);
     if (!mounted) return;
@@ -254,6 +260,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _flushOnExit();
     _stored?.cancel();
     _checkedSortChanges?.cancel();
+    _fontChanges?.cancel();
     _detach();
     _scroll.dispose();
     super.dispose();
@@ -294,7 +301,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final keyboard = media.viewInsets.bottom;
     final editing = editor?.selection != null && note?.readOnly != true;
     final find = _find;
-    final scale = note?.textSize.scale ?? 1.0;
+    final scale = effectiveNoteScale(note?.textSize ?? NoteTextSize.standard, _fontStep);
     return Scaffold(
       backgroundColor: colors.editorBackground,
       resizeToAvoidBottomInset: false,

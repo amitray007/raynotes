@@ -8,19 +8,19 @@ import 'widgets/dialogs.dart';
 /// new one. Returns false when the person cancels or the password is wrong.
 Future<bool> ensureNotesPassword(BuildContext context) async {
   final scope = AppScope.of(context);
-  if (scope.locker.isUnlocked) return true;
-  final existing = await scope.store.anyLockedNote();
+  final existing = await scope.locker.passwordCheck(scope.store);
   if (!context.mounted) return false;
   if (existing != null) {
+    if (scope.locker.isUnlocked) return true;
     final password = await askNotesPassword(context);
     if (password == null || !context.mounted) return false;
-    if (await scope.locker.unlock(existing.lock!, password) != null) return true;
+    if (await scope.locker.unlock(existing, password) != null) return true;
     if (context.mounted) await showWrongPassword(context);
     return false;
   }
   final password = await _setNotesPassword(context);
   if (password == null) return false;
-  scope.locker.setPassword(password);
+  await scope.locker.configurePassword(scope.store, password);
   return true;
 }
 
@@ -67,8 +67,8 @@ Future<bool> changeNotesPassword(BuildContext context) async {
   );
   if (values == null) return false;
   final changed = await scope.locker.changePassword(scope.store, values[0], values[1]);
-  if (!changed && context.mounted) {
-    await showWrongPassword(context);
+  if (!changed) {
+    if (context.mounted) await showWrongPassword(context);
     return false;
   }
   scope.sync.noteLocalChange();

@@ -9,6 +9,7 @@ import 'sync_record.dart';
 /// Every device creates the default folder with this id, so sync never
 /// duplicates it.
 const defaultFolderId = 'notes';
+const notePasswordCheckKey = 'lock.passwordCheck';
 const trashRetention = Duration(days: 30);
 
 typedef Clock = int Function();
@@ -261,9 +262,11 @@ class NotesStore {
 
   /// Swaps the envelopes of locked notes, keyed by note id, in one transaction.
   /// A password change is not an edit: titles and Date Edited stay.
-  Future<void> replaceLocks(Map<String, Map<String, Object?>> envelopes) => _db.transaction((
-    txn,
-  ) async {
+  Future<void> replaceLocks(
+    Map<String, Map<String, Object?>> envelopes, {
+    Map<String, Object?>? passwordCheck,
+  }) => _db.transaction((txn) async {
+    if (passwordCheck != null) await _meta.record(notePasswordCheckKey).put(txn, passwordCheck);
     final now = _now();
     for (final entry in envelopes.entries) {
       final json = await _notes.record(entry.key).get(txn);

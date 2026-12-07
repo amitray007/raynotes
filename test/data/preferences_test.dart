@@ -45,4 +45,28 @@ void main() {
     expect(await store.watchThemeMode().first, ThemeMode.dark);
     expect(await store.watchAccent().first, AccentPreset.blue);
   });
+  test('custom accent survives reopening and a preset replaces it', () async {
+    final factory = newDatabaseFactoryMemory();
+    final db = await factory.openDatabase('custom.db');
+    final first = await NotesStore.open(db);
+    await first.setCustomAccent(0x026ca3);
+    await db.close();
+    final reopened = await NotesStore.open(await factory.openDatabase('custom.db'));
+    expect((await reopened.watchAccent().first as CustomAccent).rgb, 0x026ca3);
+    await reopened.setAccent(AccentPreset.red);
+    expect(await reopened.watchAccent().first, AccentPreset.red);
+  });
+
+  test('seven global sizes apply to Default and respect per-note overrides', () async {
+    expect(await store.watchFontStep().first, defaultFontStep);
+    for (var i = 0; i < 7; i++) {
+      await store.setFontStep(i);
+      final step = await store.watchFontStep().first;
+      expect(effectiveNoteScale(NoteTextSize.standard, step), noteFontScales[i]);
+      expect(effectiveNoteScale(NoteTextSize.large, step), 1.15);
+      expect(effectiveNoteScale(NoteTextSize.small, step), .9);
+    }
+    await store.setFontStep(99);
+    expect(await store.watchFontStep().first, 6);
+  });
 }

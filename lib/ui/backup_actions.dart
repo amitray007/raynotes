@@ -24,7 +24,9 @@ Future<void> exportBackup(BuildContext context) async {
       fileName: backup.backupFileName(now),
       bytes: bytes,
     );
-    if (context.mounted && (kIsWeb || path != null)) showToast(context, 'Backup Saved');
+    if (!kIsWeb && path == null) return;
+    await scope.store.writeMeta('backup.lastExport', now.millisecondsSinceEpoch);
+    if (context.mounted) showToast(context, 'Backup Saved');
   } catch (_) {
     if (context.mounted) {
       await showNotice(context, title: 'Couldn’t Save Backup');

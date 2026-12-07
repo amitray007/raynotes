@@ -94,11 +94,20 @@ extension Preferences on NotesStore {
 
   Future<void> setThemeMode(ThemeMode mode) => writeMeta(_themeModeKey, mode.name);
 
-  Stream<AccentPreset> watchAccent() =>
-      watchMeta<String>(_accentKey)
-          .map((name) => _enumFrom(AccentPreset.values, name, AccentPreset.yellow));
+  Stream<AccentColor> watchAccent() => watchMeta<Object>(_accentKey).map((value) {
+    if (value is int && value >= 0 && value <= 0xffffff) return CustomAccent(value);
+    return AccentPreset.values.asNameMap()[value] ?? AccentPreset.yellow;
+  });
 
   Future<void> setAccent(AccentPreset accent) => writeMeta(_accentKey, accent.name);
+
+  Future<void> setCustomAccent(int rgb) => writeMeta(_accentKey, rgb & 0xffffff);
+
+  Stream<int> watchFontStep() =>
+      watchMeta<int>('pref.fontStep')
+          .map((value) => (value ?? defaultFontStep).clamp(0, noteFontScales.length - 1));
+  Future<void> setFontStep(int value) =>
+      writeMeta('pref.fontStep', value.clamp(0, noteFontScales.length - 1));
 
   Future<bool> appLock() async => await readMeta<bool>(_appLockKey) ?? false;
 
@@ -157,3 +166,9 @@ NoteSort _sortFrom(String? name) => NoteSort.values.asNameMap()[name] ?? NoteSor
 
 T _enumFrom<T extends Enum>(List<T> values, String? name, T fallback) =>
     values.asNameMap()[name] ?? fallback;
+
+const noteFontScales = [0.8, 0.87, 0.94, 1.0, 1.1, 1.2, 1.35];
+const defaultFontStep = 3;
+
+double effectiveNoteScale(NoteTextSize size, int step) =>
+    size == NoteTextSize.standard ? noteFontScales[step] : size.scale;

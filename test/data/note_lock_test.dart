@@ -29,6 +29,25 @@ void main() {
     expect(await b.keyFor(envelope), isNull);
   });
 
+  test('a password set before the first note survives locking and can be changed', () async {
+    final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('setup'));
+    final first = locker();
+    await first.configurePassword(store, 'first');
+    first.lockAll();
+    final next = locker();
+    expect(await store.anyLockedNote(), isNull);
+    final check = (await next.passwordCheck(store))!;
+    expect(await next.unlock(check, 'wrong'), isNull);
+    expect(await next.unlock(check, 'first'), isNotNull);
+    expect(await next.changePassword(store, 'wrong', 'second'), isFalse);
+    expect(await next.changePassword(store, 'first', 'second'), isTrue);
+    final updated = (await next.passwordCheck(store))!;
+    expect(await next.unlock(updated, 'first'), isNull);
+    expect(await next.unlock(updated, 'second'), isNotNull);
+    first.dispose();
+    next.dispose();
+  });
+
   test('the store keeps only the title of a locked note in the clear', () async {
     final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('lock'));
     final note = await store.createNote(

@@ -76,10 +76,27 @@ class NoteLocker extends ChangeNotifier {
   Future<NoteKey> newKey() async {
     final password = _password;
     if (password == null) throw StateError('Notes are locked');
+    final key = await _freshKey(password);
+    _keys[base64Encode(key.salt)] = key;
+    return key;
+  }
+
+  Future<NoteKey> _freshKey(String password) async {
     final salt = SecretKeyData.random(length: 16).bytes;
     final key = await _derive(password, salt, iterations);
-    _keys[base64Encode(salt)] = key;
     return key;
+  }
+
+  /// Synced envelopes take precedence over a local setup from another session.
+  Future<Map<String, Object?>?> passwordCheck(NotesStore store) async {
+    final note = await store.anyLockedNote();
+    return note?.lock ?? (await store.readMeta<Map>(notePasswordCheckKey))?.cast<String, Object?>();
+  }
+
+  Future<void> configurePassword(NotesStore store, String password) async {
+    final check = await seal(const {}, await _freshKey(password));
+    await store.writeMeta(notePasswordCheckKey, check);
+    setPassword(password);
   }
 
   /// Re-seals every locked note under [newPassword] with fresh keys, all or
@@ -87,19 +104,20 @@ class NoteLocker extends ChangeNotifier {
   /// them. The session continues with the new password.
   Future<bool> changePassword(NotesStore store, String oldPassword, String newPassword) async {
     final notes = await store.lockedNotes();
-    if (notes.isEmpty || await unlock(notes.first.lock!, oldPassword) == null) return false;
-    final documents = <String, Map<String, Object?>>{};
-    for (final note in notes) {
-      final document = await open(note.lock!, (await keyFor(note.lock!))!);
-      if (document == null) return false;
-      documents[note.id] = document;
-    }
-    setPassword(newPassword);
+    final check = notes.firstOrNull?.lock ?? await passwordCheck(store);
+    if (check == null) return false;
+    Future<Map<String, Object?>?> decrypt(Map<String, Object?> envelope) async =>
+        open(envelope, await _derive(oldPassword, _salt(envelope), envelope['iterations'] as int));
+    if (notes.isEmpty && await decrypt(check) == null) return false;
     final envelopes = <String, Map<String, Object?>>{};
-    for (final entry in documents.entries) {
-      envelopes[entry.key] = await seal(entry.value, await newKey());
+    for (final note in notes) {
+      final document = await decrypt(note.lock!);
+      if (document == null) return false;
+      envelopes[note.id] = await seal(document, await _freshKey(newPassword));
     }
-    await store.replaceLocks(envelopes);
+    final nextCheck = await seal(const {}, await _freshKey(newPassword));
+    await store.replaceLocks(envelopes, passwordCheck: nextCheck);
+    setPassword(newPassword);
     return true;
   }
 
