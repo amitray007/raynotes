@@ -9,8 +9,8 @@ Notes live on the device and sync through your own Cloudflare R2 bucket.
 - Note lists grouped by Pinned, Today, Yesterday, Previous 7 Days, Previous 30 Days, then months
 - Pin, move and delete by swiping a note, or from its long-press menu
 - Search across note text, with suggestions for checklists, photos and pinned notes
-- Editor with Title, Heading, Subheading and Body styles, bold, italic, underline,
-  strikethrough, highlight, lists, checklists, quotes, dividers and tables
+- Editor with Title, Heading, Subheading, Body and Monostyled styles, bold, italic, underline,
+  strikethrough, highlight, links, lists, checklists, quotes, dividers and tables
 - Photos from the camera or gallery, with thumbnails in the note list
 - Uncheck All and Move Checked to Bottom for checklists
 - Copy a note as Markdown

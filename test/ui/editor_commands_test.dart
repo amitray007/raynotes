@@ -1,0 +1,67 @@
+import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/ui/editor/editor_commands.dart';
+import 'package:raynotes/ui/editor/markdown.dart';
+
+EditorState editorWith(String text) =>
+    EditorState(document: Document.blank()..insert([0], [paragraphNode(text: text)]));
+
+void main() {
+  test('normalizeUrl adds https only when there is no scheme', () {
+    expect(normalizeUrl(' example.com/a '), 'https://example.com/a');
+    expect(normalizeUrl('http://x.org'), 'http://x.org');
+    expect(normalizeUrl('mailto:me@x.org'), 'mailto:me@x.org');
+    expect(normalizeUrl(''), '');
+  });
+
+  test('a link on selected text replaces it with the name', () async {
+    final editor = editorWith('Read the docs today');
+    final selection = Selection.single(path: [0], startOffset: 9, endOffset: 13);
+    await setLink(editor, selection, name: 'guide', url: 'example.com');
+    final node = editor.getNodeAtPath([0])!;
+    expect(node.delta!.toPlainText(), 'Read the guide today');
+    final linked = Selection.single(path: [0], startOffset: 9, endOffset: 14);
+    expect(linkAt(editor, linked), 'https://example.com');
+    expect(linkAt(editor, Selection.single(path: [0], startOffset: 0, endOffset: 4)), isNull);
+
+    await removeLink(editor, linked);
+    expect(linkAt(editor, linked), isNull);
+  });
+
+  test('a link with nothing selected inserts the address', () async {
+    final editor = editorWith('See ');
+    await setLink(
+      editor,
+      Selection.collapsed(Position(path: [0], offset: 4)),
+      name: '',
+      url: 'x.org',
+    );
+    expect(editor.getNodeAtPath([0])!.delta!.toPlainText(), 'See https://x.org');
+  });
+
+  test('Monostyled is a paragraph style that Body clears', () async {
+    final editor = editorWith('let x = 1');
+    editor.selection = Selection.collapsed(Position(path: [0]));
+    await applyBlockStyle(editor, BlockStyle.monostyled);
+    expect(blockStyleOf(editor.getNodeAtPath([0])), BlockStyle.monostyled);
+    await applyBlockStyle(editor, BlockStyle.body);
+    expect(blockStyleOf(editor.getNodeAtPath([0])), BlockStyle.body);
+  });
+
+  test('Markdown keeps links and writes Monostyled lines as code', () async {
+    final editor = editorWith('See guide');
+    await setLink(
+      editor,
+      Selection.single(path: [0], startOffset: 4, endOffset: 9),
+      name: '',
+      url: 'x.org',
+    );
+    editor.selection = Selection.collapsed(Position(path: [0]));
+    final withCode = editor.transaction
+      ..insertNode([1], paragraphNode(text: 'let x = 1', attributes: {monostyledKey: true}));
+    await editor.apply(withCode);
+    final markdown = noteToMarkdown(Map<String, Object?>.from(editor.document.toJson()));
+    expect(markdown, contains('See [guide](https://x.org)'));
+    expect(markdown, contains('`let x = 1`'));
+  });
+}

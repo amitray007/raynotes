@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import '../../theme/tokens.dart';
 import '../widgets/glass.dart';
 import 'editor_commands.dart';
+import 'links.dart';
 
 /// The bar above the keyboard: Aa (format panel), checklist, table, divider,
 /// list, and hide keyboard. The format panel opens above it.
@@ -98,18 +99,19 @@ class FormatPanel extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  for (final s in BlockStyle.values)
-                    Expanded(
-                      child: _StyleChip(
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final s in BlockStyle.values)
+                      _StyleChip(
                         style: s,
                         selected: s == style,
                         onTap: () => applyBlockStyle(editor, s),
                         colors: colors,
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
               const SizedBox(height: 10),
               Row(
@@ -130,6 +132,11 @@ class FormatPanel extends StatelessWidget {
                     CupertinoIcons.paintbrush,
                     'Highlight',
                     () => toggleHighlight(editor),
+                  ),
+                  _ToolButton.icon(
+                    CupertinoIcons.link,
+                    'Link',
+                    () => editLinkAtSelection(context, editor),
                   ),
                 ],
               ),
@@ -298,6 +305,7 @@ class _StyleChip extends StatelessWidget {
       BlockStyle.heading => NotesText.headline,
       BlockStyle.subheading => NotesText.subheadline.copyWith(fontWeight: FontWeight.w600),
       BlockStyle.body => NotesText.subheadline,
+      BlockStyle.monostyled => NotesText.subheadline.copyWith(fontFamily: 'monospace'),
     };
     return PressScale(
       onPressed: onTap,
@@ -310,16 +318,11 @@ class _StyleChip extends StatelessWidget {
           color: selected ? colors.accent : colors.fill,
           borderRadius: BorderRadius.circular(17),
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              style.label,
-              style: text.copyWith(color: selected ? const Color(0xFFFFFFFF) : colors.label),
-              maxLines: 1,
-            ),
-          ),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Text(
+          style.label,
+          style: text.copyWith(color: selected ? const Color(0xFFFFFFFF) : colors.label),
+          maxLines: 1,
         ),
       ),
     );
