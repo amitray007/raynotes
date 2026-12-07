@@ -113,7 +113,7 @@ Future<XFile?> _scanDocument() async {
     final file = File(uri?.scheme == 'file' ? uri!.toFilePath() : path);
     try {
       if (await file.length() > _maxFileBytes) throw StateError('Scan exceeds 10 MB');
-      return XFile.fromData(await file.readAsBytes(), name: 'Scanned Document.pdf');
+      return XFile.fromData(await file.readAsBytes(), path: 'Scanned Document.pdf');
     } finally {
       if (await file.exists()) await file.delete();
     }
@@ -147,7 +147,7 @@ Future<XFile?> _recordAudio(BuildContext context) async {
     }
     final path = await recorder.stop();
     if (path == null) return null;
-    return XFile.fromData(await File(path).readAsBytes(), name: 'Recording.m4a');
+    return XFile.fromData(await File(path).readAsBytes(), path: path);
   } finally {
     await recorder.dispose();
     await directory?.delete(recursive: true);
