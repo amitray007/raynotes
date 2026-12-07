@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import '../../src/engine/liquid_glass_render_scope.dart';
 import '../../src/renderer/liquid_glass_renderer.dart';
 import '../../liquid_glass_setup.dart';
 import '../../types/glass_quality.dart';
@@ -45,59 +46,37 @@ class InheritedLiquidGlass extends InheritedWidget {
   /// than synthesized from the ambient [GlassTheme] fallback.
   final bool hasExplicitQuality;
 
-  /// Returns `true` when the nearest [InheritedLiquidGlass] (or renderer layer)
-  /// carries explicitly supplied [LiquidGlassSettings].
-  static bool hasExplicitSettingsOf(BuildContext context) {
-    final inherited =
-        context.dependOnInheritedWidgetOfExactType<InheritedLiquidGlass>();
-    if (inherited != null) {
-      return inherited.hasExplicitSettings;
-    }
-    try {
-      LiquidGlassSettings.of(context);
-      return true;
-    } catch (_) {
-      return false;
-    }
-  }
+  /// Reads the nearest wrapper. Use [listen] for render-time dependencies.
+  static InheritedLiquidGlass? maybeOf(BuildContext context, {bool listen = true}) =>
+      listen
+          ? context.dependOnInheritedWidgetOfExactType<InheritedLiquidGlass>()
+          : context.getInheritedWidgetOfExactType<InheritedLiquidGlass>();
 
-  /// Returns `true` when the nearest [InheritedLiquidGlass] carries an
-  /// explicitly supplied [GlassQuality] override.
-  static bool hasExplicitQualityOf(BuildContext context) {
-    final inherited =
-        context.dependOnInheritedWidgetOfExactType<InheritedLiquidGlass>();
-    return inherited?.hasExplicitQuality ?? false;
-  }
+  /// Reads the settings from the nearest native renderer layer, if present.
+  static LiquidGlassSettings? rendererSettingsOf(BuildContext context, {bool listen = true}) =>
+      (listen
+          ? context.dependOnInheritedWidgetOfExactType<LiquidGlassRenderScope>()
+          : context.getInheritedWidgetOfExactType<LiquidGlassRenderScope>())?.settings;
 
-  /// Retrieves the nearest [LiquidGlassSettings] from the ancestor tree.
-  ///
-  /// This checks for [InheritedLiquidGlass] first. If not found, it attempts
-  /// to look up `LiquidGlassSettings.of(context)` from the renderer package
-  /// to maintain compatibility with standard `LiquidGlassLayer` usage.
-  static LiquidGlassSettings? of(BuildContext context) {
-    final inherited =
-        context.dependOnInheritedWidgetOfExactType<InheritedLiquidGlass>();
-    if (inherited != null) {
-      return inherited.settings;
-    }
+  /// Whether the nearest adaptive or renderer layer supplies explicit settings.
+  static bool hasExplicitSettingsOf(BuildContext context) =>
+      maybeOf(context)?.hasExplicitSettings ?? (rendererSettingsOf(context) != null);
 
-    // Fallback to the renderer's provider if available
-    try {
-      return LiquidGlassSettings.of(context);
-    } catch (_) {
-      // LiquidGlassSettings.of() might throw or return default if not found,
-      // dependent on implementation. We return null if we can't find it.
-      return null;
-    }
-  }
+  /// Whether the nearest adaptive layer supplies an explicit quality.
+  static bool hasExplicitQualityOf(BuildContext context) =>
+      maybeOf(context)?.hasExplicitQuality ?? false;
 
-  /// Retrieves the [LiquidGlassSettings] from the ancestor tree, falling back to
-  /// [LiquidGlassWidgets.globalSettings] or a default instance if none is found.
-  static LiquidGlassSettings ofOrDefault(BuildContext context) {
-    return of(context) ??
-        LiquidGlassWidgets.globalSettings ??
-        const LiquidGlassSettings();
-  }
+  /// Reads adaptive settings or falls back to the native renderer scope.
+  /// Pass `listen: false` for a one-shot read, such as an event or an assertion.
+  static LiquidGlassSettings? of(BuildContext context, {bool listen = true}) =>
+      maybeOf(context, listen: listen)?.settings ??
+      rendererSettingsOf(context, listen: listen);
+
+  /// Reads layer settings, then global settings, then the default settings.
+  static LiquidGlassSettings ofOrDefault(BuildContext context) =>
+      of(context) ??
+      LiquidGlassWidgets.globalSettings ??
+      const LiquidGlassSettings();
 
   @override
   bool updateShouldNotify(InheritedLiquidGlass oldWidget) {

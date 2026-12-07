@@ -361,11 +361,13 @@ class GlassThemeHelpers {
     //    only synthesized default theme settings, let widgets with a dedicated
     //    per-widget fallback (e.g. GlassMenu, GlassSheet) resolve via Step 4
     //    so their per-widget classic optics are preserved inside GlassScaffold.
-    final inherited = InheritedLiquidGlass.of(context);
-    if (inherited != null &&
-        (InheritedLiquidGlass.hasExplicitSettingsOf(context) ||
-            (fallback == const LiquidGlassSettings() && !isOverlayPlatter))) {
-      return applyMinimalOverlayFloor(inherited);
+    final inherited = InheritedLiquidGlass.maybeOf(context);
+    if (inherited == null) {
+      final rendererSettings = InheritedLiquidGlass.rendererSettingsOf(context);
+      if (rendererSettings != null) return applyMinimalOverlayFloor(rendererSettings);
+    } else if (inherited.hasExplicitSettings ||
+        (fallback == const LiquidGlassSettings() && !isOverlayPlatter)) {
+      return applyMinimalOverlayFloor(inherited.settings);
     }
 
     // 3. App-level global override (set via LiquidGlassWidgets.globalSettings).

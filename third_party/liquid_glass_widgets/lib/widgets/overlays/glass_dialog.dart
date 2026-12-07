@@ -462,6 +462,7 @@ class GlassDialog extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth ?? _classicWidth),
           child: GlassContainer.card(
+            isOverlay: true,
             useOwnLayer: !opaque,
             settings: opaque ? null : platterSettings,
             quality: opaque ? null : effectiveQuality,

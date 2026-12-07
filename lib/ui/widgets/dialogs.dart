@@ -79,7 +79,7 @@ Future<List<String>?> showFieldsDialog(
   required bool Function(List<String> values) isValid,
   String confirmLabel = 'Save',
 }) {
-  final reduceMotion = lg.GlassAccessibilityData.of(context).reduceMotion;
+  final reduceMotion = lg.GlassAccessibilityData.read(context).reduceMotion;
   return showGeneralDialog<List<String>>(
     context: context,
     barrierDismissible: true,
@@ -88,7 +88,10 @@ Future<List<String>?> showFieldsDialog(
     transitionDuration: reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
     transitionBuilder: (context, animation, _, child) => reduceMotion
         ? child
-        : ScaleTransition(scale: animation.drive(_fieldsDialogScale), child: child),
+        : ScaleTransition(
+            scale: animation.drive(_fieldsDialogScale),
+            child: RepaintBoundary(child: child),
+          ),
     pageBuilder: (context, _, _) => _FieldsDialog(
       title: title,
       message: message,

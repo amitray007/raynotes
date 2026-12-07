@@ -72,33 +72,38 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
     final colors = NotesColors.of(context);
     return PreferredSize(
       preferredSize: const Size.fromHeight(_headerHeight),
-      child: SizedBox(
-        height: _headerHeight,
-        child: Row(
-          children: [
-            for (final action in widget.header)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  label: action.label,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      _controller.close();
-                      widget.onSelected(action.value);
-                    },
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(action.icon, size: 22, color: colors.label),
-                        const SizedBox(height: 4),
-                        Text(action.label, style: NotesText.caption.copyWith(color: colors.label)),
-                      ],
+      child: RepaintBoundary(
+        child: SizedBox(
+          height: _headerHeight,
+          child: Row(
+            children: [
+              for (final action in widget.header)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    label: action.label,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        _controller.close();
+                        widget.onSelected(action.value);
+                      },
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(action.icon, size: 22, color: colors.label),
+                          const SizedBox(height: 4),
+                          Text(
+                            action.label,
+                            style: NotesText.caption.copyWith(color: colors.label),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

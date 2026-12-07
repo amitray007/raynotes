@@ -204,7 +204,7 @@ Future<T?> showGlassConfirmationDialog<T>({
   final effectiveCancelLabel = cancelLabel ?? localizations.cancelButtonLabel;
 
   if (triggerRect != null) {
-    final reduceMotion = GlassAccessibilityData.of(context).reduceMotion;
+    final reduceMotion = GlassAccessibilityData.read(context).reduceMotion;
 
     return Navigator.of(context, rootNavigator: useRootNavigator).push<T>(
       _GlassConfirmationPopoverRoute<T>(

@@ -132,8 +132,7 @@ class LightweightLiquidGlass extends StatefulWidget {
   static ui.FragmentShader? _sharedShader; // Native only
 
   // Dummy 1x1 transparent image for when no background is captured.
-  // Lazily allocated on first paint to guarantee zero GPU raster work
-  // during preWarm() or initialize() before runApp().
+  // Shared by the startup draw and renders with no background image.
   static ui.Image? _dummyImage;
 
   /// Returns the cached 1×1 transparent dummy image, creating it lazily on demand.
@@ -155,6 +154,7 @@ class LightweightLiquidGlass extends StatefulWidget {
     _cachedProgram = null;
     _sharedShader = null;
     _preparing = null;
+    _warmingDraw = null;
     _dummyImage?.dispose();
     _dummyImage = null;
   }
@@ -198,6 +198,49 @@ class LightweightLiquidGlass extends StatefulWidget {
     }
   }
 
+  static Future<void>? _warmingDraw;
+
+  /// Exercises the standard chrome draw while the app initializes.
+  static Future<void> warmUpDraw() {
+    final program = _cachedProgram;
+    if (program == null) return Future<void>.value();
+    return _warmingDraw ??= _drawSample(program);
+  }
+
+  static Future<void> _drawSample(ui.FragmentProgram program) async {
+    final shader = program.fragmentShader();
+    final render = _RenderLightweightGlass(
+      shader: shader,
+      settings: LiquidGlassSettings.ios27Light,
+      shape: const LiquidRoundedSuperellipse(borderRadius: 12),
+      skipBlur: true,
+      glowIntensity: 0,
+      densityFactor: 0,
+      indicatorWeight: 0,
+      backdropLuma: 0.85,
+    );
+    try {
+      const size = Size(24, 24);
+      render._updateShaderUniforms(size, Offset.zero, const Offset(1, 1),
+          Offset.zero, const Size(1, 1));
+      shader.setImageSampler(0, dummyImage);
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawRect(Offset.zero & size, Paint()..shader = shader);
+      final picture = recorder.endRecording();
+      try {
+        final image = await picture.toImage(24, 24);
+        image.dispose();
+      } finally {
+        picture.dispose();
+      }
+    } catch (error) {
+      debugPrint('[LightweightGlass] Startup draw failed: $error');
+    } finally {
+      render.dispose();
+      shader.dispose();
+    }
+  }
+
   @override
   State<LightweightLiquidGlass> createState() => _LightweightLiquidGlassState();
 }
@@ -206,7 +249,6 @@ class _LightweightLiquidGlassState extends State<LightweightLiquidGlass>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   ui.FragmentShader? _webShader; // Web only: per-widget instance
   bool _isDisposed = false;
-  bool _loggedCreation = false;
   ui.Image? _backgroundImage;
 
   // Lazily allocated only when backgroundKey is non-null so the common case
@@ -418,35 +460,20 @@ class _LightweightLiquidGlassState extends State<LightweightLiquidGlass>
     }
   }
 
-  Future<void> _initShader() async {
-    // Ensure program is loaded
-    if (LightweightLiquidGlass._cachedProgram == null) {
-      await LightweightLiquidGlass.preWarm();
-      // A surface built before the program loaded paints the shader-less
-      // fallback (a flat wash of glassColor at 15%). Nothing else rebuilds a
-      // resting surface, so rebuild it now to hand it the shared shader;
-      // otherwise it keeps the fallback until an unrelated rebuild.
-      if (!kIsWeb &&
-          mounted &&
-          !_isDisposed &&
-          LightweightLiquidGlass._sharedShader != null) {
-        setState(() {});
-      }
+  void _initShader() {
+    final program = LightweightLiquidGlass._cachedProgram;
+    if (program != null) {
+      if (kIsWeb) _webShader = program.fragmentShader();
+      return;
     }
 
-    // On web, create a per-widget shader instance
-    if (kIsWeb && LightweightLiquidGlass._cachedProgram != null) {
-      if (mounted) {
-        setState(() {
-          _webShader = LightweightLiquidGlass._cachedProgram!.fragmentShader();
-          if (!_loggedCreation) {
-            debugPrint(
-                '[LightweightGlass] ✓ Created web shader for ${widget.shape.runtimeType}');
-            _loggedCreation = true;
-          }
-        });
-      }
-    }
+    LightweightLiquidGlass.preWarm().then((_) {
+      final loaded = LightweightLiquidGlass._cachedProgram;
+      if (!mounted || _isDisposed || loaded == null) return;
+      setState(() {
+        if (kIsWeb) _webShader = loaded.fragmentShader();
+      });
+    });
   }
 
   @override
@@ -677,6 +704,10 @@ class _RenderLightweightGlass extends RenderProxyBox
       _cachedLightCos = math.cos(value.lightAngle);
       _cachedLightSin = -math.sin(value.lightAngle);
     }
+    if (value.glassColor != _settings.glassColor ||
+        value.whitenStrength != _settings.whitenStrength) {
+      _veiledTint = null;
+    }
     final wasCompositing = alwaysNeedsCompositing;
     _settings = value;
     // alwaysNeedsCompositing depends on effectiveBlur. If blur crosses zero
@@ -855,16 +886,32 @@ class _RenderLightweightGlass extends RenderProxyBox
   bool get alwaysNeedsCompositing =>
       _shader != null && !_skipBlur && _settings.effectiveBlur > 0;
 
+  final _paint = Paint();
+  Color? _veiledTint;
+
+  Color _resolveVeiledTint() {
+    const whitenVeilGain = 1.5;
+    final strength = _settings.whitenStrength.clamp(0.0, 1.0);
+    final veil = (strength * whitenVeilGain).clamp(0.0, 1.0).toDouble();
+    return veil <= 0.0
+        ? _settings.glassColor
+        : Color.lerp(_settings.glassColor, const Color(0xFFFFFFFF), veil)!;
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (child == null || _settings.visibility <= 0.0) return;
+    if (child == null || _settings.visibility <= 0.0 || size.isEmpty) {
+      _backdropLayerHandle.layer = null;
+      return;
+    }
 
     if (_shader == null) {
-      final paint = Paint()
+      _paint
+        ..shader = null
         ..color = _settings.glassColor.withValues(
           alpha: (0.15 * _settings.visibility).clamp(0.0, 1.0),
         );
-      context.canvas.drawRect(offset & size, paint);
+      context.canvas.drawRect(offset & size, _paint);
       super.paint(context, offset);
       return;
     }
@@ -904,6 +951,11 @@ class _RenderLightweightGlass extends RenderProxyBox
 
   void _paintGlassContent(PaintingContext context, Offset offset) {
     final canvas = context.canvas;
+    final bounds = offset & size;
+    if (!canvas.getLocalClipBounds().overlaps(bounds)) {
+      super.paint(context, offset);
+      return;
+    }
     final matrix = canvas.getTransform();
 
     final canvasPhysicalX = matrix[12];
@@ -950,17 +1002,18 @@ class _RenderLightweightGlass extends RenderProxyBox
       );
     }
 
-    final paint = Paint()..shader = _shader!;
-    canvas.drawRect(offset & size, paint);
+    _paint
+      ..color = const Color(0xFF000000)
+      ..shader = _shader;
+    canvas.drawRect(bounds, _paint);
+    _paint.shader = null;
 
     super.paint(context, offset);
   }
 
   void _updateShaderUniforms(Size size, Offset physicalOrigin,
       Offset physicalScale, Offset bgOrigin, Size bgSize) {
-    // _updateShaderUniforms is only ever called from _paintGlassContent,
-    // which is only reached when _shader != null (guarded in paint()).
-    // The assertion makes the non-nullability explicit for the analyser.
+    // Painting and the startup draw both supply a shader before setting uniforms.
     final shader = _shader!;
     int index = 0;
 
@@ -992,16 +1045,7 @@ class _RenderLightweightGlass extends RenderProxyBox
     // (uVisibility). Passing effective* values here as well would fade body
     // alpha, rim, and specular quadratically (t²), while constant frost/darken
     // floors in the shader would never reach zero without uVisibility.
-    final double whitenStrength =
-        _settings.whitenStrength.clamp(0.0, 1.0).toDouble();
-    const double kWhitenVeilGain = 1.5;
-    final double whitenVeil =
-        (whitenStrength * kWhitenVeilGain).clamp(0.0, 1.0).toDouble();
-    final color = whitenVeil <= 0.0
-        ? _settings.glassColor
-        // Whitelisted: Used in Color.lerp for glass veil tint math anchor, not a theme color.
-        : Color.lerp(
-            _settings.glassColor, const Color(0xFFFFFFFF), whitenVeil)!;
+    final color = _veiledTint ??= _resolveVeiledTint();
     shader.setFloat(index++, (color.r * 255.0).round().clamp(0, 255) / 255.0);
     shader.setFloat(index++, (color.g * 255.0).round().clamp(0, 255) / 255.0);
     shader.setFloat(index++, (color.b * 255.0).round().clamp(0, 255) / 255.0);

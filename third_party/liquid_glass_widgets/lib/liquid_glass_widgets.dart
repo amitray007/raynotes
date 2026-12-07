@@ -159,6 +159,7 @@ export 'widgets/surfaces/shared/glass_nav_pinned_host.dart'
 export 'widgets/surfaces/glass_pinned_bar_chrome.dart';
 export 'widgets/surfaces/glass_large_title.dart';
 export 'widgets/shared/glass_isolation_scope.dart';
+export 'widgets/shared/glass_frosted_scope.dart';
 export 'widgets/surfaces/glass_scaffold.dart';
 export 'widgets/surfaces/shared/glass_search_bar_config.dart';
 export 'widgets/surfaces/shared/tab_bar_searchable_controller.dart';

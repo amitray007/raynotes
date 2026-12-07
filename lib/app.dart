@@ -70,12 +70,9 @@ class RaynotesApp extends StatelessWidget {
                   store: store,
                   child: AppLockGate(
                     store: store,
-                    child: GlassGate(
-                      store: store,
-                      child: AppShortcuts(
-                        navigator: _navigator,
-                        child: ChromeBarHost(navigator: _navigator, child: child!),
-                      ),
+                    child: AppShortcuts(
+                      navigator: _navigator,
+                      child: ChromeBarHost(navigator: _navigator, child: child!),
                     ),
                   ),
                 ),
@@ -118,7 +115,7 @@ class _GlassTheming extends StatelessWidget {
           ),
           child: GlassAccessibilityScope(
             reduceTransparency: reduce.data == true ? true : null,
-            child: child,
+            child: GlassGate(adaptive: style.data != GlassStylePref.classic, child: child),
           ),
         ),
       ),

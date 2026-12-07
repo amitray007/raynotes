@@ -15,6 +15,7 @@ import '../../types/glass_style.dart';
 import '../../types/glass_surface_style.dart';
 import '../containers/glass_container.dart';
 import '../shared/glass_accessibility_scope.dart';
+import '../shared/glass_frosted_scope.dart';
 import '../shared/glass_focus_region.dart';
 import '../shared/glass_interaction_state_mixin.dart';
 import 'glass_menu_item.dart';
@@ -523,7 +524,7 @@ Future<T?> showGlassContextMenu<T>({
     from: context,
     to: navigator.context,
   );
-  final capturedReduceMotion = GlassAccessibilityData.of(context).reduceMotion;
+  final capturedReduceMotion = GlassAccessibilityData.read(context).reduceMotion;
   return navigator.push<T>(
     _GlassContextMenuRoute<T>(
       targetRect: targetRect,
@@ -986,6 +987,7 @@ class _GlassContextMenuRouteStaticState
     final screenSize = MediaQuery.sizeOf(context);
     final padding = MediaQuery.paddingOf(context);
     final opaque = GlassAccessibilityData.of(context).reduceTransparency;
+    final vectorPlatter = GlassFrostedScope.maybeOf(context)?.overlays ?? false;
     final highlightRadius = BorderRadius.circular(
       math.max(0.0, widget.borderRadius - _kPlatterInset),
     );
@@ -1013,7 +1015,7 @@ class _GlassContextMenuRouteStaticState
           );
     final effectivePlatterQuality = GlassThemeHelpers.resolveQuality(
       context,
-      widgetQuality: widget.quality,
+      widgetQuality: vectorPlatter ? GlassQuality.minimal : widget.quality,
       fallback: GlassQuality.premium,
     );
     final LiquidGlassSettings platterSettings =
@@ -1026,9 +1028,11 @@ class _GlassContextMenuRouteStaticState
     );
 
     final bool hasCustomPreview = widget.previewBuilder != null;
-    final Widget previewWidget = hasCustomPreview
-        ? widget.previewBuilder!(context)
-        : (widget.previewChild ?? const SizedBox.shrink());
+    final Widget previewWidget = RepaintBoundary(
+      child: hasCustomPreview
+          ? widget.previewBuilder!(context)
+          : (widget.previewChild ?? const SizedBox.shrink()),
+    );
 
     final double effectivePreviewBorderRadius = widget.previewBorderRadius ??
         (hasCustomPreview ? 34.0 : widget.rowBorderRadius);
@@ -1061,6 +1065,7 @@ class _GlassContextMenuRouteStaticState
           platterBorder.withValues(alpha: platterBorder.a * effectiveGlass);
 
       final Widget platterCard = GlassContainer.card(
+        isOverlay: true,
         useOwnLayer: !opaque,
         padding: EdgeInsets.zero,
         margin: EdgeInsets.zero,
@@ -1398,7 +1403,7 @@ class _GlassContextMenuRouteStaticState
         final Widget scrimLayer = GestureDetector(
           onTap: () => Navigator.of(context, rootNavigator: true).pop(),
           behavior: HitTestBehavior.opaque,
-          child: !opaque && widget.backdropBlur > 0.0 && scrimAmount > 0.001
+          child: !opaque && !vectorPlatter && widget.backdropBlur > 0.0 && scrimAmount > 0.001
               ? BackdropFilter(
                   filter: ImageFilter.blur(
                     sigmaX: widget.backdropBlur * scrimAmount,

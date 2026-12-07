@@ -129,6 +129,20 @@ class GlassAccessibilityData {
     );
   }
 
+  /// Reads the current preferences for a one-shot action without subscribing.
+  static GlassAccessibilityData read(BuildContext context) {
+    final inherited =
+        context.getInheritedWidgetOfExactType<_InheritedGlassAccessibility>();
+    if (inherited != null) return inherited.data;
+    if (!glass_config.respectSystemAccessibility) return defaults;
+    final media = context.getInheritedWidgetOfExactType<MediaQuery>()?.data;
+    return GlassAccessibilityData(
+      reduceMotion: (media?.disableAnimations ?? false) ||
+          WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.reduceMotion,
+      reduceTransparency: media?.highContrast ?? false,
+    );
+  }
+
   /// Returns the nearest [GlassAccessibilityData], or null if not found.
   static GlassAccessibilityData? maybeOf(BuildContext context) {
     return context

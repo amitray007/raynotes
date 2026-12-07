@@ -1,0 +1,904 @@
+{
+  "schema": 1,
+  "platform": "android",
+  "mode": "profile",
+  "recordedAt": "2026-12-07T17:49:30.030Z",
+  "machine": {
+    "architecture": "x86_64",
+    "kernel": "6.8.0-117-generic",
+    "cpu": "AMD EPYC"
+  },
+  "flutter": {
+    "frameworkVersion": "3.50.2",
+    "channel": "stable",
+    "repositoryUrl": "https://github.com/flutter/flutter.git",
+    "frameworkRevision": "7ba05ddf9b7af365a5d690bd7c42718d74a17a75",
+    "frameworkCommitDate": "2026-12-04 15:16:04 -0800",
+    "engineRevision": "243fd893673d44defeb76ee3f6d310a5f386b419",
+    "engineCommitDate": "2026-12-02 22:13:26.000Z",
+    "engineContentHash": "30b324ad2b91dcbebcffcb12b29235730e06170e",
+    "engineBuildDate": "2026-12-02 23:23:15.264",
+    "dartSdkVersion": "3.14.2",
+    "devToolsVersion": "2.61.0",
+    "flutterVersion": "3.50.2",
+    "flutterRoot": "/home/user/.local/share/mise/installs/flutter/3.50.2"
+  },
+  "settings": {
+    "avd": "rn",
+    "cores": 2,
+    "ramMiB": 2048,
+    "gpu": "host",
+    "vulkan": false,
+    "api": 35,
+    "emulator": "Android emulator version 36.5.11.0 (build_id 15261927) (CL:N/A)",
+    "abi": "x86_64",
+    "size": "Physical size: 1080x2400\nOverride size: 720x1600",
+    "density": "Physical density: 420\nOverride density: 280",
+    "guestMemory": "MemTotal:        2019400 kB",
+    "guestOnlineCpus": "0-1"
+  },
+  "results": [
+    {
+      "run": 1,
+      "startupMs": {
+        "TotalTime": 3735,
+        "WaitTime": 3922
+      },
+      "amStart": "Starting: Intent { cmp=com.amitray007.raynotes/.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: com.amitray007.raynotes/.MainActivity\nTotalTime: 3735\nWaitTime: 3922\nComplete",
+      "endPssKiB": 226270,
+      "scenarios": [
+        {
+          "event": "scenario",
+          "scenario": "cold_start_first_frame",
+          "elapsedMs": 1533.229,
+          "frameCount": 1,
+          "buildMs": {
+            "p50": 0.003,
+            "p90": 0.003,
+            "p99": 0.003,
+            "max": 0.003
+          },
+          "rasterMs": {
+            "p50": 607.166,
+            "p90": 607.166,
+            "p99": 607.166,
+            "max": 607.166
+          },
+          "totalMs": {
+            "p50": 610.68,
+            "p90": 610.68,
+            "p99": 610.68,
+            "max": 610.68
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 230662144
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "cold_start_interactive",
+          "elapsedMs": 2094.762,
+          "frameCount": 3,
+          "buildMs": {
+            "p50": 3.554,
+            "p90": 147.996,
+            "p99": 147.996,
+            "max": 147.996
+          },
+          "rasterMs": {
+            "p50": 462.341,
+            "p90": 607.166,
+            "p99": 607.166,
+            "max": 607.166
+          },
+          "totalMs": {
+            "p50": 962.242,
+            "p90": 1026.348,
+            "p99": 1026.348,
+            "max": 1026.348
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 240099328
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "folders_list_push_pop",
+          "elapsedMs": 8855.622,
+          "frameCount": 28,
+          "buildMs": {
+            "p50": 33.044,
+            "p90": 395.669,
+            "p99": 680.289,
+            "max": 680.289
+          },
+          "rasterMs": {
+            "p50": 283.012,
+            "p90": 393.163,
+            "p99": 432.889,
+            "max": 432.889
+          },
+          "totalMs": {
+            "p50": 595.263,
+            "p90": 1106.25,
+            "p99": 1316.661,
+            "max": 1316.661
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 311275520
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_fling",
+          "elapsedMs": 965.535,
+          "frameCount": 4,
+          "buildMs": {
+            "p50": 6.471,
+            "p90": 9.517,
+            "p99": 9.517,
+            "max": 9.517
+          },
+          "rasterMs": {
+            "p50": 252.704,
+            "p90": 274.307,
+            "p99": 274.307,
+            "max": 274.307
+          },
+          "totalMs": {
+            "p50": 487.71,
+            "p90": 523.679,
+            "p99": 523.679,
+            "max": 523.679
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 307183616
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_more",
+          "elapsedMs": 1411.318,
+          "frameCount": 6,
+          "buildMs": {
+            "p50": 1.352,
+            "p90": 5.582,
+            "p99": 5.582,
+            "max": 5.582
+          },
+          "rasterMs": {
+            "p50": 224.413,
+            "p90": 234.618,
+            "p99": 234.618,
+            "max": 234.618
+          },
+          "totalMs": {
+            "p50": 428.604,
+            "p90": 457.872,
+            "p99": 457.872,
+            "max": 457.872
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 305053696
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_context_menu",
+          "elapsedMs": 2167.238,
+          "frameCount": 9,
+          "buildMs": {
+            "p50": 1.767,
+            "p90": 18.629,
+            "p99": 18.629,
+            "max": 18.629
+          },
+          "rasterMs": {
+            "p50": 220.587,
+            "p90": 297.603,
+            "p99": 297.603,
+            "max": 297.603
+          },
+          "totalMs": {
+            "p50": 434.461,
+            "p90": 707.905,
+            "p99": 707.905,
+            "max": 707.905
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 309886976
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "open_long_note",
+          "elapsedMs": 460.086,
+          "frameCount": 3,
+          "buildMs": {
+            "p50": 1.962,
+            "p90": 13.344,
+            "p99": 13.344,
+            "max": 13.344
+          },
+          "rasterMs": {
+            "p50": 235.324,
+            "p90": 242.603,
+            "p99": 242.603,
+            "max": 242.603
+          },
+          "totalMs": {
+            "p50": 440.727,
+            "p90": 466.779,
+            "p99": 466.779,
+            "max": 466.779
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 313049088
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "type_long_note",
+          "elapsedMs": 70825.697,
+          "frameCount": 202,
+          "buildMs": {
+            "p50": 13.826,
+            "p90": 58.243,
+            "p99": 354.815,
+            "max": 617.388
+          },
+          "rasterMs": {
+            "p50": 341.303,
+            "p90": 422.525,
+            "p99": 513.998,
+            "max": 569.548
+          },
+          "totalMs": {
+            "p50": 680.34,
+            "p90": 849.443,
+            "p99": 1074.208,
+            "max": 1309.501
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 275169280
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_more",
+          "elapsedMs": 1620.019,
+          "frameCount": 6,
+          "buildMs": {
+            "p50": 0.923,
+            "p90": 25.077,
+            "p99": 25.077,
+            "max": 25.077
+          },
+          "rasterMs": {
+            "p50": 256.106,
+            "p90": 288.599,
+            "p99": 288.599,
+            "max": 288.599
+          },
+          "totalMs": {
+            "p50": 520.864,
+            "p90": 690.964,
+            "p99": 690.964,
+            "max": 690.964
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 273059840
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_share",
+          "elapsedMs": 1532.627,
+          "frameCount": 7,
+          "buildMs": {
+            "p50": 1.022,
+            "p90": 2.586,
+            "p99": 2.586,
+            "max": 2.586
+          },
+          "rasterMs": {
+            "p50": 280.93,
+            "p90": 293.69,
+            "p99": 293.69,
+            "max": 293.69
+          },
+          "totalMs": {
+            "p50": 547.412,
+            "p90": 572.366,
+            "p99": 572.366,
+            "max": 572.366
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 273059840
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "search_typing",
+          "elapsedMs": 1388.882,
+          "frameCount": 26,
+          "buildMs": {
+            "p50": 11.732,
+            "p90": 46.451,
+            "p99": 108.234,
+            "max": 108.234
+          },
+          "rasterMs": {
+            "p50": 39.386,
+            "p90": 65.106,
+            "p99": 110.384,
+            "max": 110.384
+          },
+          "totalMs": {
+            "p50": 81.963,
+            "p90": 185.71,
+            "p99": 188.54,
+            "max": 188.54
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 297873408
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_popup",
+          "elapsedMs": 1119.202,
+          "frameCount": 13,
+          "buildMs": {
+            "p50": 1.423,
+            "p90": 5.055,
+            "p99": 70.287,
+            "max": 70.287
+          },
+          "rasterMs": {
+            "p50": 83.107,
+            "p90": 96.225,
+            "p99": 99.51,
+            "max": 99.51
+          },
+          "totalMs": {
+            "p50": 152.922,
+            "p90": 170.606,
+            "p99": 175.27,
+            "max": 175.27
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 289595392
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "glass_dialog",
+          "elapsedMs": 1269.787,
+          "frameCount": 12,
+          "buildMs": {
+            "p50": 1.819,
+            "p90": 8.989,
+            "p99": 84.268,
+            "max": 84.268
+          },
+          "rasterMs": {
+            "p50": 101.8,
+            "p90": 120.535,
+            "p99": 128.549,
+            "max": 128.549
+          },
+          "totalMs": {
+            "p50": 226.571,
+            "p90": 282.535,
+            "p99": 287.39,
+            "max": 287.39
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 290082816
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_scroll",
+          "elapsedMs": 990.654,
+          "frameCount": 15,
+          "buildMs": {
+            "p50": 0.693,
+            "p90": 4.787,
+            "p99": 5.703,
+            "max": 5.703
+          },
+          "rasterMs": {
+            "p50": 72.873,
+            "p90": 83.48,
+            "p99": 86.149,
+            "max": 86.149
+          },
+          "totalMs": {
+            "p50": 143.067,
+            "p90": 158.453,
+            "p99": 160.379,
+            "max": 160.379
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 290082816
+          },
+          "reduceTransparency": true
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "startupMs": {
+        "TotalTime": 2265,
+        "WaitTime": 2269
+      },
+      "amStart": "Starting: Intent { cmp=com.amitray007.raynotes/.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: com.amitray007.raynotes/.MainActivity\nTotalTime: 2265\nWaitTime: 2269\nComplete",
+      "endPssKiB": 242234,
+      "scenarios": [
+        {
+          "event": "scenario",
+          "scenario": "cold_start_first_frame",
+          "elapsedMs": 984.147,
+          "frameCount": 1,
+          "buildMs": {
+            "p50": 0.002,
+            "p90": 0.002,
+            "p99": 0.002,
+            "max": 0.002
+          },
+          "rasterMs": {
+            "p50": 373.736,
+            "p90": 373.736,
+            "p99": 373.736,
+            "max": 373.736
+          },
+          "totalMs": {
+            "p50": 373.901,
+            "p90": 373.901,
+            "p99": 373.901,
+            "max": 373.901
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 235241472
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "cold_start_interactive",
+          "elapsedMs": 1418.152,
+          "frameCount": 3,
+          "buildMs": {
+            "p50": 7.996,
+            "p90": 138.078,
+            "p99": 138.078,
+            "max": 138.078
+          },
+          "rasterMs": {
+            "p50": 357.122,
+            "p90": 373.736,
+            "p99": 373.736,
+            "max": 373.736
+          },
+          "totalMs": {
+            "p50": 683.919,
+            "p90": 785.031,
+            "p99": 785.031,
+            "max": 785.031
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 242978816
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "folders_list_push_pop",
+          "elapsedMs": 8636.64,
+          "frameCount": 29,
+          "buildMs": {
+            "p50": 31.151,
+            "p90": 259.46,
+            "p99": 465.406,
+            "max": 465.406
+          },
+          "rasterMs": {
+            "p50": 283.912,
+            "p90": 363.482,
+            "p99": 437.702,
+            "max": 437.702
+          },
+          "totalMs": {
+            "p50": 600.64,
+            "p90": 975.347,
+            "p99": 1182.638,
+            "max": 1182.638
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 305307648
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_fling",
+          "elapsedMs": 1114.296,
+          "frameCount": 4,
+          "buildMs": {
+            "p50": 8.161,
+            "p90": 10.445,
+            "p99": 10.445,
+            "max": 10.445
+          },
+          "rasterMs": {
+            "p50": 249.217,
+            "p90": 307.203,
+            "p99": 307.203,
+            "max": 307.203
+          },
+          "totalMs": {
+            "p50": 477.449,
+            "p90": 553.722,
+            "p99": 553.722,
+            "max": 553.722
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 307003392
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_more",
+          "elapsedMs": 1442.987,
+          "frameCount": 6,
+          "buildMs": {
+            "p50": 1.21,
+            "p90": 3.247,
+            "p99": 3.247,
+            "max": 3.247
+          },
+          "rasterMs": {
+            "p50": 220.591,
+            "p90": 237.902,
+            "p99": 237.902,
+            "max": 237.902
+          },
+          "totalMs": {
+            "p50": 446.651,
+            "p90": 460.686,
+            "p99": 460.686,
+            "max": 460.686
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 305422336
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_context_menu",
+          "elapsedMs": 2271.459,
+          "frameCount": 8,
+          "buildMs": {
+            "p50": 1.321,
+            "p90": 160.314,
+            "p99": 160.314,
+            "max": 160.314
+          },
+          "rasterMs": {
+            "p50": 240.763,
+            "p90": 400.145,
+            "p99": 400.145,
+            "max": 400.145
+          },
+          "totalMs": {
+            "p50": 445.628,
+            "p90": 1070.047,
+            "p99": 1070.047,
+            "max": 1070.047
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 309088256
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "open_long_note",
+          "elapsedMs": 519.708,
+          "frameCount": 3,
+          "buildMs": {
+            "p50": 2.081,
+            "p90": 65.819,
+            "p99": 65.819,
+            "max": 65.819
+          },
+          "rasterMs": {
+            "p50": 279.599,
+            "p90": 292.671,
+            "p99": 292.671,
+            "max": 292.671
+          },
+          "totalMs": {
+            "p50": 481.274,
+            "p90": 557.443,
+            "p99": 557.443,
+            "max": 557.443
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 310996992
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "type_long_note",
+          "elapsedMs": 69020.642,
+          "frameCount": 201,
+          "buildMs": {
+            "p50": 12.262,
+            "p90": 49.238,
+            "p99": 151.507,
+            "max": 208.322
+          },
+          "rasterMs": {
+            "p50": 337.705,
+            "p90": 416.866,
+            "p99": 488.169,
+            "max": 531.829
+          },
+          "totalMs": {
+            "p50": 672.252,
+            "p90": 862.432,
+            "p99": 1011.923,
+            "max": 1132.077
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 323960832
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_more",
+          "elapsedMs": 2040.878,
+          "frameCount": 6,
+          "buildMs": {
+            "p50": 2.506,
+            "p90": 61.04,
+            "p99": 61.04,
+            "max": 61.04
+          },
+          "rasterMs": {
+            "p50": 290.329,
+            "p90": 402.512,
+            "p99": 402.512,
+            "max": 402.512
+          },
+          "totalMs": {
+            "p50": 598.73,
+            "p90": 944.409,
+            "p99": 944.409,
+            "max": 944.409
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 323284992
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_share",
+          "elapsedMs": 1651.568,
+          "frameCount": 7,
+          "buildMs": {
+            "p50": 1.038,
+            "p90": 4.511,
+            "p99": 4.511,
+            "max": 4.511
+          },
+          "rasterMs": {
+            "p50": 299.801,
+            "p90": 307.613,
+            "p99": 307.613,
+            "max": 307.613
+          },
+          "totalMs": {
+            "p50": 584.231,
+            "p90": 610.216,
+            "p99": 610.216,
+            "max": 610.216
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 323153920
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "search_typing",
+          "elapsedMs": 1306.94,
+          "frameCount": 31,
+          "buildMs": {
+            "p50": 9.878,
+            "p90": 37.855,
+            "p99": 104.169,
+            "max": 104.169
+          },
+          "rasterMs": {
+            "p50": 36.477,
+            "p90": 43.858,
+            "p99": 47.417,
+            "max": 47.417
+          },
+          "totalMs": {
+            "p50": 75.47,
+            "p90": 100.316,
+            "p99": 183.95,
+            "max": 183.95
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 351399936
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_popup",
+          "elapsedMs": 1077.186,
+          "frameCount": 13,
+          "buildMs": {
+            "p50": 1.374,
+            "p90": 4.732,
+            "p99": 8.334,
+            "max": 8.334
+          },
+          "rasterMs": {
+            "p50": 76.136,
+            "p90": 87.466,
+            "p99": 90.605,
+            "max": 90.605
+          },
+          "totalMs": {
+            "p50": 147.28,
+            "p90": 158.542,
+            "p99": 159.257,
+            "max": 159.257
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 342261760
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "glass_dialog",
+          "elapsedMs": 1024.046,
+          "frameCount": 10,
+          "buildMs": {
+            "p50": 0.991,
+            "p90": 4.01,
+            "p99": 4.42,
+            "max": 4.42
+          },
+          "rasterMs": {
+            "p50": 102.423,
+            "p90": 171.027,
+            "p99": 175.812,
+            "max": 175.812
+          },
+          "totalMs": {
+            "p50": 255.71,
+            "p90": 342.602,
+            "p99": 361.305,
+            "max": 361.305
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 342286336
+          },
+          "reduceTransparency": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_scroll",
+          "elapsedMs": 990.578,
+          "frameCount": 14,
+          "buildMs": {
+            "p50": 0.741,
+            "p90": 3.92,
+            "p99": 7.131,
+            "max": 7.131
+          },
+          "rasterMs": {
+            "p50": 75.119,
+            "p90": 86.148,
+            "p99": 89.754,
+            "max": 89.754
+          },
+          "totalMs": {
+            "p50": 141.465,
+            "p90": 160.683,
+            "p99": 167.292,
+            "max": 167.292
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 342286336
+          },
+          "reduceTransparency": true
+        }
+      ]
+    }
+  ]
+}

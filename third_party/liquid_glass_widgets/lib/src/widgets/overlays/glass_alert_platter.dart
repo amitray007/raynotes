@@ -561,6 +561,7 @@ class GlassAlertPlatterCard extends StatelessWidget {
     );
 
     return GlassContainer.card(
+      isOverlay: true,
       useOwnLayer: true,
       settings: platterSettings,
       quality: effectiveQuality,

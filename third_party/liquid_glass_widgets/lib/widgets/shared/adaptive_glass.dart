@@ -16,6 +16,7 @@ import '../../utils/glass_performance_monitor.dart';
 import 'glass_accessibility_scope.dart';
 import 'glass_adaptive_scope.dart';
 import 'glass_isolation_scope.dart';
+import 'glass_frosted_scope.dart';
 import 'lightweight_liquid_glass.dart';
 import 'inherited_liquid_glass.dart';
 
@@ -52,6 +53,7 @@ class AdaptiveGlass extends StatelessWidget {
     this.glowIntensity = 0.0,
     this.isInteractive = false,
     this.platformViewBackdrop = false,
+    this.isOverlay = false,
     this.clipExpansion = EdgeInsets.zero,
     super.key,
   });
@@ -121,6 +123,9 @@ class AdaptiveGlass extends StatelessWidget {
   /// that refract Flutter content (e.g. the indicator) should NOT set this.
   final bool platformViewBackdrop;
 
+  /// Whether this surface is an overlay platter (menu, context menu or alert).
+  final bool isOverlay;
+
   /// Detects if Impeller rendering engine is active.
   ///
   /// Returns true when shader filters are supported (Impeller),
@@ -179,8 +184,6 @@ class AdaptiveGlass extends StatelessWidget {
     // 1. Resolve Settings
     // In grouped mode, the explicit `settings` field is a const placeholder;
     // we must inherit the real settings from the ancestor layer.
-    final inherited =
-        context.dependOnInheritedWidgetOfExactType<InheritedLiquidGlass>();
     // A running materialize transition dissolves this surface through the
     // settings' visibility channel. Applying it here covers the Frosted and
     // Standard tiers and the widget-level decorations (shadow, backer); the
@@ -204,11 +207,18 @@ class AdaptiveGlass extends StatelessWidget {
     final bool hasExplicitTint = settings.glassColor.a > 0;
     final bool useExplicitSettings =
         useOwnLayer || hasExplicitBodyMode || hasExplicitTint;
+    final frost = GlassFrostedScope.maybeOf(context);
+    final reduced =
+        frost != null && GlassAccessibilityData.of(context).reduceTransparency;
+    final useStaticFrost = !platformViewBackdrop &&
+        frost != null &&
+        (reduced || frost.chrome || (isOverlay && frost.overlays));
+    final inherited = !useStaticFrost || !useExplicitSettings
+        ? InheritedLiquidGlass.maybeOf(context)
+        : null;
     final baseSettings = GlassMaterializeScope.resolveSettings(
       context,
-      (!useExplicitSettings && inherited != null)
-          ? inherited.settings
-          : settings,
+      useExplicitSettings ? settings : inherited?.settings ?? settings,
     );
 
     // The content channel fades and blurs the child on the tiers that render
@@ -221,6 +231,17 @@ class AdaptiveGlass extends StatelessWidget {
     // mounted across `0.0 ↔ 0.5 ↔ 1.0` so stateful children (e.g. focused
     // inputs inside GlassDialog.show on frame 0) never remount on frame 1.
     final content = GlassMaterializeScope.wrapContent(context, child);
+
+    if (useStaticFrost) {
+      return _StaticFrostedFill(
+        shape: shape,
+        settings: baseSettings,
+        isOverlay: isOverlay,
+        opaque: reduced,
+        glowIntensity: glowIntensity,
+        child: content,
+      );
+    }
 
     // ---- MINIMAL FAST-PATH ---------------------------------------------------
     // GlassQuality.minimal bypasses all custom shaders. Renders via
@@ -669,6 +690,64 @@ class _InverseShapeClipper extends CustomClipper<Path> {
   @override
   bool shouldReclip(_InverseShapeClipper oldClipper) =>
       oldClipper.shape != shape;
+}
+
+/// A tint, directional rim and soft shadow painted without sampling the route.
+class _StaticFrostedFill extends StatelessWidget {
+  const _StaticFrostedFill({
+    required this.shape,
+    required this.settings,
+    required this.isOverlay,
+    required this.opaque,
+    required this.glowIntensity,
+    required this.child,
+  });
+
+  final LiquidShape shape;
+  final LiquidGlassSettings settings;
+  final bool isOverlay;
+  final bool opaque;
+  final double glowIntensity;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final visibility = settings.visibility.clamp(0.0, 1.0);
+    final dark = GlassTheme.brightnessOf(context) == Brightness.dark;
+    final neutral = dark ? const Color(0xFF262628) : const Color(0xFFF8F8F8);
+    final tint = Color.alphaBlend(settings.glassColor, neutral);
+    final top = Color.lerp(tint, const Color(0xFFFFFFFF),
+        dark ? 0.035 + glowIntensity * 0.08 : 0.45)!;
+    final bottom = Color.lerp(tint, const Color(0xFF000000), dark ? 0.12 : 0.035)!;
+    final alpha = opaque ? 1.0 : (isOverlay ? 0.98 : 0.92);
+    final border = dark ? const Color(0x28FFFFFF) : const Color(0xBFFFFFFF);
+    final outline = shape.toOutlinedBorder();
+    final clipped = _ShapeClip(
+      shape: shape,
+      child: GlassControlledOpacity(opacity: visibility, child: child),
+    );
+
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: outline.copyWith(
+          side: BorderSide(color: border.withValues(alpha: border.a * visibility), width: 0.7),
+        ),
+        color: opaque ? tint.withValues(alpha: visibility) : null,
+        gradient: opaque
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  top.withValues(alpha: alpha * visibility),
+                  bottom.withValues(alpha: alpha * visibility),
+                ],
+              ),
+        shadows: dark ? null : settings.effectiveShadow,
+      ),
+      child: clipped,
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------

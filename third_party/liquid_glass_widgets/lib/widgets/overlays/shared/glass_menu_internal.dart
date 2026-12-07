@@ -397,11 +397,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         final isHandoff =
             _morphController.isClosing && _morphController.hasHandedOff;
 
-        final effectiveQuality = GlassThemeHelpers.resolveQuality(
-          context,
-          widgetQuality: widget.quality,
-          fallback: GlassThemeHelpers.nativeStyleQuality(context),
-        );
+        final effectiveQuality = _resolveQuality(context);
         final isPremiumQuality = effectiveQuality == GlassQuality.premium &&
             !widget.platformViewBackdrop;
         final isImpellerPremium =
@@ -1089,7 +1085,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
   }
 
   void _startLevelMorph() {
-    final reduceMotion = GlassAccessibilityData.of(context).reduceMotion;
+    final reduceMotion = GlassAccessibilityData.read(context).reduceMotion;
     _contentMorph.duration =
         reduceMotion ? Duration.zero : _kSubmenuMorphDuration;
     _contentMorph.forward(from: 0.0);
@@ -1289,6 +1285,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
           // An opaque card fades in and out with the glass it replaces.
           surfaceOpacity: effectiveGlassFade,
           glass: (child) => GlassContainer(
+            isOverlay: true,
             // A card samples the backdrop on its own (it sits OVER the menu body,
             // outside the body's blend group) — never a shared layer.
             useOwnLayer: true,
@@ -1698,11 +1695,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
       verticalOffset: _verticalOffset,
       scaleDelta: scaleDelta,
     );
-    final effectiveQuality = GlassThemeHelpers.resolveQuality(
-      context,
-      widgetQuality: widget.quality,
-      fallback: GlassThemeHelpers.nativeStyleQuality(context),
-    );
+    final effectiveQuality = _resolveQuality(context);
     final isPremiumQuality = effectiveQuality == GlassQuality.premium &&
         !widget.platformViewBackdrop;
     final triggerCenter =
@@ -1880,6 +1873,19 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     }
   }
 
+  GlassQuality _resolveQuality(BuildContext context) {
+    if (_usesVectorPlatter(context)) return GlassQuality.minimal;
+    return GlassThemeHelpers.resolveQuality(
+      context,
+      widgetQuality: widget.quality,
+      fallback: GlassThemeHelpers.nativeStyleQuality(context),
+    );
+  }
+
+  bool _usesVectorPlatter(BuildContext context) =>
+      !widget.platformViewBackdrop &&
+      (GlassFrostedScope.maybeOf(context)?.overlays ?? false);
+
   Widget _buildMorphingOverlay(BuildContext context) {
     if (_triggerSize == null) return const SizedBox.shrink();
 
@@ -1928,11 +1934,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     final baseGeo = _computeBasePlatterGeometry();
     if (baseGeo == null) return const SizedBox.shrink();
 
-    final effectiveQuality = GlassThemeHelpers.resolveQuality(
-      context,
-      widgetQuality: widget.quality,
-      fallback: GlassThemeHelpers.nativeStyleQuality(context),
-    );
+    final effectiveQuality = _resolveQuality(context);
 
     final effectiveSettings = GlassThemeHelpers.resolveSettings(
       context,
@@ -2220,7 +2222,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
           ),
 
         Positioned.fill(
-          child: widget.opaqueColor == null
+          child: widget.opaqueColor == null && !_usesVectorPlatter(context)
               ? AdaptiveLiquidGlassLayer(
                   settings: effectiveSettings,
                   quality: effectiveQuality,
@@ -2385,17 +2387,16 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
             : baseOpenOpacity);
     _lastContentOpacity = contentOpacityNow;
 
-    // On Skia / Web / GlassQuality.standard, AdaptiveGlass routes to
-    // LightweightLiquidGlass, which already wraps its child in
-    // GlassControlledOpacity(opacity: settings.visibility) (= platterGlassOpacity).
-    // Divide out platterGlassOpacity so items fade linearly as t (not t^2).
-    final bool usesLightweightGlass = widget.opaqueColor == null &&
-        effectiveQuality != GlassQuality.minimal &&
-        !widget.platformViewBackdrop &&
-        !GlassAccessibilityData.of(context).reduceTransparency &&
-        !(effectiveQuality == GlassQuality.premium &&
-            ImageFilter.isShaderFilterSupported);
-    final double bodyItemOpacity = usesLightweightGlass
+    // Both the standard shader and the static fill apply glass visibility to
+    // their child. Divide it out so each row keeps its own fade curve.
+    final contentTracksPlatter = widget.opaqueColor == null &&
+        (_usesVectorPlatter(context) ||
+            (effectiveQuality != GlassQuality.minimal &&
+                !widget.platformViewBackdrop &&
+                !GlassAccessibilityData.of(context).reduceTransparency &&
+                !(effectiveQuality == GlassQuality.premium &&
+                    ImageFilter.isShaderFilterSupported)));
+    final double bodyItemOpacity = contentTracksPlatter
         ? (platterGlassOpacity > 1e-4
             ? (contentOpacityNow / platterGlassOpacity).clamp(0.0, 1.0)
             : 0.0)
@@ -2424,6 +2425,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
           height: currentHeight,
           surfaceOpacity: platterGlassOpacity,
           glass: (child) => GlassContainer(
+            isOverlay: true,
             useOwnLayer: false, // blends with the trigger ghost
             settings: effectiveSettings,
             quality: effectiveQuality,

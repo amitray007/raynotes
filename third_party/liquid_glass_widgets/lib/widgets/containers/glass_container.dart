@@ -144,6 +144,7 @@ class GlassContainer extends StatelessWidget {
     this.glowIntensity = 0.0,
     this.platformViewBackdrop = false,
     this.color,
+    this.isOverlay = false,
   }) : _surfaceStyle = GlassSurfaceStyle.glass;
 
   /// Creates a card-like container with opinionated defaults.
@@ -177,6 +178,7 @@ class GlassContainer extends StatelessWidget {
     this.width,
     this.height,
     this.color,
+    this.isOverlay = false,
     GlassSurfaceStyle surfaceStyle = GlassSurfaceStyle.glass,
   })  : shape = shape ??
             (surfaceStyle == GlassSurfaceStyle.solid
@@ -327,6 +329,9 @@ class GlassContainer extends StatelessWidget {
   /// the underlying [AdaptiveGlass].
   final bool platformViewBackdrop;
 
+  /// Marks a floating overlay platter.
+  final bool isOverlay;
+
   @override
   Widget build(BuildContext context) {
     // Inherit quality from parent layer if not explicitly set
@@ -370,7 +375,7 @@ class GlassContainer extends StatelessWidget {
     // Internal widgets that pass through resolved settings won't trigger this.
     assert(() {
       if (settings != null && !useOwnLayer) {
-        final inherited = InheritedLiquidGlass.of(context);
+        final inherited = InheritedLiquidGlass.of(context, listen: false);
         if (inherited != null && inherited != settings) {
           debugPrint(
             'GlassContainer: `settings` provided without `useOwnLayer: true`. '
@@ -399,6 +404,7 @@ class GlassContainer extends StatelessWidget {
       allowElevation: allowElevation, // Configurable elevation behavior
       glowIntensity: glowIntensity,
       platformViewBackdrop: platformViewBackdrop,
+      isOverlay: isOverlay,
       child: InheritedGlassSurfaceStyle(
         surfaceStyle: _surfaceStyle,
         child: InheritedLiquidGlass(

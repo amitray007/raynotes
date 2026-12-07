@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -35,14 +37,15 @@ class NotesPage extends StatefulWidget {
 class _NotesPageState extends State<NotesPage> {
   final _scroll = ScrollController();
   final _collapsed = ValueNotifier(false);
-  final _offset = ValueNotifier(0.0);
+  final _contentUnderBar = ValueNotifier(false);
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(() {
       _collapsed.value = _scroll.offset > 44;
-      _offset.value = _scroll.offset.clamp(0.0, 24.0);
+      // The leading spacer occupies the whole header at rest.
+      _contentUnderBar.value = _scroll.offset > 0;
     });
   }
 
@@ -50,7 +53,7 @@ class _NotesPageState extends State<NotesPage> {
   void dispose() {
     _scroll.dispose();
     _collapsed.dispose();
-    _offset.dispose();
+    _contentUnderBar.dispose();
     super.dispose();
   }
 
@@ -92,11 +95,10 @@ class _NotesPageState extends State<NotesPage> {
             ],
           ),
           ValueListenableBuilder(
-            valueListenable: _offset,
-            builder: (context, offset, _) => _TopEdge(
-              fadeHeight: padding.top + barTop + NotesMetrics.iconButton + 12,
-              scrolled: offset,
-            ),
+            valueListenable: _contentUnderBar,
+            child: _EdgeFade(height: padding.top + barTop + NotesMetrics.iconButton + 12),
+            builder: (context, contentUnderBar, fade) =>
+                _TopEdge(contentUnderBar: contentUnderBar, fade: fade!),
           ),
           Positioned(
             top: padding.top + barTop,
@@ -196,35 +198,35 @@ class _InlineTitle extends StatelessWidget {
   }
 }
 
-/// The top edge over scrolled content. With transparency it is a progressive
-/// blur, strong at the top and gone 60 dp down, plus a light fade. With
-/// Reduce Transparency on it is the solid fade alone.
+/// Uses one small, fixed blur when content passes beneath the header.
 class _TopEdge extends StatelessWidget {
-  const _TopEdge({required this.fadeHeight, required this.scrolled});
+  const _TopEdge({required this.contentUnderBar, required this.fade});
 
-  final double fadeHeight;
-  final double scrolled;
+  final bool contentUnderBar;
+  final Widget fade;
 
-  static const _blurHeight = 60.0;
-  static const _maxSigma = 14.0;
+  static final _blur = ui.ImageFilter.blur(sigmaX: 5, sigmaY: 5);
 
   @override
   Widget build(BuildContext context) {
-    final solid = lg.GlassAccessibilityData.of(context).reduceTransparency;
-    final blur = !solid && scrolled > 0;
+    final reduced = lg.GlassAccessibilityData.of(context).reduceTransparency;
+    final frosted = lg.GlassFrostedScope.maybeOf(context)?.chrome ?? false;
+    final useBlur = contentUnderBar && !reduced && !frosted;
     return Stack(
       children: [
-        if (blur)
+        if (useBlur)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: _blurHeight,
+            height: 44,
             child: IgnorePointer(
-              child: lg.ProgressiveBlur(maxSigma: _maxSigma * (scrolled / 24).clamp(0.0, 1.0)),
+              child: ClipRect(
+                child: BackdropFilter(filter: _blur, child: const SizedBox.expand()),
+              ),
             ),
           ),
-        _EdgeFade(height: fadeHeight, strength: blur ? 0.3 : 1),
+        fade,
       ],
     );
   }
@@ -233,12 +235,9 @@ class _TopEdge extends StatelessWidget {
 /// The soft fade under floating bars that keeps scrolled content readable,
 /// standing in for the iOS scroll edge effect.
 class _EdgeFade extends StatelessWidget {
-  const _EdgeFade({required this.height, this.strength = 1});
+  const _EdgeFade({required this.height});
 
   final double height;
-
-  /// 1 is a solid fade; less lets more of the content show.
-  final double strength;
 
   @override
   Widget build(BuildContext context) {
@@ -255,8 +254,8 @@ class _EdgeFade extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                background.withValues(alpha: strength),
-                background.withValues(alpha: 0.85 * strength),
+                background,
+                background.withValues(alpha: 0.85),
                 background.withValues(alpha: 0),
               ],
               stops: const [0, 0.6, 1],

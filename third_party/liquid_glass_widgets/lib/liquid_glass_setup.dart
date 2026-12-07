@@ -136,6 +136,7 @@ class LiquidGlassWidgets {
     }
 
     await Future.wait(precacheFutures);
+    await LightweightLiquidGlass.warmUpDraw();
 
     // 2. Register the debug performance monitor (no-op in release builds).
     if (enablePerformanceMonitor && !kReleaseMode) {

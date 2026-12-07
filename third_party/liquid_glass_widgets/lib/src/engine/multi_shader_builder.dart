@@ -112,20 +112,30 @@ class MultiShaderBuilder extends StatefulWidget {
   /// When this future has completed, any newly created [MultiShaderBuilder]s
   /// that reference this asset will be guaranteed to immediately have access to
   /// the shader.
-  static Future<void> precacheShader(String assetKey) {
-    if (_MultiShaderBuilderState._shaderCache.containsKey(assetKey)) {
-      return Future<void>.value();
+  static Future<void> precacheShader(String assetKey) async {
+    try {
+      await _loadProgram(assetKey);
+    } catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stackTrace),
+      );
     }
-    return ui.FragmentProgram.fromAsset(assetKey).then(
-      (ui.FragmentProgram program) {
-        _MultiShaderBuilderState._shaderCache[assetKey] = program;
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        FlutterError.reportError(
-          FlutterErrorDetails(exception: error, stack: stackTrace),
-        );
-      },
+  }
+
+  static final _loading = <String, Future<ui.FragmentProgram>>{};
+
+  static Future<ui.FragmentProgram> _loadProgram(String assetKey) async {
+    final cached = cachedProgram(assetKey);
+    if (cached != null) return cached;
+    final pending = _loading.putIfAbsent(
+      assetKey,
+      () => ui.FragmentProgram.fromAsset(assetKey),
     );
+    try {
+      return _MultiShaderBuilderState._shaderCache[assetKey] = await pending;
+    } finally {
+      if (identical(_loading[assetKey], pending)) _loading.remove(assetKey);
+    }
   }
 
   /// Precache multiple [ui.FragmentProgram]s based on their [assetKeys].
@@ -154,7 +164,6 @@ class MultiShaderBuilder extends StatefulWidget {
 }
 
 class _MultiShaderBuilderState extends State<MultiShaderBuilder> {
-  final Map<String, ui.FragmentProgram> _programs = {};
   final Map<String, ui.FragmentShader> _shaders = {};
 
   static final Map<String, ui.FragmentProgram> _shaderCache =
@@ -184,7 +193,6 @@ class _MultiShaderBuilderState extends State<MultiShaderBuilder> {
       shader.dispose();
     }
     _shaders.clear();
-    _programs.clear();
     super.dispose();
   }
 
@@ -200,15 +208,13 @@ class _MultiShaderBuilderState extends State<MultiShaderBuilder> {
         }
       });
     }
-    _programs.clear();
     _shaders.clear();
 
     // Check which shaders are already cached
     final uncachedKeys = <String>[];
     for (final assetKey in assetKeys) {
       if (_shaderCache.containsKey(assetKey)) {
-        _programs[assetKey] = _shaderCache[assetKey]!;
-        _shaders[assetKey] = _programs[assetKey]!.fragmentShader();
+        _shaders[assetKey] = _shaderCache[assetKey]!.fragmentShader();
       } else {
         uncachedKeys.add(assetKey);
       }
@@ -221,9 +227,8 @@ class _MultiShaderBuilderState extends State<MultiShaderBuilder> {
 
     // Load uncached shaders
     for (final assetKey in uncachedKeys) {
-      ui.FragmentProgram.fromAsset(assetKey).then(
+      MultiShaderBuilder._loadProgram(assetKey).then(
         (ui.FragmentProgram program) {
-          _shaderCache[assetKey] = program;
           // A load that overlapped another for the same key (the keys changed
           // and changed back) must not replace a shader already handed out.
           if (!mounted ||
@@ -232,7 +237,6 @@ class _MultiShaderBuilderState extends State<MultiShaderBuilder> {
             return;
           }
           setState(() {
-            _programs[assetKey] = program;
             _shaders[assetKey] = program.fragmentShader();
           });
         },

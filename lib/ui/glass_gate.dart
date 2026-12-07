@@ -1,34 +1,26 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../data/preferences.dart';
-import '../data/store.dart';
-import '../theme/tokens.dart';
-import 'widgets/glass.dart';
+/// Sample enough steady frames to ignore an occasional expensive paint.
+const glassGateFrames = 24;
 
-/// How many frames the slow-device check watches.
-const glassGateFrames = 120;
+const _sampleLimit = 5 * glassGateFrames;
 
-/// The median raster time above which glass is too heavy for the device.
 const glassGateLimit = Duration(milliseconds: 20);
 
-/// Whether [raster] shows a device too slow for glass: at least
-/// [glassGateFrames] frames and a median raster time over [glassGateLimit].
 bool glassTooSlow(List<Duration> raster) {
   if (raster.length < glassGateFrames) return false;
   final sorted = [...raster]..sort();
   return sorted[sorted.length ~/ 2] > glassGateLimit;
 }
 
-/// On Android, watches the first frames with glass on. When the median raster
-/// time is too high it turns Reduce Transparency on once and tells the user.
+/// Selects frosted chrome once per session on slow Android and web renderers.
 class GlassGate extends StatefulWidget {
-  const GlassGate({super.key, required this.store, required this.child});
+  const GlassGate({super.key, required this.adaptive, required this.child});
 
-  final NotesStore store;
+  final bool adaptive;
   final Widget child;
 
   @override
@@ -37,42 +29,64 @@ class GlassGate extends StatefulWidget {
 
 class _GlassGateState extends State<GlassGate> {
   final _raster = <Duration>[];
+  int _framesSampled = 0;
   bool _watching = false;
-  bool _notice = false;
-  Timer? _hide;
+  bool _skipStartupFrame = true;
+  bool? _frosted;
 
   @override
-  void initState() {
-    super.initState();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) unawaited(_start());
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _updateWatch();
   }
 
-  Future<void> _start() async {
-    final store = widget.store;
-    if (await store.glassGateRan() || await store.reduceTransparency()) return;
-    if (!mounted) return;
-    _watching = true;
-    SchedulerBinding.instance.addTimingsCallback(_onTimings);
+  @override
+  void didUpdateWidget(GlassGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.adaptive != widget.adaptive) _updateWatch();
+  }
+
+  void _updateWatch() {
+    final reduced = GlassAccessibilityData.of(context).reduceTransparency;
+    final shouldWatch =
+        widget.adaptive &&
+        !reduced &&
+        _frosted == null &&
+        (kIsWeb || defaultTargetPlatform == TargetPlatform.android);
+    if (shouldWatch && !_watching) {
+      _watching = true;
+      SchedulerBinding.instance.addTimingsCallback(_onTimings);
+    } else if (!shouldWatch && _watching) {
+      _stop();
+      _raster.clear();
+      _framesSampled = 0;
+    }
   }
 
   void _onTimings(List<FrameTiming> timings) {
     if (!_watching) return;
-    _raster.addAll(timings.map((t) => t.rasterDuration));
-    if (_raster.length < glassGateFrames) return;
-    _stop();
-    unawaited(_decide());
-  }
-
-  Future<void> _decide() async {
-    final store = widget.store;
-    await store.setGlassGateRan();
-    if (!glassTooSlow(_raster) || await store.reduceTransparency()) return;
-    await store.setReduceTransparency(true);
-    if (!mounted) return;
-    setState(() => _notice = true);
-    _hide = Timer(const Duration(seconds: 8), () {
-      if (mounted) setState(() => _notice = false);
-    });
+    for (final timing in timings) {
+      if (_skipStartupFrame) {
+        _skipStartupFrame = false;
+        continue;
+      }
+      _raster.add(timing.rasterDuration);
+      if (_raster.length < glassGateFrames) continue;
+      _framesSampled += _raster.length;
+      final frosted = glassTooSlow(_raster);
+      _raster.clear();
+      if (frosted) {
+        _stop();
+        setState(() => _frosted = true);
+        if (kProfileMode) debugPrint('Raynotes: switched to frosted chrome');
+        return;
+      }
+      if (_framesSampled >= _sampleLimit) {
+        _stop();
+        _frosted = false;
+        return;
+      }
+    }
   }
 
   void _stop() {
@@ -84,34 +98,15 @@ class _GlassGateState extends State<GlassGate> {
   @override
   void dispose() {
     _stop();
-    _hide?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_notice) return widget.child;
-    final colors = NotesColors.of(context);
-    return Stack(
-      children: [
-        Positioned.fill(child: widget.child),
-        Positioned(
-          left: NotesMetrics.gutter,
-          right: NotesMetrics.gutter,
-          top: MediaQuery.paddingOf(context).top + 8,
-          child: Material(
-            type: MaterialType.transparency,
-            child: GlassSurface(
-              padding: const EdgeInsets.all(14),
-              child: Text(
-                'Glass effects were turned off to keep Raynotes smooth. '
-                'You can turn them back on in Settings.',
-                style: NotesText.subheadline.copyWith(color: colors.label),
-              ),
-            ),
-          ),
-        ),
-      ],
+    return GlassFrostedScope(
+      chrome: widget.adaptive && _frosted == true,
+      overlays: true,
+      child: widget.child,
     );
   }
 }
