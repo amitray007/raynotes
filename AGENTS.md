@@ -1,0 +1,12 @@
+# Raynotes agent notes
+
+Check command: `mise run check`.
+
+- Run Flutter, Dart, the Android SDK and emulators on a cloud box only. Never install or run
+  them on Amit's Mac.
+- The target look is Apple Notes on iOS 27. Before you change a screen, compare it with
+  `docs/reference/ios27-notes-inventory.md` and `docs/reference/notekit/README.md`.
+- Do not ship Apple assets: no SF Pro font, no SF Symbols files, no Apple icons. Use Inter and
+  open-source icons.
+- Keep sync behind one interface. Cloudflare R2 is the first backend; another backend must not
+  change the editor or the screens.

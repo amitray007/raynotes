@@ -1,0 +1,11 @@
+[tools]
+flutter = "3.50.2"
+java = "temurin-21"
+
+[tasks.check]
+description = "Format check, static analysis and tests"
+run = [
+  "dart format --output=none --set-exit-if-changed lib test",
+  "flutter analyze",
+  "flutter test",
+]
