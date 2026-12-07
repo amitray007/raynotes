@@ -1353,6 +1353,13 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
                     color: opaqueColor.withValues(
                       alpha: surfaceOpacity * opaqueColor.a,
                     ),
+                    shadows: [
+                      BoxShadow(
+                        color: const Color(0xFF000000).withValues(alpha: 0.12 * surfaceOpacity),
+                        blurRadius: 16,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                     shape: outline,
                   ),
                 ),

@@ -175,7 +175,7 @@ class _FolderEditorState extends State<_FolderEditor> {
           builder: (context, value, _) => GlassIconButton(
             icon: NotesIcons.done,
             label: 'Done',
-            filled: true,
+            filled: value.text.trim().isNotEmpty,
             onPressed: value.text.trim().isEmpty ? null : _submit,
           ),
         ),

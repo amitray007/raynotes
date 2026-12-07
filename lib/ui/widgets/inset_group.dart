@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../theme/tokens.dart';
 import 'glass.dart';
@@ -68,6 +69,81 @@ class InsetGroup extends StatelessWidget {
   }
 }
 
+/// Shares the page background and clips the exposed part of a swiped row.
+class SwipeRow extends StatelessWidget {
+  const SwipeRow({
+    super.key,
+    this.groupTag,
+    this.startActionPane,
+    this.endActionPane,
+    required this.child,
+  });
+
+  final String? groupTag;
+  final ActionPane? startActionPane;
+  final ActionPane? endActionPane;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ColoredBox(
+      color: NotesColors.of(context).groupedBackground,
+      child: Slidable(
+        groupTag: groupTag,
+        startActionPane: startActionPane,
+        endActionPane: endActionPane,
+        child: Builder(
+          builder: (context) {
+            final controller = Slidable.of(context)!;
+            return AnimatedBuilder(
+              animation: controller.animation,
+              child: child,
+              builder: (context, child) {
+                final ratio = controller.ratio;
+                final progress = (ratio.abs() * 8).clamp(0.0, 1.0);
+                final tint = dark ? const Color(0x2A7E7E80) : const Color(0x1A000031);
+                return ClipRRect(
+                  clipBehavior: ratio == 0 ? Clip.none : Clip.antiAlias,
+                  clipper: _SwipeClip(ratio, progress * NotesMetrics.groupRadius),
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
+                    decoration: BoxDecoration(color: tint.withValues(alpha: tint.a * progress)),
+                    child: child,
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _SwipeClip extends CustomClipper<RRect> {
+  const _SwipeClip(this.ratio, this.radius);
+  final double ratio;
+  final double radius;
+
+  @override
+  RRect getClip(Size size) {
+    // The Slidable already translates the whole row. Round both visible ends.
+    final offset = ratio * size.width;
+    final visible = Rect.fromLTRB(
+      (-offset).clamp(0.0, size.width),
+      0,
+      (size.width - offset).clamp(0.0, size.width),
+      size.height,
+    );
+    return RRect.fromRectAndRadius(visible, Radius.circular(radius));
+  }
+
+  @override
+  bool shouldReclip(_SwipeClip oldClipper) =>
+      ratio != oldClipper.ratio || radius != oldClipper.radius;
+}
+
 class InsetDivider extends StatelessWidget {
   const InsetDivider({super.key});
   @override
@@ -88,12 +164,10 @@ class SectionHeader extends StatelessWidget {
     required this.title,
     this.collapsed,
     this.onToggle,
-    this.chevronColor,
     this.padding = const EdgeInsets.fromLTRB(4, 8, 4, 8),
   });
 
   final String title;
-  final Color? chevronColor;
   final EdgeInsets padding;
   final bool? collapsed;
   final VoidCallback? onToggle;
@@ -120,8 +194,10 @@ class SectionHeader extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 child: Icon(
                   NotesIcons.chevronDown,
-                  size: chevronColor == null ? 18 : 16,
-                  color: chevronColor ?? colors.accent,
+                  size: 16,
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? const Color(0xFF7F7F85)
+                      : const Color(0xFF94949A),
                 ),
               ),
           ],

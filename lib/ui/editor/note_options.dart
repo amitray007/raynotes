@@ -24,7 +24,7 @@ List<MenuAction<String>> noteOptions(Note note) => [
         ),
     ],
   ),
-  MenuAction('readOnly', 'Read Only', icon: CupertinoIcons.pencil_slash, checked: note.readOnly),
+  MenuAction('readOnly', 'Read Only', icon: CupertinoIcons.eye, checked: note.readOnly),
 ];
 
 Future<void> showNoteOverview(BuildContext context, Note note) async {

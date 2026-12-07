@@ -19,6 +19,7 @@ class ActionMenu<T> extends StatefulWidget {
     this.alignment,
     this.border,
     this.surfaceColor,
+    this.itemInset = 8,
   });
 
   final List<MenuAction<T>> actions;
@@ -41,6 +42,7 @@ class ActionMenu<T> extends StatefulWidget {
 
   /// Optional solid fill for menus that cover readable content.
   final Color? surfaceColor;
+  final double itemInset;
 
   @override
   State<ActionMenu<T>> createState() => _ActionMenuState<T>();
@@ -48,7 +50,6 @@ class ActionMenu<T> extends StatefulWidget {
 
 class _ActionMenuState<T> extends State<ActionMenu<T>> {
   static const _menuRadius = 30.0;
-  static const _itemInset = 8.0;
   static const _headerHeight = 64.0;
   final _controller = lg.GlassMenuController();
 
@@ -59,8 +60,8 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       useRootOverlay: true,
       menuAlignment: widget.alignment,
       menuBorderRadius: _menuRadius,
-      itemInset: _itemInset,
-      itemBorderRadius: _menuRadius - _itemInset,
+      itemInset: widget.itemInset,
+      itemBorderRadius: _menuRadius - widget.itemInset,
       quality: overlayGlassQuality,
       opaqueColor: opaqueOverlayColor(context) ?? widget.surfaceColor,
       border: widget.border,

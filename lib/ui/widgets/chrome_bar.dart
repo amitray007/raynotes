@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/tokens.dart';
 import '../note_actions.dart';
 import '../search_screen.dart';
 import 'bottom_bar.dart';
@@ -132,8 +131,8 @@ class ChromeBarHost extends StatelessWidget {
       children: [
         Positioned.fill(child: child),
         Positioned(
-          left: NotesMetrics.gutter,
-          right: NotesMetrics.gutter,
+          left: 28,
+          right: 28,
           bottom: bottom,
           child: ListenableBuilder(
             listenable: Listenable.merge([chromeBar.spec, chromeBar.hidden, chromeBar.searching]),

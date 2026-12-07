@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../theme/tokens.dart';
@@ -8,7 +8,9 @@ BorderSide editorOverlayBorder(BuildContext context) =>
 
 Color editorOverlayColor(BuildContext context) {
   final colors = NotesColors.of(context);
-  return Color.alphaBlend(colors.fill, colors.cell);
+  return Theme.of(context).brightness == Brightness.dark
+      ? Color.alphaBlend(colors.fill, colors.cell)
+      : colors.cell;
 }
 
 /// A reading surface for controls that float directly over note text.

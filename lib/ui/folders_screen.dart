@@ -105,9 +105,6 @@ class _FoldersScreenState extends State<FoldersScreen> {
                     valueListenable: _collapsed,
                     builder: (context, collapsed, _) => SectionHeader(
                       title: 'All Folders',
-                      chevronColor: Theme.of(context).brightness == Brightness.light
-                          ? const Color(0xFF7F7F85)
-                          : const Color(0xFF94949A),
                       padding: const EdgeInsets.fromLTRB(0, 4, 16, 9),
                       collapsed: collapsed,
                       onToggle: () => _collapsed.value = !collapsed,
@@ -579,7 +576,7 @@ class _FolderTile extends StatelessWidget {
       ],
       child: row,
     );
-    return Slidable(
+    return SwipeRow(
       key: ValueKey('swipe-${folder.id}'),
       endActionPane: ActionPane(
         motion: const BehindMotion(),
@@ -686,20 +683,31 @@ class _FolderPreview extends StatelessWidget {
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: FolderGlyph(appearance: folder.appearance, size: 96),
+                  child: FolderGlyph(
+                    appearance: FolderAppearance(
+                      icon: folder.appearance.icon,
+                      emoji: folder.appearance.emoji,
+                      color: folder.appearance.color,
+                      background: true,
+                    ),
+                    size: 96,
+                  ),
                 ),
               ),
             ),
             Text(
               folder.name,
-              style: NotesText.body.copyWith(color: colors.label, fontWeight: FontWeight.w500),
+              style: NotesText.subheadline.copyWith(
+                color: colors.label,
+                fontWeight: FontWeight.w500,
+              ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 2),
             Text(
               count == 0 ? 'No Notes' : '$count ${count == 1 ? 'Note' : 'Notes'}',
-              style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+              style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
             ),
           ],
         ),

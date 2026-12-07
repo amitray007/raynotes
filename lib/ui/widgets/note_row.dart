@@ -14,6 +14,7 @@ import '../../data/note_groups.dart';
 import '../../theme/tokens.dart';
 import '../editor/editor_style.dart';
 import 'glass.dart';
+import 'inset_group.dart';
 
 const _rowHeight = 80.0;
 
@@ -193,7 +194,7 @@ class _NoteRowState extends State<NoteRow> {
     if (selecting || (widget.leadingActions.isEmpty && widget.trailingActions.isEmpty)) {
       return menu;
     }
-    return Slidable(
+    return SwipeRow(
       key: ValueKey(widget.note.id),
       groupTag: 'notes',
       startActionPane: _pane(widget.leadingActions),
@@ -293,7 +294,10 @@ class _NoteRowState extends State<NoteRow> {
     if (actions.isEmpty) return null;
     return ActionPane(
       motion: const BehindMotion(),
-      extentRatio: (actions.length * 72 + 16) / MediaQuery.sizeOf(context).width,
+      extentRatio:
+          ((actions.length * 60 + 10) /
+                  (MediaQuery.sizeOf(context).width - 2 * NotesMetrics.gutter))
+              .clamp(0.0, 0.92),
       children: [for (final a in actions) _RoundAction(action: a)],
     );
   }

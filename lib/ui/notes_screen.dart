@@ -8,7 +8,6 @@ import '../data/note_groups.dart';
 import '../data/preferences.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
-import 'folder_editor.dart';
 import 'note_actions.dart';
 import 'note_sharing.dart';
 import 'settings_screen.dart';
@@ -514,9 +513,8 @@ class _NotesScreenState extends State<NotesScreen> {
       );
     }
     return ActionMenu<_More>(
+      itemInset: 0,
       actions: [
-        if (scope is FolderScope)
-          const MenuAction(_More.addFolder, 'Add Folder', icon: NotesIcons.newFolder),
         const MenuAction(_More.select, 'Select Notes', icon: CupertinoIcons.checkmark_circle),
         MenuAction(
           _More.sortBy,
@@ -550,10 +548,6 @@ class _NotesScreenState extends State<NotesScreen> {
           return;
         }
         switch (choice) {
-          case _More.addFolder:
-            if (scope case FolderScope(:final folder)) {
-              openFolderEditor(context, parentId: folder.id);
-            }
           case _More.select:
             _startSelecting();
           case _More.settings:
@@ -567,7 +561,6 @@ class _NotesScreenState extends State<NotesScreen> {
 }
 
 enum _More {
-  addFolder,
   select,
   sortBy,
   settings,
@@ -738,9 +731,9 @@ class _TrashExplanation extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 8),
     child: Text(
-      'Deleted folders and notes are removed from your device after 30 days. '
+      'Deleted notes and folders are removed from your device after 30 days. '
       'You can recover or permanently delete them.',
-      style: NotesText.footnote.copyWith(color: NotesColors.of(context).secondaryLabel),
+      style: NotesText.caption.copyWith(color: NotesColors.of(context).secondaryLabel),
     ),
   );
 }

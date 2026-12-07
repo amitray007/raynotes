@@ -840,9 +840,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// The icon row at the top of the menu.
   List<MenuAction<String>> _headerActions(Note note) => [
     if (canCaptureAttachments && !note.readOnly)
-      const MenuAction('scan', 'Scan', icon: CupertinoIcons.doc_text_viewfinder)
-    else
-      const MenuAction('share', 'Share', icon: NotesIcons.share),
+      const MenuAction('scan', 'Scan', icon: CupertinoIcons.doc_text_viewfinder),
     MenuAction(
       'pin',
       note.pinned ? 'Unpin' : 'Pin',
@@ -1006,35 +1004,52 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final undo = editor.undoManager;
+    final edge = ShapeDecoration(shape: StadiumBorder(side: editorOverlayBorder(context)));
     return Row(
       children: [
-        GlassIconButton(icon: NotesIcons.back, label: 'Back', onPressed: onBack),
+        DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: edge,
+          child: GlassIconButton(icon: NotesIcons.back, label: 'Back', onPressed: onBack),
+        ),
         const Spacer(),
-        GlassButtonGroup(
-          children: [
-            if (editing) ...[
-              BarIcon(icon: NotesIcons.undo, label: 'Undo', onPressed: canUndo ? undo.undo : null),
-              BarIcon(icon: NotesIcons.redo, label: 'Redo', onPressed: canRedo ? undo.redo : null),
+        DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: edge,
+          child: GlassButtonGroup(
+            children: [
+              if (editing) ...[
+                BarIcon(
+                  icon: NotesIcons.undo,
+                  label: 'Undo',
+                  onPressed: canUndo ? undo.undo : null,
+                ),
+                BarIcon(
+                  icon: NotesIcons.redo,
+                  label: 'Redo',
+                  onPressed: canRedo ? undo.redo : null,
+                ),
+              ],
+              // Share As grows out of the share button, like the More menu.
+              ActionMenu<String>(
+                border: editorOverlayBorder(context),
+                surfaceColor: editorOverlayColor(context),
+                actions: _shareActions,
+                onSelected: onMenuChoice,
+                builder: (context, open) =>
+                    BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
+              ),
+              ActionMenu<String>(
+                border: editorOverlayBorder(context),
+                surfaceColor: editorOverlayColor(context),
+                actions: menuActions,
+                header: headerActions,
+                onSelected: onMenuChoice,
+                builder: (context, open) =>
+                    BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),
+              ),
             ],
-            // Share As grows out of the share button, like the More menu.
-            ActionMenu<String>(
-              border: editorOverlayBorder(context),
-              surfaceColor: editorOverlayColor(context),
-              actions: _shareActions,
-              onSelected: onMenuChoice,
-              builder: (context, open) =>
-                  BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
-            ),
-            ActionMenu<String>(
-              border: editorOverlayBorder(context),
-              surfaceColor: editorOverlayColor(context),
-              actions: menuActions,
-              header: headerActions,
-              onSelected: onMenuChoice,
-              builder: (context, open) =>
-                  BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),
-            ),
-          ],
+          ),
         ),
         if (editing) ...[
           const SizedBox(width: 8),
@@ -1071,7 +1086,7 @@ class _DateLine extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(CupertinoIcons.pencil_slash, size: 13, color: colors.secondaryLabel),
+                  Icon(CupertinoIcons.eye, size: 13, color: colors.secondaryLabel),
                   const SizedBox(width: 4),
                   Text(
                     'Read Only',
