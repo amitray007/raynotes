@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../theme/tokens.dart';
 import 'glass.dart';
 
-/// The iOS 26/27 floating bottom bar: a glass search capsule and a separate
-/// glass compose button.
+/// The iOS 26/27 floating bottom bar: a 48 point glass search capsule and a
+/// separate round glass compose button.
 class SearchComposeBar extends StatelessWidget {
   const SearchComposeBar({super.key, required this.onSearch, this.onCompose});
 
@@ -40,13 +40,11 @@ class SearchComposeBar extends StatelessWidget {
         ),
         if (onCompose != null) ...[
           const SizedBox(width: 12),
-          SizedBox.square(
-            dimension: NotesMetrics.barHeight,
-            child: GlassIconButton(
-              icon: NotesIcons.compose,
-              label: 'New Note',
-              onPressed: onCompose,
-            ),
+          GlassIconButton(
+            icon: NotesIcons.compose,
+            label: 'New Note',
+            size: NotesMetrics.barHeight,
+            onPressed: onCompose,
           ),
         ],
       ],

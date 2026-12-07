@@ -88,6 +88,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         SliverToBoxAdapter(
+          child: StreamBuilder<GlassStylePref>(
+            stream: scope.store.watchGlassStyle(),
+            builder: (context, styleSnap) => StreamBuilder<bool>(
+              stream: scope.store.watchReduceTransparency(),
+              builder: (context, reduceSnap) => InsetGroup(
+                header: const SectionHeader(title: 'Appearance'),
+                separatorIndent: 16,
+                children: [
+                  ListRow(
+                    title: 'Style',
+                    value: (styleSnap.data ?? GlassStylePref.glass).label,
+                    onTap: () => _pickGlassStyle(styleSnap.data ?? GlassStylePref.glass),
+                  ),
+                  ListRow(
+                    title: 'Reduce Transparency',
+                    chevron: false,
+                    trailing: CupertinoSwitch(
+                      value: reduceSnap.data ?? false,
+                      activeTrackColor: colors.accent,
+                      onChanged: scope.store.setReduceTransparency,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
           child: StreamBuilder<NoteSort>(
             stream: scope.store.watchSort(),
             builder: (context, sortSnap) => StreamBuilder<NewNoteStyle>(
@@ -168,6 +196,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ],
     );
     if (choice != null) await store.setSort(choice);
+  }
+
+  Future<void> _pickGlassStyle(GlassStylePref current) async {
+    final store = AppScope.of(context).store;
+    final choice = await showActionMenu<GlassStylePref>(
+      context,
+      title: 'Style',
+      actions: [
+        for (final style in GlassStylePref.values)
+          MenuAction(style, style.label, checked: style == current),
+      ],
+    );
+    if (choice != null) await store.setGlassStyle(choice);
   }
 
   Future<void> _pickStyle(NewNoteStyle current) async {
