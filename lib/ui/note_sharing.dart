@@ -89,9 +89,15 @@ Future<({String name, String mimeType, Uint8List bytes})> buildNotesExport(
       documents.map((doc) => readNoteText(doc).plainText).join('\n\n'),
     ),
     ShareFormat.markdown => utf8.encode(documents.map(noteToMarkdown).join('\n\n---\n\n')),
-    ShareFormat.pdf => await noteToPdf(_combineDocuments(documents)),
+    ShareFormat.pdf => await _pdfBytes(_combineDocuments(documents)),
   };
   return (name: '$name.$extension', mimeType: mimeType, bytes: bytes);
+}
+
+/// Loads the PDF exporter on first use; on web it is a separate download.
+Future<Uint8List> _pdfBytes(Map<String, Object?> document) async {
+  await pdf.loadLibrary();
+  return pdf.noteToPdf(document);
 }
 
 Map<String, Object?> _combineDocuments(Iterable<Map<String, Object?>> documents) => {

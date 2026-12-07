@@ -27,7 +27,9 @@ Future<NotesStore> _launch(WidgetTester tester) async {
     await store.createNote(document: noteDocumentFromLines(['Groceries', 'Get milk']));
     return (db, store);
   }))!;
-  final locker = NoteLocker(iterations: 1)..setPassword('test-notes-password');
+  // A configured notes password, as Settings > Note Lock leaves it.
+  final locker = NoteLocker(iterations: 1);
+  await tester.runAsync(() => locker.configurePassword(store, 'test-notes-password'));
   final sync = SyncEngine(store);
   addTearDown(() async {
     sync.dispose();
