@@ -523,13 +523,10 @@ class NotesStore {
   Future<void> emptyTrash() =>
       _db.transaction((txn) => _purgeTrash(txn, Filter.notNull('deletedAt')));
 
-  Future<void> purgeExpiredTrash() => _db.transaction(
-    (txn) => _purgeTrash(
-      txn,
-      Filter.lessThanOrEquals('deletedAt', _now() - trashRetention.inMilliseconds),
-      keepEditsAfter: _now() - trashRetention.inMilliseconds,
-    ),
-  );
+  Future<void> purgeExpiredTrash() => _db.transaction((txn) {
+    final cutoff = _now() - trashRetention.inMilliseconds;
+    return _purgeTrash(txn, Filter.lessThanOrEquals('deletedAt', cutoff), keepEditsAfter: cutoff);
+  });
 
   Future<void> _purgeTrash(DatabaseClient txn, Filter match, {int? keepEditsAfter}) async {
     final filter = Filter.and([Filter.notNull('deletedAt'), match]);
@@ -589,7 +586,6 @@ class NotesStore {
       folderId: defaultFolderId,
       trashRootId: () => null,
       deletedAt: () => max(note.deletedAt ?? now, note.editedAt),
-      pinned: false,
     );
   }
 

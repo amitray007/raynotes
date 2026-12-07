@@ -313,6 +313,7 @@ void main() {
       folderId: folder.id,
       document: noteDocumentFromLines(['Keep this offline work']),
     );
+    await other.setPinned(offline.id, true);
 
     await store.applyRemote(await other.pendingChanges());
     final trashedAt = clock.now;
@@ -333,6 +334,7 @@ void main() {
       expect(retained.inTrash, isTrue);
       expect(retained.trashRootId, isNull);
       expect(retained.title, 'Keep this offline work');
+      expect(retained.pinned, isTrue);
       expect(retained.deletedAt, trashedAt);
     }
     await other.applyRemote(changes);
