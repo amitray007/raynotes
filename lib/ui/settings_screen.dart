@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show Theme, ThemeMode;
 import 'package:intl/intl.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -8,6 +9,8 @@ import '../data/models.dart';
 import '../data/preferences.dart';
 import '../sync/sync_engine.dart';
 import '../theme/tokens.dart';
+import 'lock_ui.dart';
+import 'note_actions.dart' show showToast;
 import 'widgets/action_menu.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/inset_group.dart';
@@ -28,12 +31,17 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   SyncSettings? _settings;
+  bool _hasLockedNotes = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    AppScope.of(context).sync.settings().then((s) {
+    final scope = AppScope.of(context);
+    scope.sync.settings().then((s) {
       if (mounted) setState(() => _settings = s);
+    });
+    scope.store.anyLockedNote().then((note) {
+      if (mounted) setState(() => _hasLockedNotes = note != null);
     });
   }
 
@@ -90,61 +98,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ),
-        SliverToBoxAdapter(
-          child: StreamBuilder<GlassStylePref>(
-            stream: scope.store.watchGlassStyle(),
-            builder: (context, styleSnap) => StreamBuilder<bool>(
-              stream: scope.store.watchReduceTransparency(),
-              builder: (context, reduceSnap) => InsetGroup(
-                header: const SectionHeader(title: 'Appearance'),
-                separatorIndent: 16,
-                children: [
-                  _picker<GlassStylePref>(
-                    title: 'Style',
-                    current: styleSnap.data ?? GlassStylePref.glass,
-                    options: {for (final v in GlassStylePref.values) v: v.label},
-                    onSelected: scope.store.setGlassStyle,
-                  ),
-                  ListRow(
-                    title: 'Reduce Transparency',
-                    chevron: false,
-                    trailing: CupertinoSwitch(
-                      value: reduceSnap.data ?? false,
-                      activeTrackColor: colors.accent,
-                      onChanged: scope.store.setReduceTransparency,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: StreamBuilder<NoteSort>(
-            stream: scope.store.watchSort(),
-            builder: (context, sortSnap) => StreamBuilder<NewNoteStyle>(
-              stream: scope.store.watchNewNoteStyle(),
-              builder: (context, styleSnap) => InsetGroup(
-                header: const SectionHeader(title: 'Notes'),
-                separatorIndent: 16,
-                children: [
-                  _picker<NoteSort>(
-                    title: 'Sort Notes By',
-                    current: sortSnap.data ?? NoteSort.dateEdited,
-                    options: _sortLabels,
-                    onSelected: scope.store.setSort,
-                  ),
-                  _picker<NewNoteStyle>(
-                    title: 'New Notes Start With',
-                    current: styleSnap.data ?? NewNoteStyle.title,
-                    options: {for (final v in NewNoteStyle.values) v: v.label},
-                    onSelected: scope.store.setNewNoteStyle,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        SliverToBoxAdapter(child: _appearanceGroup(scope, colors)),
+        SliverToBoxAdapter(child: _notesGroup(scope)),
+        SliverToBoxAdapter(child: _lockGroup(scope, colors)),
         SliverToBoxAdapter(
           child: InsetGroup(
             header: SectionHeader(title: 'About'),
@@ -161,6 +117,141 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ],
     );
+  }
+
+  Widget _appearanceGroup(AppScope scope, NotesColors colors) {
+    final store = scope.store;
+    return StreamBuilder<GlassStylePref>(
+      stream: store.watchGlassStyle(),
+      builder: (context, styleSnap) => StreamBuilder<bool>(
+        stream: store.watchReduceTransparency(),
+        builder: (context, reduceSnap) => StreamBuilder<ThemeMode>(
+          stream: store.watchThemeMode(),
+          builder: (context, modeSnap) => StreamBuilder<AccentPreset>(
+            stream: store.watchAccent(),
+            builder: (context, accentSnap) => InsetGroup(
+              header: const SectionHeader(title: 'Appearance'),
+              separatorIndent: 16,
+              children: [
+                _picker<ThemeMode>(
+                  title: 'Theme',
+                  current: modeSnap.data ?? ThemeMode.system,
+                  options: {for (final v in ThemeMode.values) v: v.label},
+                  onSelected: store.setThemeMode,
+                ),
+                _AccentRow(
+                  current: accentSnap.data ?? AccentPreset.yellow,
+                  onSelected: store.setAccent,
+                ),
+                _picker<GlassStylePref>(
+                  title: 'Style',
+                  current: styleSnap.data ?? GlassStylePref.glass,
+                  options: {for (final v in GlassStylePref.values) v: v.label},
+                  onSelected: store.setGlassStyle,
+                ),
+                ListRow(
+                  title: 'Reduce Transparency',
+                  chevron: false,
+                  trailing: CupertinoSwitch(
+                    value: reduceSnap.data ?? false,
+                    activeTrackColor: colors.accent,
+                    onChanged: store.setReduceTransparency,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _notesGroup(AppScope scope) {
+    final store = scope.store;
+    return StreamBuilder<NoteSort>(
+      stream: store.watchSort(),
+      builder: (context, sortSnap) => StreamBuilder<SortDirection>(
+        stream: store.watchSortOrder(),
+        builder: (context, orderSnap) => StreamBuilder<CheckedSort>(
+          stream: store.watchCheckedSort(),
+          builder: (context, checkedSnap) => StreamBuilder<NewNoteStyle>(
+            stream: store.watchNewNoteStyle(),
+            builder: (context, styleSnap) {
+              final sort = sortSnap.data ?? NoteSort.dateEdited;
+              final order = orderSnap.data ?? SortDirection.natural;
+              return InsetGroup(
+                header: const SectionHeader(title: 'Notes'),
+                separatorIndent: 16,
+                children: [
+                  _PickerRow<Object>(
+                    title: 'Sort Notes By',
+                    valueLabel: _sortLabels[sort]!,
+                    actions: [
+                      for (final entry in _sortLabels.entries)
+                        MenuAction<Object>(entry.key, entry.value, checked: entry.key == sort),
+                      for (final (index, value) in SortDirection.values.indexed)
+                        MenuAction<Object>(
+                          value,
+                          value.label(sort),
+                          checked: value == order,
+                          dividerBefore: index == 0,
+                        ),
+                    ],
+                    onSelected: (choice) => choice is NoteSort
+                        ? store.setSort(choice)
+                        : store.setSortOrder(choice as SortDirection),
+                  ),
+                  _picker<CheckedSort>(
+                    title: 'Sort Checked Items',
+                    current: checkedSnap.data ?? CheckedSort.manual,
+                    options: {for (final v in CheckedSort.values) v: v.label},
+                    onSelected: store.setCheckedSort,
+                  ),
+                  _picker<NewNoteStyle>(
+                    title: 'New Notes Start With',
+                    current: styleSnap.data ?? NewNoteStyle.title,
+                    options: {for (final v in NewNoteStyle.values) v: v.label},
+                    onSelected: store.setNewNoteStyle,
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _lockGroup(AppScope scope, NotesColors colors) {
+    return ListenableBuilder(
+      listenable: scope.locker,
+      builder: (context, _) {
+        final rows = [
+          if (_hasLockedNotes)
+            ListRow(title: 'Change Password', onTap: () => _changePassword(context)),
+          if (scope.locker.isUnlocked)
+            ListRow(
+              title: 'Lock Now',
+              titleColor: colors.accent,
+              chevron: false,
+              onTap: scope.locker.lockAll,
+            ),
+        ];
+        if (rows.isEmpty) return const SizedBox.shrink();
+        return InsetGroup(
+          header: const SectionHeader(title: 'Note Lock'),
+          footer: 'Locked notes use one password on all your devices.',
+          separatorIndent: 16,
+          children: rows,
+        );
+      },
+    );
+  }
+
+  Future<void> _changePassword(BuildContext context) async {
+    if (await changeNotesPassword(context) && context.mounted) {
+      showToast(context, 'Password Changed');
+    }
   }
 
   String _statusText(SyncStatus status) {
@@ -204,7 +295,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required Map<T, String> options,
     required ValueChanged<T> onSelected,
   }) {
-    return _PickerRow<T>(title: title, current: current, options: options, onSelected: onSelected);
+    return _PickerRow<T>(
+      title: title,
+      valueLabel: options[current] ?? '',
+      actions: [
+        for (final entry in options.entries)
+          MenuAction(entry.key, entry.value, checked: entry.key == current),
+      ],
+      onSelected: onSelected,
+    );
   }
 }
 
@@ -213,14 +312,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
 class _PickerRow<T> extends StatefulWidget {
   const _PickerRow({
     required this.title,
-    required this.current,
-    required this.options,
+    required this.valueLabel,
+    required this.actions,
     required this.onSelected,
   });
 
   final String title;
-  final T current;
-  final Map<T, String> options;
+  final String valueLabel;
+  final List<MenuAction<T>> actions;
   final ValueChanged<T> onSelected;
 
   @override
@@ -239,10 +338,7 @@ class _PickerRowState<T> extends State<_PickerRow<T>> {
       onTap: () => _open?.call(),
       trailing: ActionMenu<T>(
         alignment: lg.GlassMenuAlignment.topRight,
-        actions: [
-          for (final entry in widget.options.entries)
-            MenuAction(entry.key, entry.value, checked: entry.key == widget.current),
-        ],
+        actions: widget.actions,
         onSelected: widget.onSelected,
         builder: (context, open) {
           _open = open;
@@ -255,7 +351,7 @@ class _PickerRowState<T> extends State<_PickerRow<T>> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    widget.options[widget.current] ?? '',
+                    widget.valueLabel,
                     style: NotesText.body.copyWith(color: colors.secondaryLabel),
                   ),
                   const SizedBox(width: 4),
@@ -269,6 +365,44 @@ class _PickerRowState<T> extends State<_PickerRow<T>> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// The row of accent color dots; a check marks the current one.
+class _AccentRow extends StatelessWidget {
+  const _AccentRow({required this.current, required this.onSelected});
+
+  final AccentPreset current;
+  final ValueChanged<AccentPreset> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          for (final preset in AccentPreset.values)
+            Semantics(
+              button: true,
+              selected: preset == current,
+              label: '${preset.label} accent color',
+              child: GestureDetector(
+                onTap: () => onSelected(preset),
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(color: preset.on(brightness), shape: BoxShape.circle),
+                  child: preset == current
+                      ? const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Color(0xFFFFFFFF))
+                      : null,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

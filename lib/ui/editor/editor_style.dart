@@ -87,6 +87,7 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
   NotesColors colors, {
   double scale = 1,
   bool readOnly = false,
+  void Function(Node item)? onChecked,
 }) {
   final config = BlockComponentConfiguration(
     padding: (_) => const EdgeInsets.symmetric(vertical: 3),
@@ -121,7 +122,12 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
       iconBuilder: (context, node, onCheck) => _ChecklistCircle(
         checked: node.attributes[TodoListBlockKeys.checked] == true,
         // A read-only note keeps its checklist as it is.
-        onTap: readOnly ? null : onCheck,
+        onTap: readOnly
+            ? null
+            : () {
+                onCheck();
+                onChecked?.call(node);
+              },
         colors: colors,
       ),
       // No color here: a block style color would hide text colors.

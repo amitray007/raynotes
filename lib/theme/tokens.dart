@@ -75,6 +75,25 @@ class NotesColors extends ThemeExtension<NotesColors> {
 
   static NotesColors of(BuildContext context) => Theme.of(context).extension<NotesColors>()!;
 
+  /// These colors with [accent] as the tint, and a selection that follows it.
+  NotesColors withAccent(Color accent) => NotesColors(
+    accent: accent,
+    groupedBackground: groupedBackground,
+    cell: cell,
+    cellPressed: cellPressed,
+    editorBackground: editorBackground,
+    label: label,
+    secondaryLabel: secondaryLabel,
+    tertiaryLabel: tertiaryLabel,
+    separator: separator,
+    fill: fill,
+    glass: glass,
+    glassBorder: glassBorder,
+    destructive: destructive,
+    selection: accent.withValues(alpha: selection.a),
+    highlight: highlight,
+  );
+
   @override
   NotesColors copyWith() => this;
 
@@ -152,8 +171,29 @@ abstract final class NotesMetrics {
   static const iconButton = 44.0;
 }
 
-ThemeData notesTheme(Brightness brightness) {
-  final colors = brightness == Brightness.dark ? NotesColors.dark : NotesColors.light;
+/// The tint choices of Appearance > Accent Color, as iOS system colors.
+enum AccentPreset {
+  yellow('Yellow', Color(0xFFE0A800), Color(0xFFFFD60A)),
+  orange('Orange', Color(0xFFFF9500), Color(0xFFFF9F0A)),
+  red('Red', Color(0xFFFF3B30), Color(0xFFFF453A)),
+  pink('Pink', Color(0xFFFF2D55), Color(0xFFFF375F)),
+  purple('Purple', Color(0xFFAF52DE), Color(0xFFBF5AF2)),
+  indigo('Indigo', Color(0xFF5856D6), Color(0xFF5E5CE6)),
+  blue('Blue', Color(0xFF007AFF), Color(0xFF0A84FF)),
+  green('Green', Color(0xFF34C759), Color(0xFF30D158));
+
+  const AccentPreset(this.label, this.light, this.dark);
+
+  final String label;
+  final Color light;
+  final Color dark;
+
+  Color on(Brightness brightness) => brightness == Brightness.dark ? dark : light;
+}
+
+ThemeData notesTheme(Brightness brightness, {AccentPreset accent = AccentPreset.yellow}) {
+  final palette = brightness == Brightness.dark ? NotesColors.dark : NotesColors.light;
+  final colors = palette.withAccent(accent.on(brightness));
   final base = ThemeData(
     brightness: brightness,
     // Gives Cupertino page transitions, swipe-back, bouncing scroll and iOS

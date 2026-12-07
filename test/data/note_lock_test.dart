@@ -50,4 +50,31 @@ void main() {
     expect(open.tags, ['money']);
     expect(await store.anyLockedNote(), isNull);
   });
+
+  test('changing the password re-seals every locked note', () async {
+    final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('pw'));
+    final a = locker()..setPassword('old');
+    final ids = <String>[];
+    for (final title in ['Bank', 'Diary']) {
+      final note = await store.createNote(document: noteDocumentFromLines([title, 'secret']));
+      final envelope = await a.seal(note.document, await a.newKey());
+      await store.saveLocked(note.id, envelope, title, edited: false);
+      ids.add(note.id);
+    }
+    final before = (await store.lockedNotes()).map((n) => n.lock).toList();
+
+    expect(await a.changePassword(store, 'wrong', 'new'), isFalse);
+    expect((await store.lockedNotes()).map((n) => n.lock).toList(), before);
+
+    expect(await a.changePassword(store, 'old', 'new'), isTrue);
+    final after = await store.lockedNotes();
+    expect(after.map((n) => n.lock), isNot(before));
+    final fresh = locker();
+    for (final note in after) {
+      expect(await fresh.unlock(note.lock!, 'old'), isNull);
+      final key = await fresh.unlock(note.lock!, 'new');
+      expect((await fresh.open(note.lock!, key!))?.toString(), contains('secret'));
+    }
+    expect(a.isUnlocked, isTrue);
+  });
 }

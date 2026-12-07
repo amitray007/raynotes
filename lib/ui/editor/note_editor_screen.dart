@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../app.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
+import '../../data/preferences.dart';
 import '../../data/note_groups.dart';
 import '../../theme/tokens.dart';
 import '../../data/note_lock.dart';
@@ -42,6 +43,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   Note? _note;
   StreamSubscription<EditorTransactionValue>? _changes;
   StreamSubscription<Note?>? _stored;
+  StreamSubscription<CheckedSort>? _checkedSortChanges;
+  CheckedSort _checkedSort = CheckedSort.manual;
   Timer? _saveTimer;
   bool _dirty = false;
   bool _saving = false;
@@ -74,6 +77,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   Future<void> _load() async {
+    _checkedSortChanges = _scope.store.watchCheckedSort().listen((value) => _checkedSort = value);
     final note = await _scope.store.note(widget.noteId);
     if (!mounted) return;
     if (note == null || !note.visible) {
@@ -248,6 +252,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _scope.locker.removeListener(_onLockChanged);
     _flushOnExit();
     _stored?.cancel();
+    _checkedSortChanges?.cancel();
     _detach();
     _scroll.dispose();
     super.dispose();
@@ -335,6 +340,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       colors,
                       scale: scale,
                       readOnly: note.readOnly,
+                      onChecked: (item) {
+                        if (_checkedSort == CheckedSort.automatic) sinkCheckedItem(editor, item);
+                      },
                     ),
                     autoScrollTopInset: media.padding.top + 64,
                     blockWrapper: collapsibleBlockWrapper(editor),

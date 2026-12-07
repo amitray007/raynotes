@@ -10,7 +10,11 @@ class NoteGroup {
   final List<Note> notes;
 }
 
-List<Note> sortNotes(Iterable<Note> notes, NoteSort sort) {
+List<Note> sortNotes(
+  Iterable<Note> notes,
+  NoteSort sort, {
+  SortDirection order = SortDirection.natural,
+}) {
   final list = notes.toList();
   switch (sort) {
     case NoteSort.dateEdited:
@@ -20,7 +24,7 @@ List<Note> sortNotes(Iterable<Note> notes, NoteSort sort) {
     case NoteSort.title:
       list.sort((a, b) => _titleOf(a).toLowerCase().compareTo(_titleOf(b).toLowerCase()));
   }
-  return list;
+  return order == SortDirection.reversed ? list.reversed.toList() : list;
 }
 
 /// Groups notes the way Notes does: Pinned first, then by date when sorted by
@@ -28,10 +32,11 @@ List<Note> sortNotes(Iterable<Note> notes, NoteSort sort) {
 List<NoteGroup> groupNotes(
   Iterable<Note> notes, {
   required NoteSort sort,
+  SortDirection order = SortDirection.natural,
   required DateTime now,
   bool pinnedFirst = true,
 }) {
-  final sorted = sortNotes(notes, sort);
+  final sorted = sortNotes(notes, sort, order: order);
   final pinned = pinnedFirst ? sorted.where((n) => n.pinned).toList() : <Note>[];
   final rest = pinnedFirst ? sorted.where((n) => !n.pinned).toList() : sorted;
   final groups = <NoteGroup>[if (pinned.isNotEmpty) NoteGroup('Pinned', pinned)];
