@@ -13,6 +13,7 @@ import '../../theme/tokens.dart';
 import '../../data/note_lock.dart';
 import '../lock_ui.dart';
 import '../note_actions.dart';
+import '../note_sharing.dart';
 import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
@@ -368,7 +369,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                   left: NotesMetrics.gutter,
                   right: NotesMetrics.gutter,
                   child: find != null
-                      ? FindBar(controller: find, onDone: _closeFind)
+                      ? FindBar(controller: find, onDone: _closeFind, readOnly: note.readOnly)
                       : _TopBar(
                           editing: editing,
                           editor: editor,
@@ -376,7 +377,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           menuActions: _menuActions(note),
                           headerActions: _headerActions(note),
                           onMenuChoice: (choice) => _onMenuChoice(choice, note),
-                          onShare: () => shareNote(context, _currentNote()),
+                          onShare: () => shareNote(context, _currentNote(), unlocked: true),
                           onDone: _done,
                         ),
                 ),
@@ -561,7 +562,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (!mounted) return;
     switch (choice) {
       case 'share':
-        await shareNote(context, _currentNote());
+        await shareNote(context, _currentNote(), unlocked: true);
       case 'find':
         _openFind();
       case 'options':

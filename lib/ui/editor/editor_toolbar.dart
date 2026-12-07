@@ -8,6 +8,7 @@ import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
 import 'attachments.dart';
 import 'editor_commands.dart';
+import 'table_tools.dart';
 import 'links.dart';
 
 /// The bar above the keyboard: Aa (format panel), checklist, table, divider,
@@ -72,6 +73,7 @@ class KeyboardToolbar extends StatelessWidget {
                     () => toggleChecklist(editor),
                   ),
                   _ToolButton.icon(CupertinoIcons.table, 'Table', () => insertTable(editor)),
+                  if (tableCellAt(editor) != null) _TableToolsButton(editor: editor),
                   ActionMenu<ImageSource>(
                     actions: photoSources,
                     onSelected: onAttach,
@@ -465,3 +467,45 @@ class _StyleChip extends StatelessWidget {
     );
   }
 }
+
+/// The Table menu, shown while the caret is in a table. The cell is read when
+/// the menu opens, since the menu may clear the selection.
+class _TableToolsButton extends StatefulWidget {
+  const _TableToolsButton({required this.editor});
+
+  final EditorState editor;
+
+  @override
+  State<_TableToolsButton> createState() => _TableToolsButtonState();
+}
+
+class _TableToolsButtonState extends State<_TableToolsButton> {
+  TableSpot? _cell;
+
+  @override
+  Widget build(BuildContext context) => ActionMenu<TableEdit>(
+    actions: tableMenuActions,
+    onOpen: () => _cell = tableCellAt(widget.editor),
+    onSelected: (edit) {
+      final cell = _cell;
+      if (cell != null) editTable(widget.editor, cell, edit);
+    },
+    builder: (context, open) =>
+        _ToolButton.icon(CupertinoIcons.table_badge_more, 'Table Tools', open),
+  );
+}
+
+const tableMenuActions = [
+  MenuAction(TableEdit.rowAbove, 'Add Row Above', icon: CupertinoIcons.arrow_up_to_line),
+  MenuAction(TableEdit.rowBelow, 'Add Row Below', icon: CupertinoIcons.arrow_down_to_line),
+  MenuAction(TableEdit.columnLeft, 'Add Column Left', icon: CupertinoIcons.arrow_left_to_line),
+  MenuAction(TableEdit.columnRight, 'Add Column Right', icon: CupertinoIcons.arrow_right_to_line),
+  MenuAction(
+    TableEdit.deleteRow,
+    'Delete Row',
+    icon: CupertinoIcons.minus_rectangle,
+    dividerBefore: true,
+  ),
+  MenuAction(TableEdit.deleteColumn, 'Delete Column', icon: CupertinoIcons.minus_rectangle),
+  MenuAction(TableEdit.deleteTable, 'Delete Table', icon: CupertinoIcons.trash, destructive: true),
+];

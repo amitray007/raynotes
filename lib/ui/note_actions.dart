@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../app.dart';
 import '../data/models.dart';
@@ -13,6 +12,7 @@ import 'editor/markdown.dart';
 import 'editor/note_editor_screen.dart';
 import '../theme/tokens.dart';
 import 'lock_ui.dart';
+import 'note_sharing.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
 
@@ -72,18 +72,6 @@ Future<void> trashNote(BuildContext context, Note note) async {
 Future<void> copyNoteAsMarkdown(BuildContext context, Note note) async {
   await Clipboard.setData(ClipboardData(text: noteToMarkdown(note.document)));
   if (context.mounted) showToast(context, 'Copied as Markdown');
-}
-
-/// Opens the system share sheet with the note as Markdown; copies it when
-/// the platform has no share sheet.
-Future<void> shareNote(BuildContext context, Note note) async {
-  final text = noteToMarkdown(note.document);
-  try {
-    await SharePlus.instance.share(ShareParams(text: text, subject: note.title));
-  } catch (_) {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (context.mounted) showToast(context, 'Copied as Markdown');
-  }
 }
 
 Future<void> duplicateNote(BuildContext context, Note note) async {
