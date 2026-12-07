@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          cache: true
+      - name: Check (format, analyze, test)
+        run: mise run check
+      - name: Worker typecheck and tests
+        working-directory: worker
+        run: npm ci && npm run check
+      - name: Sync against a local Worker
+        env:
+          RAYNOTES_SYNC_URL: http://127.0.0.1:8787
+          RAYNOTES_SYNC_TOKEN: ci-only-token
+        run: |
+          printf 'SYNC_TOKEN=%s\n' "$RAYNOTES_SYNC_TOKEN" > worker/.dev.vars
+          (cd worker && npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/wrangler.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sf "$RAYNOTES_SYNC_URL/v1/health" && break; sleep 1; done
+          flutter test test/integration
+      - name: Build Android
+        run: flutter build apk --debug
+      - name: Build web
+        run: flutter build web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: raynotes-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 7

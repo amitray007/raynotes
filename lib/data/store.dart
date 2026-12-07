@@ -1,0 +1,312 @@
+import 'package:sembast/sembast.dart';
+import 'package:uuid/uuid.dart';
+
+import 'models.dart';
+import 'note_content.dart';
+import 'sync_record.dart';
+
+/// Every device creates the default folder with this id, so sync never
+/// duplicates it.
+const defaultFolderId = 'notes';
+const trashRetention = Duration(days: 30);
+
+typedef Clock = int Function();
+int systemClock() => DateTime.now().millisecondsSinceEpoch;
+
+/// Local, offline-first storage for folders and notes. Every local change is
+/// recorded as pending until the sync engine confirms it.
+class NotesStore {
+  NotesStore._(this._db, this._now);
+
+  static Future<NotesStore> open(Database db, {Clock now = systemClock}) async {
+    final store = NotesStore._(db, now);
+    await store._ensureDefaultFolder();
+    return store;
+  }
+
+  final Database _db;
+  final Clock _now;
+  final _folders = stringMapStoreFactory.store('folders');
+  final _notes = stringMapStoreFactory.store('notes');
+  final _pending = StoreRef<String, int>('pending');
+  final _meta = StoreRef<String, Object?>('meta');
+  final _uuid = const Uuid();
+
+  // Folders
+
+  Stream<List<Folder>> watchFolders() => _folders
+      .query(finder: Finder(filter: Filter.notEquals('removed', true)))
+      .onSnapshots(_db)
+      .map((rows) => _sortFolders(rows.map((r) => Folder.fromJson(r.value))));
+
+  Future<List<Folder>> folders() async => _sortFolders(
+    (await _folders.find(_db)).map((r) => Folder.fromJson(r.value)).where((f) => !f.removed),
+  );
+
+  Future<Folder?> folder(String id) async {
+    final json = await _folders.record(id).get(_db);
+    return json == null ? null : Folder.fromJson(json);
+  }
+
+  Future<Folder> createFolder(String name) async {
+    final now = _now();
+    final folder = Folder(id: _uuid.v4(), name: name.trim(), createdAt: now, updatedAt: now);
+    await _putFolder(folder);
+    return folder;
+  }
+
+  Future<void> renameFolder(String id, String name) async {
+    final folder = await this.folder(id);
+    if (folder == null) return;
+    await _putFolder(folder.copyWith(name: name.trim(), updatedAt: _now()));
+  }
+
+  /// Removes a folder and moves its notes to Recently Deleted.
+  Future<void> removeFolder(String id) async {
+    if (id == defaultFolderId) return;
+    final folder = await this.folder(id);
+    if (folder == null) return;
+    final now = _now();
+    await _db.transaction((txn) async {
+      for (final note in await _notesWhere(txn, (n) => n.folderId == id)) {
+        final moved = note.visible ? note.copyWith(deletedAt: () => now) : note;
+        await _putNote(moved.copyWith(folderId: defaultFolderId, updatedAt: now), txn);
+      }
+      await _putFolder(folder.copyWith(removed: true, updatedAt: now), txn);
+    });
+  }
+
+  // Notes
+
+  Stream<List<Note>> watchNotes({String? folderId, bool trash = false, String? tag}) => _notes
+      .query()
+      .onSnapshots(_db)
+      .map(
+        (rows) => rows.map((r) => Note.fromJson(r.value)).where((note) {
+          if (trash ? !note.inTrash : !note.visible) return false;
+          if (folderId != null && note.folderId != folderId) return false;
+          if (tag != null && !note.tags.contains(tag)) return false;
+          return true;
+        }).toList(),
+      );
+
+  Stream<List<String>> watchTags() =>
+      watchNotes().map((notes) => (notes.expand((n) => n.tags).toSet().toList()..sort()));
+
+  Stream<Note?> watchNote(String id) =>
+      _notes.record(id).onSnapshot(_db).map((r) => r == null ? null : Note.fromJson(r.value));
+
+  Future<Note?> note(String id) async {
+    final json = await _notes.record(id).get(_db);
+    return json == null ? null : Note.fromJson(json);
+  }
+
+  Future<Note> createNote({
+    String folderId = defaultFolderId,
+    Map<String, Object?>? document,
+  }) async {
+    final now = _now();
+    final doc = document ?? emptyNoteDocument();
+    final text = readNoteText(doc);
+    final note = Note(
+      id: _uuid.v4(),
+      folderId: folderId,
+      document: doc,
+      title: text.title,
+      preview: text.preview,
+      plainText: text.plainText,
+      tags: text.tags,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await _putNote(note);
+    return note;
+  }
+
+  Future<Note?> updateDocument(String id, Map<String, Object?> document) => _update(id, (note) {
+    final text = readNoteText(document);
+    return note.copyWith(
+      document: document,
+      title: text.title,
+      preview: text.preview,
+      plainText: text.plainText,
+      tags: text.tags,
+    );
+  });
+
+  Future<void> setPinned(String id, bool pinned) => _update(id, (n) => n.copyWith(pinned: pinned));
+
+  Future<void> moveNote(String id, String folderId) =>
+      _update(id, (n) => n.copyWith(folderId: folderId));
+
+  Future<void> trashNote(String id) =>
+      _update(id, (n) => n.copyWith(deletedAt: () => _now(), pinned: false));
+
+  Future<void> restoreNote(String id) async {
+    final note = await this.note(id);
+    if (note == null) return;
+    final folder = await this.folder(note.folderId);
+    final target = folder == null || folder.removed ? defaultFolderId : note.folderId;
+    await _update(id, (n) => n.copyWith(deletedAt: () => null, folderId: target));
+  }
+
+  /// Deletes a note for good. A tombstone stays so other devices delete it too.
+  Future<void> purgeNote(String id) => _update(
+    id,
+    (n) => n.copyWith(
+      purged: true,
+      document: const {},
+      title: '',
+      preview: '',
+      plainText: '',
+      tags: const [],
+    ),
+  );
+
+  Future<void> emptyTrash() async {
+    for (final note in await _notesWhere(_db, (n) => n.inTrash)) {
+      await purgeNote(note.id);
+    }
+  }
+
+  /// Purges notes that sat in Recently Deleted past the retention. With sync
+  /// on, call it only after a pull, so a restore from another device wins.
+  Future<void> purgeExpiredTrash() async {
+    final cutoff = _now() - trashRetention.inMilliseconds;
+    for (final note in await _notesWhere(_db, (n) => n.inTrash && n.deletedAt! < cutoff)) {
+      await purgeNote(note.id);
+    }
+  }
+
+  Future<List<Note>> search(String query) async {
+    final needle = query.trim().toLowerCase();
+    if (needle.isEmpty) return const [];
+    return _notesWhere(_db, (n) => n.visible && n.plainText.toLowerCase().contains(needle));
+  }
+
+  // Settings and sync state
+
+  Future<T?> readMeta<T>(String key) async => await _meta.record(key).get(_db) as T?;
+
+  Future<void> writeMeta(String key, Object? value) => _meta.record(key).put(_db, value);
+
+  Stream<T?> watchMeta<T>(String key) =>
+      _meta.record(key).onSnapshot(_db).map((r) => r?.value as T?);
+
+  /// Local changes not yet confirmed by the sync backend.
+  Future<List<SyncRecord>> pendingChanges() async {
+    final records = <SyncRecord>[];
+    for (final entry in await _pending.find(_db)) {
+      final key = SyncKey.parse(entry.key);
+      final json = key.kind == SyncKind.note
+          ? await _notes.record(key.id).get(_db)
+          : await _folders.record(key.id).get(_db);
+      if (json != null) {
+        records.add(SyncRecord(key: key, updatedAt: json['updatedAt'] as int, data: json));
+      }
+    }
+    return records;
+  }
+
+  /// Marks every record pending, for a first sync with a new server.
+  Future<void> markAllPending() async {
+    await _db.transaction((txn) async {
+      for (final r in await _notes.find(txn)) {
+        await _pending
+            .record(SyncKey(SyncKind.note, r.key).toString())
+            .put(txn, r.value['updatedAt'] as int);
+      }
+      for (final r in await _folders.find(txn)) {
+        await _pending
+            .record(SyncKey(SyncKind.folder, r.key).toString())
+            .put(txn, r.value['updatedAt'] as int);
+      }
+    });
+  }
+
+  /// Clears a pending change unless the record changed again after [updatedAt].
+  Future<void> markSynced(SyncKey key, int updatedAt) async {
+    await _db.transaction((txn) async {
+      final pendingAt = await _pending.record(key.toString()).get(txn);
+      if (pendingAt != null && pendingAt <= updatedAt) {
+        await _pending.record(key.toString()).delete(txn);
+      }
+    });
+  }
+
+  /// Applies records from another device. The newer `updatedAt` wins; a local
+  /// change that is newer stays pending and reaches the server on the next push.
+  Future<int> applyRemote(Iterable<SyncRecord> records) async {
+    var applied = 0;
+    await _db.transaction((txn) async {
+      for (final record in records) {
+        final store = record.key.kind == SyncKind.note ? _notes : _folders;
+        final local = await store.record(record.key.id).get(txn);
+        final localAt = local?['updatedAt'] as int?;
+        if (localAt != null && localAt >= record.updatedAt) continue;
+        await store.record(record.key.id).put(txn, record.data);
+        await _pending.record(record.key.toString()).delete(txn);
+        applied++;
+        if (record.key.kind == SyncKind.folder && record.data['removed'] == true) {
+          await _trashNotesLeftIn(record.key.id, txn);
+        }
+      }
+    });
+    return applied;
+  }
+
+  /// A folder removed on another device can still hold notes this device
+  /// added; they go to Recently Deleted, as the removing device did with its own.
+  Future<void> _trashNotesLeftIn(String folderId, DatabaseClient txn) async {
+    final now = _now();
+    for (final note in await _notesWhere(txn, (n) => n.folderId == folderId)) {
+      final moved = note.visible ? note.copyWith(deletedAt: () => now) : note;
+      await _putNote(moved.copyWith(folderId: defaultFolderId, updatedAt: now), txn);
+    }
+  }
+
+  // Internals
+
+  Future<void> _ensureDefaultFolder() async {
+    if (await _folders.record(defaultFolderId).exists(_db)) return;
+    // Timestamp 0 lets a rename from any device win over this local default.
+    const folder = Folder(id: defaultFolderId, name: 'Notes', createdAt: 0, updatedAt: 0);
+    await _folders.record(folder.id).put(_db, folder.toJson());
+  }
+
+  Future<Note?> _update(String id, Note Function(Note) change) async {
+    Note? updated;
+    await _db.transaction((txn) async {
+      final json = await _notes.record(id).get(txn);
+      if (json == null) return;
+      updated = change(Note.fromJson(json)).copyWith(updatedAt: _now());
+      await _putNote(updated!, txn);
+    });
+    return updated;
+  }
+
+  Future<void> _putNote(Note note, [DatabaseClient? client]) async {
+    final db = client ?? _db;
+    await _notes.record(note.id).put(db, note.toJson());
+    await _pending.record(SyncKey(SyncKind.note, note.id).toString()).put(db, note.updatedAt);
+  }
+
+  Future<void> _putFolder(Folder folder, [DatabaseClient? client]) async {
+    final db = client ?? _db;
+    await _folders.record(folder.id).put(db, folder.toJson());
+    await _pending.record(SyncKey(SyncKind.folder, folder.id).toString()).put(db, folder.updatedAt);
+  }
+
+  Future<List<Note>> _notesWhere(DatabaseClient client, bool Function(Note) test) async =>
+      (await _notes.find(client)).map((r) => Note.fromJson(r.value)).where(test).toList();
+
+  List<Folder> _sortFolders(Iterable<Folder> folders) {
+    final list = folders.toList()
+      ..sort((a, b) {
+        if (a.id == defaultFolderId) return -1;
+        if (b.id == defaultFolderId) return 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    return list;
+  }
+}

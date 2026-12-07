@@ -1,11 +1,11 @@
 {
-    "name": "raynotes",
-    "short_name": "raynotes",
+    "name": "Raynotes",
+    "short_name": "Raynotes",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Notes app for Android and web",
+    "background_color": "#F2F2F7",
+    "theme_color": "#F2F2F7",
+    "description": "Notes for Android and the web, synced through your own storage.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

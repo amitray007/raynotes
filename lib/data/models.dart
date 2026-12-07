@@ -1,0 +1,139 @@
+/// A folder that groups notes. A removed folder stays as a tombstone so sync can
+/// tell other devices about the removal.
+class Folder {
+  const Folder({
+    required this.id,
+    required this.name,
+    required this.createdAt,
+    required this.updatedAt,
+    this.removed = false,
+  });
+
+  final String id;
+  final String name;
+  final int createdAt;
+  final int updatedAt;
+  final bool removed;
+
+  Folder copyWith({String? name, int? updatedAt, bool? removed}) => Folder(
+    id: id,
+    name: name ?? this.name,
+    createdAt: createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    removed: removed ?? this.removed,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+    'removed': removed,
+  };
+
+  factory Folder.fromJson(Map<String, Object?> json) => Folder(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    createdAt: json['createdAt'] as int,
+    updatedAt: json['updatedAt'] as int,
+    removed: json['removed'] as bool? ?? false,
+  );
+}
+
+/// A note. [document] holds the editor document as JSON; the other text fields
+/// are derived from it so lists and search never parse the document.
+class Note {
+  const Note({
+    required this.id,
+    required this.folderId,
+    required this.document,
+    required this.title,
+    required this.preview,
+    required this.plainText,
+    required this.tags,
+    required this.createdAt,
+    required this.updatedAt,
+    this.pinned = false,
+    this.deletedAt,
+    this.purged = false,
+  });
+
+  final String id;
+  final String folderId;
+  final Map<String, Object?> document;
+  final String title;
+  final String preview;
+  final String plainText;
+  final List<String> tags;
+  final int createdAt;
+  final int updatedAt;
+  final bool pinned;
+
+  /// Set while the note sits in Recently Deleted.
+  final int? deletedAt;
+
+  /// Permanently deleted. Kept only as a sync tombstone, with an empty document.
+  final bool purged;
+
+  bool get inTrash => deletedAt != null && !purged;
+  bool get visible => deletedAt == null && !purged;
+
+  Note copyWith({
+    String? folderId,
+    Map<String, Object?>? document,
+    String? title,
+    String? preview,
+    String? plainText,
+    List<String>? tags,
+    int? updatedAt,
+    bool? pinned,
+    int? Function()? deletedAt,
+    bool? purged,
+  }) => Note(
+    id: id,
+    folderId: folderId ?? this.folderId,
+    document: document ?? this.document,
+    title: title ?? this.title,
+    preview: preview ?? this.preview,
+    plainText: plainText ?? this.plainText,
+    tags: tags ?? this.tags,
+    createdAt: createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    pinned: pinned ?? this.pinned,
+    deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+    purged: purged ?? this.purged,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'folderId': folderId,
+    'document': document,
+    'title': title,
+    'preview': preview,
+    'plainText': plainText,
+    'tags': tags,
+    'createdAt': createdAt,
+    'updatedAt': updatedAt,
+    'pinned': pinned,
+    'deletedAt': deletedAt,
+    'purged': purged,
+  };
+
+  factory Note.fromJson(Map<String, Object?> json) => Note(
+    id: json['id'] as String,
+    folderId: json['folderId'] as String,
+    document: Map<String, Object?>.from(json['document'] as Map),
+    title: json['title'] as String? ?? '',
+    preview: json['preview'] as String? ?? '',
+    plainText: json['plainText'] as String? ?? '',
+    tags: List<String>.from(json['tags'] as List? ?? const []),
+    createdAt: json['createdAt'] as int,
+    updatedAt: json['updatedAt'] as int,
+    pinned: json['pinned'] as bool? ?? false,
+    deletedAt: json['deletedAt'] as int?,
+    purged: json['purged'] as bool? ?? false,
+  );
+}
+
+/// How a note list is sorted. Matches the Notes setting "Sort Notes By".
+enum NoteSort { dateEdited, dateCreated, title }

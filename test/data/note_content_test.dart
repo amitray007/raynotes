@@ -1,0 +1,79 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/data/note_content.dart';
+
+Map<String, Object?> doc(List<Map<String, Object?>> children) => {
+  'document': {'type': 'page', 'children': children},
+};
+
+Map<String, Object?> block(
+  String type,
+  String text, {
+  List<Map<String, Object?>> children = const [],
+}) => {
+  'type': type,
+  'data': {
+    'delta': [
+      {'insert': text},
+    ],
+  },
+  'children': children,
+};
+
+void main() {
+  test('title is the first non-empty line, preview the rest', () {
+    final text = readNoteText(
+      doc([
+        block('heading', ''),
+        block('heading', 'Groceries'),
+        block('todo_list', 'Milk'),
+        block('todo_list', 'Eggs'),
+      ]),
+    );
+    expect(text.title, 'Groceries');
+    expect(text.preview, 'Milk Eggs');
+    expect(text.plainText, '\nGroceries\nMilk\nEggs');
+  });
+
+  test('nested blocks are read in document order', () {
+    final lines = documentLines(
+      doc([
+        block('bulleted_list', 'Parent', children: [block('bulleted_list', 'Child')]),
+        block('paragraph', 'After'),
+      ]),
+    );
+    expect(lines, ['Parent', 'Child', 'After']);
+  });
+
+  test('tags are found, lowercased, unique and sorted', () {
+    expect(extractTags('Plan #Work and #home, again #work. Not a#tag'), ['home', 'work']);
+  });
+
+  test('checklists are detected anywhere in the tree', () {
+    expect(hasChecklist(doc([block('paragraph', 'a')])), isFalse);
+    expect(
+      hasChecklist(
+        doc([
+          block('bulleted_list', 'a', children: [block('todo_list', 'b')]),
+        ]),
+      ),
+      isTrue,
+    );
+  });
+
+  test('a new note starts with the requested style', () {
+    final title = emptyNoteDocument();
+    final body = emptyNoteDocument(headingLevel: null);
+    final first = ((title['document'] as Map)['children'] as List).first as Map;
+    final bodyFirst = ((body['document'] as Map)['children'] as List).first as Map;
+    expect(first['type'], 'heading');
+    expect((first['data'] as Map)['level'], 1);
+    expect(bodyFirst['type'], 'paragraph');
+    expect((bodyFirst['data'] as Map).containsKey('level'), isFalse);
+  });
+
+  test('long titles are clipped', () {
+    final text = readNoteText(doc([block('paragraph', 'x' * 200)]));
+    expect(text.title.length, 120);
+    expect(text.title.endsWith('…'), isTrue);
+  });
+}
