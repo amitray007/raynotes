@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show MaterialPageRoute;
 
 import '../app.dart';
 import '../data/models.dart';
@@ -8,6 +9,7 @@ import '../data/store.dart';
 import '../theme/tokens.dart';
 import 'note_actions.dart';
 import 'search_screen.dart';
+import 'settings_screen.dart';
 import 'widgets/action_menu.dart';
 import 'widgets/bottom_bar.dart';
 import 'widgets/dialogs.dart';
@@ -43,6 +45,10 @@ class TagScope extends NotesScope {
   final String tag;
 }
 
+const _orange = Color(0xFFFF9F0A);
+const _indigo = Color(0xFF5E5CE6);
+const _blue = Color(0xFF0A84FF);
+
 class NotesScreen extends StatefulWidget {
   const NotesScreen({super.key, required this.scope});
 
@@ -54,9 +60,39 @@ class NotesScreen extends StatefulWidget {
 
 class _NotesScreenState extends State<NotesScreen> {
   final _collapsed = <String>{};
+  final _selected = <String>{};
+  bool _selecting = false;
 
   NotesScope get scope => widget.scope;
   bool get _isTrash => scope is TrashScope;
+
+  void _startSelecting() => setState(() => _selecting = true);
+
+  void _stopSelecting() => setState(() {
+    _selecting = false;
+    _selected.clear();
+  });
+
+  void _toggleSelected(String id) =>
+      setState(() => _selected.contains(id) ? _selected.remove(id) : _selected.add(id));
+
+  List<Note> _selectedNotes(List<Note> notes) => [
+    for (final n in notes)
+      if (_selected.contains(n.id)) n,
+  ];
+
+  Future<void> _moveSelected(List<Note> notes) async {
+    if (await moveNotesToFolder(context, _selectedNotes(notes))) _stopSelecting();
+  }
+
+  Future<void> _trashSelected(List<Note> notes) async {
+    final scopeData = AppScope.of(context);
+    for (final note in _selectedNotes(notes)) {
+      await scopeData.store.trashNote(note.id);
+    }
+    scopeData.sync.noteLocalChange();
+    _stopSelecting();
+  }
 
   String get _title => switch (scope) {
     FolderScope(:final folder) => folder.name,
@@ -108,10 +144,19 @@ class _NotesScreenState extends State<NotesScreen> {
                         )
                       : const SizedBox.shrink(),
                 ),
-                _menuButton(context, sort, notes),
+                if (_selecting)
+                  GlassTextButton(label: 'Done', onPressed: _stopSelecting)
+                else
+                  _menuButton(context, sort, notes),
               ],
               bottomBar: _isTrash
                   ? null
+                  : _selecting
+                  ? _SelectionBar(
+                      count: _selected.length,
+                      onMove: () => _moveSelected(notes),
+                      onDelete: () => _trashSelected(notes),
+                    )
                   : SearchComposeBar(
                       onSearch: () => openSearch(context),
                       onCompose: () => createAndOpenNote(
@@ -154,7 +199,6 @@ class _NotesScreenState extends State<NotesScreen> {
     Map<String, String> folderNames,
   ) {
     final groups = groupNotes(notes, sort: sort, now: DateTime.now(), pinnedFirst: !_isTrash);
-    final showFolder = scope is! FolderScope;
     return [
       for (final group in groups)
         SliverToBoxAdapter(
@@ -175,7 +219,7 @@ class _NotesScreenState extends State<NotesScreen> {
                     for (final note in group.notes)
                       _isTrash
                           ? _trashRow(context, note, folderNames)
-                          : _noteRow(context, note, showFolder ? folderNames[note.folderId] : null),
+                          : _noteRow(context, note, folderNames[note.folderId]),
                   ],
           ),
         ),
@@ -187,21 +231,28 @@ class _NotesScreenState extends State<NotesScreen> {
     return NoteRow(
       note: note,
       folderName: folderName,
-      onTap: () => openNote(context, note.id),
-      onLongPress: () => showNoteMenu(context, note),
+      selected: _selecting ? _selected.contains(note.id) : null,
+      onTap: () => _selecting ? _toggleSelected(note.id) : openNote(context, note.id),
+      menuActions: noteMenuActions(context, note),
       leadingActions: [
         SwipeAction(
           label: note.pinned ? 'Unpin' : 'Pin',
           icon: note.pinned ? NotesIcons.pinSlash : NotesIcons.pin,
-          color: const Color(0xFFFF9F0A),
+          color: _orange,
           onPressed: () => togglePin(context, note),
         ),
       ],
       trailingActions: [
         SwipeAction(
+          label: 'Share',
+          icon: NotesIcons.share,
+          color: _blue,
+          onPressed: () => shareNote(context, note),
+        ),
+        SwipeAction(
           label: 'Move',
           icon: NotesIcons.move,
-          color: const Color(0xFF5E5CE6),
+          color: _indigo,
           onPressed: () => moveNoteToFolder(context, note),
         ),
         SwipeAction(
@@ -280,21 +331,121 @@ class _NotesScreenState extends State<NotesScreen> {
         },
       );
     }
-    return ActionMenu<NoteSort>(
+    return ActionMenu<_More>(
       actions: [
+        const MenuAction(_More.select, 'Select Notes', icon: CupertinoIcons.checkmark_circle),
         MenuAction(
-          sort,
+          _More.sortBy,
           'Sort By',
           icon: CupertinoIcons.arrow_up_arrow_down,
+          subtitle: _sortLabels[sort],
           submenu: [
-            MenuAction(NoteSort.dateEdited, 'Date Edited', checked: sort == NoteSort.dateEdited),
-            MenuAction(NoteSort.dateCreated, 'Date Created', checked: sort == NoteSort.dateCreated),
-            MenuAction(NoteSort.title, 'Title', checked: sort == NoteSort.title),
+            for (final entry in _sortChoices.entries)
+              MenuAction(entry.value, _sortLabels[entry.key]!, checked: sort == entry.key),
           ],
         ),
+        const MenuAction(_More.settings, 'Settings', icon: NotesIcons.settings),
       ],
       builder: trigger,
-      onSelected: appScope.store.setSort,
+      onSelected: (choice) {
+        final newSort = _sortChoices.entries.where((e) => e.value == choice).firstOrNull?.key;
+        if (newSort != null) {
+          appScope.store.setSort(newSort);
+          return;
+        }
+        switch (choice) {
+          case _More.select:
+            _startSelecting();
+          case _More.settings:
+            Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+          default:
+        }
+      },
+    );
+  }
+}
+
+enum _More { select, sortBy, settings, sortEdited, sortCreated, sortTitle }
+
+const _sortChoices = {
+  NoteSort.dateEdited: _More.sortEdited,
+  NoteSort.dateCreated: _More.sortCreated,
+  NoteSort.title: _More.sortTitle,
+};
+
+const _sortLabels = {
+  NoteSort.dateEdited: 'Date Edited',
+  NoteSort.dateCreated: 'Date Created',
+  NoteSort.title: 'Title',
+};
+
+/// The glass bar of Select Notes: Move, the count, Delete.
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({required this.count, required this.onMove, required this.onDelete});
+
+  final int count;
+  final VoidCallback onMove;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final enabled = count > 0;
+    return SizedBox(
+      height: NotesMetrics.barHeight,
+      child: GlassSurface(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            _BarAction(label: 'Move', icon: NotesIcons.move, onPressed: enabled ? onMove : null),
+            Expanded(
+              child: Center(
+                child: Text(
+                  count == 0 ? 'Select Notes' : '$count Selected',
+                  style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+                ),
+              ),
+            ),
+            _BarAction(
+              label: 'Delete',
+              icon: NotesIcons.trash,
+              onPressed: enabled ? onDelete : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BarAction extends StatelessWidget {
+  const _BarAction({required this.label, required this.icon, required this.onPressed});
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final color = onPressed == null ? colors.tertiaryLabel : colors.label;
+    return Semantics(
+      button: true,
+      label: label,
+      child: PressScale(
+        onPressed: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 20, color: color),
+              Text(label, style: NotesText.caption.copyWith(color: color)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

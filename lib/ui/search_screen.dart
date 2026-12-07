@@ -106,7 +106,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (_filter == _Filter.pinned && !note.pinned) return false;
       if (_filter == _Filter.locked && !note.locked) return false;
       return needle.isEmpty || note.plainText.toLowerCase().contains(needle);
-    }).toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    }).toList()..sort((a, b) => b.editedAt.compareTo(a.editedAt));
   }
 
   Widget _suggestions(BuildContext context, List<Note> notes) {
