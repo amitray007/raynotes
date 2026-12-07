@@ -12,7 +12,6 @@ import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
 import '../../theme/tokens.dart';
-import '../editor/collapsible.dart';
 import '../editor/editor_style.dart';
 import 'glass.dart';
 
@@ -426,9 +425,9 @@ class _NotePreview extends StatefulWidget {
 class _NotePreviewState extends State<_NotePreview> {
   late final editor.EditorState? _editor = widget.note.locked
       ? null
-      : editor.EditorState(
+      : (editor.EditorState(
           document: editor.Document.fromJson(Map<String, dynamic>.from(widget.note.document)),
-        );
+        )..editable = false);
 
   @override
   void dispose() {
@@ -463,12 +462,8 @@ class _NotePreviewState extends State<_NotePreview> {
                     editorState: state,
                     editable: false,
                     editorStyle: notesEditorStyle(colors, scale: scale),
-                    blockComponentBuilders: notesBlockBuilders(
-                      colors,
-                      scale: scale,
-                      readOnly: true,
-                    ),
-                    blockWrapper: collapsibleBlockWrapper(state),
+                    // A preview is read-only: checklist circles ignore taps.
+                    blockComponentBuilders: notesBlockBuilders(colors, editor: state),
                   ),
                 ),
               ),
