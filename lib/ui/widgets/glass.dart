@@ -52,6 +52,8 @@ class GlassIconButton extends StatelessWidget {
       icon: Icon(icon),
       iconSize: 22,
       size: size,
+      // The package already scales and glows the button on press.
+      interactionScale: 0.96,
       onPressed: onPressed,
       semanticLabel: label,
       style: filled ? lg.GlassButtonStyle.prominent : lg.GlassButtonStyle.filled,
@@ -164,12 +166,12 @@ class _PressScaleState extends State<PressScale> {
       onTapCancel: () => _set(false),
       onTap: widget.onPressed,
       child: AnimatedScale(
-        scale: _down ? 0.92 : 1,
-        duration: const Duration(milliseconds: 120),
+        scale: _down ? 0.96 : 1,
+        duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
         child: AnimatedOpacity(
-          opacity: _down ? 0.7 : 1,
-          duration: const Duration(milliseconds: 120),
+          opacity: _down ? 0.8 : 1,
+          duration: const Duration(milliseconds: 150),
           child: widget.child,
         ),
       ),

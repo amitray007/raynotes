@@ -8,10 +8,9 @@ import '../data/preferences.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
 import 'note_actions.dart';
-import 'search_screen.dart';
 import 'settings_screen.dart';
 import 'widgets/action_menu.dart';
-import 'widgets/bottom_bar.dart';
+import 'widgets/chrome_bar.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
 import 'widgets/inset_group.dart';
@@ -44,6 +43,17 @@ class TagScope extends NotesScope {
   const TagScope(this.tag);
   final String tag;
 }
+
+/// The page for [scope]. Lists other than Recently Deleted carry the fixed
+/// bottom bar, and New Note from it creates in the open folder.
+Route<void> notesRoute(NotesScope scope) => MaterialPageRoute<void>(
+  settings: RouteSettings(
+    arguments: scope is TrashScope
+        ? null
+        : ChromeBarSpec(folderId: scope is FolderScope ? scope.folder.id : null),
+  ),
+  builder: (_) => NotesScreen(scope: scope),
+);
 
 const _orange = Color(0xFFFF9F0A);
 const _indigo = Color(0xFF5E5CE6);
@@ -134,62 +144,59 @@ class _NotesScreenState extends State<NotesScreen> {
               final folderNames = {
                 for (final f in folderSnap.data ?? const <Folder>[]) f.id: f.name,
               };
-              return NotesPage(
-                title: _title,
-                subtitle: noteCountLabel(notes.length),
-                trailing: [
-                  // Lock Now shows while locked notes are open, as in Notes.
-                  ListenableBuilder(
-                    listenable: appScope.locker,
-                    builder: (context, _) => appScope.locker.isUnlocked
-                        ? GlassIconButton(
-                            icon: CupertinoIcons.lock_open,
-                            label: 'Lock Now',
-                            onPressed: appScope.locker.lockAll,
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  if (_selecting)
-                    GlassTextButton(label: 'Done', onPressed: _stopSelecting)
-                  else
-                    _menuButton(context, sort, order, notes),
-                ],
-                bottomBar: _isTrash
-                    ? null
-                    : _selecting
-                    ? _SelectionBar(
-                        count: _selected.length,
-                        onMove: () => _moveSelected(notes),
-                        onDelete: () => _trashSelected(notes),
-                      )
-                    : SearchComposeBar(
-                        onSearch: () => openSearch(context),
-                        onCompose: () => createAndOpenNote(
-                          context,
-                          folderId: scope is FolderScope ? (scope as FolderScope).folder.id : null,
-                        ),
-                      ),
-                slivers: [
-                  if (!snap.hasData)
-                    const SliverToBoxAdapter(child: SizedBox.shrink())
-                  else if (notes.isEmpty)
-                    const SliverFillRemaining(hasScrollBody: false, child: _EmptyState())
-                  else
-                    ..._groups(context, notes, sort, order, folderNames),
-                  if (_isTrash && notes.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 36),
-                        child: Text(
-                          'Notes are available here for 30 days. After that time, notes will be permanently deleted.',
-                          textAlign: TextAlign.center,
-                          style: NotesText.footnote.copyWith(
-                            color: NotesColors.of(context).secondaryLabel,
+              return HideChromeBar(
+                active: _selecting,
+                child: NotesPage(
+                  title: _title,
+                  subtitle: noteCountLabel(notes.length),
+                  trailing: [
+                    // Lock Now shows while locked notes are open, as in Notes.
+                    ListenableBuilder(
+                      listenable: appScope.locker,
+                      builder: (context, _) => appScope.locker.isUnlocked
+                          ? GlassIconButton(
+                              icon: CupertinoIcons.lock_open,
+                              label: 'Lock Now',
+                              onPressed: appScope.locker.lockAll,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                    if (_selecting)
+                      GlassTextButton(label: 'Done', onPressed: _stopSelecting)
+                    else
+                      _menuButton(context, sort, order, notes),
+                  ],
+                  bottomBar: _isTrash
+                      ? null
+                      : _selecting
+                      ? _SelectionBar(
+                          count: _selected.length,
+                          onMove: () => _moveSelected(notes),
+                          onDelete: () => _trashSelected(notes),
+                        )
+                      : null,
+                  slivers: [
+                    if (!snap.hasData)
+                      const SliverToBoxAdapter(child: SizedBox.shrink())
+                    else if (notes.isEmpty)
+                      const SliverFillRemaining(hasScrollBody: false, child: _EmptyState())
+                    else
+                      ..._groups(context, notes, sort, order, folderNames),
+                    if (_isTrash && notes.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 36),
+                          child: Text(
+                            'Notes are available here for 30 days. After that time, notes will be permanently deleted.',
+                            textAlign: TextAlign.center,
+                            style: NotesText.footnote.copyWith(
+                              color: NotesColors.of(context).secondaryLabel,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               );
             },
           ),
