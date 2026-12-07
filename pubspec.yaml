@@ -13,11 +13,8 @@ dependencies:
   cupertino_icons: ^1.0.8
   cryptography: ^2.9.0
   cryptography_flutter: ^2.3.4
-  # 6.2.0 on pub.dev does not compile on Flutter 3.50 (missing TextInputClient.onFocusReceived).
   appflowy_editor:
-    git:
-      url: https://github.com/AppFlowy-IO/appflowy-editor.git
-      ref: cabdd2819d5796787c2a808e6f2161e21251d8fd
+    path: third_party/appflowy_editor
   flutter_slidable: ^5.2.0
   http: ^1.6.0
   image_picker: ^1.2.4

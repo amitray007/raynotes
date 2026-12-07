@@ -22,6 +22,7 @@ import '../note_sharing.dart' show fileNameFor;
 import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
 import 'editor_commands.dart';
+import 'editor_surface.dart';
 
 const _maxPhotoBytes = 1500 * 1024;
 const _maxFileBytes = 10 * 1024 * 1024;
@@ -214,6 +215,7 @@ class AttachmentTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     return ActionMenu<_FileAction>(
+      border: editorOverlayBorder(context),
       actions: [
         MenuAction(
           _FileAction.open,

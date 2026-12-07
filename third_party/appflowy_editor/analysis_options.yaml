@@ -1,0 +1,12 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - lib/src/l10n/intl/**
+  errors:
+    deprecated_member_use: ignore
+
+linter:
+  rules:
+    annotate_overrides: false
+    prefer_single_quotes: false

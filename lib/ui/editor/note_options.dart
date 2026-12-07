@@ -5,6 +5,7 @@ import '../../data/note_content.dart';
 import '../../theme/tokens.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
+import 'editor_surface.dart';
 
 List<MenuAction<String>> noteOptions(Note note) => [
   MenuAction(
@@ -35,7 +36,7 @@ Future<void> showNoteOverview(BuildContext context, Note note) async {
       final colors = NotesColors.of(context);
       return SafeArea(
         minimum: const EdgeInsets.all(12),
-        child: GlassSurface(
+        child: EditorSurface(
           radius: 24,
           padding: const EdgeInsets.fromLTRB(20, 10, 16, 20),
           child: DefaultTextStyle(

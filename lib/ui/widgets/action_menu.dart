@@ -16,6 +16,7 @@ class ActionMenu<T> extends StatefulWidget {
     required this.builder,
     this.onOpen,
     this.alignment,
+    this.border,
   });
 
   final List<MenuAction<T>> actions;
@@ -30,6 +31,8 @@ class ActionMenu<T> extends StatefulWidget {
 
   /// Where the menu sits against a wide trigger. Null lets the package choose.
   final lg.GlassMenuAlignment? alignment;
+
+  final BorderSide? border;
 
   @override
   State<ActionMenu<T>> createState() => _ActionMenuState<T>();
@@ -52,6 +55,7 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       itemBorderRadius: _menuRadius - _itemInset,
       quality: overlayGlassQuality,
       opaqueColor: opaqueOverlayColor(context),
+      border: widget.border,
       morphSpeed: lg.MorphSpeed.fast,
       stretch: 0,
       interactionScale: 1,

@@ -30,6 +30,7 @@ import 'media_block.dart';
 import 'note_options.dart';
 import 'links.dart';
 import 'table_tools.dart';
+import 'editor_surface.dart';
 
 const _saveDelay = Duration(milliseconds: 400);
 
@@ -59,7 +60,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   int _editRevision = 0;
   CollapsibleBlocks? _folds;
   EditorScrollController? _editorScroll;
-  final _chrome = ValueNotifier((editing: false, undo: false, redo: false));
+  final _editing = ValueNotifier(false);
+  final _history = ValueNotifier((undo: false, redo: false));
+  late final _chrome = Listenable.merge([_editing, _history]);
   final _editedAt = ValueNotifier(0);
   final _attachmentView = ValueNotifier(AttachmentView.large);
   final _math = ValueNotifier<MathSuggestion?>(null);
@@ -182,7 +185,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
     );
     _folds = CollapsibleBlocks(editor);
-    _editorScroll = EditorScrollController(editorState: editor);
+    _editorScroll = EditorScrollController(editorState: editor, cacheExtent: 0);
     _changes = editor.transactionStream.listen((event) {
       if (event.$1 != TransactionTime.after || event.$2.operations.isEmpty) return;
       _editRevision++;
@@ -190,12 +193,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       // AppFlowy updates selection and history after emitting the transaction.
       scheduleMicrotask(() {
         if (identical(_editor, editor)) {
-          _updateChrome();
+          _updateHistory();
+          _updateMath();
           _find?.refresh();
         }
       });
     });
-    editor.selectionNotifier.addListener(_updateChrome);
+    editor.selectionNotifier.addListener(_updateSelection);
     _editedAt.value = note.editedAt;
     _attachmentView.value = note.attachmentView;
     setState(() {
@@ -212,7 +216,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _folds = null;
     _editorScroll?.dispose();
     _editorScroll = null;
-    _editor?.selectionNotifier.removeListener(_updateChrome);
+    _editor?.selectionNotifier.removeListener(_updateSelection);
     _editor?.dispose();
     _editor = null;
     _math.value = null;
@@ -257,17 +261,30 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   void _updateChrome() {
+    _updateSelection();
+    _updateHistory();
+  }
+
+  void _updateSelection() {
     final editor = _editor;
     final editing = editor?.selection != null && _note?.readOnly != true;
-    final history = editor?.undoManager;
-    _chrome.value = (
-      editing: editing,
+    _editing.value = editing;
+    _updateMath();
+  }
+
+  void _updateMath() {
+    final editor = _editor;
+    _math.value = _editing.value && editor != null && _note?.mathResults == MathResults.suggest
+        ? mathSuggestionAt(editor)
+        : null;
+  }
+
+  void _updateHistory() {
+    final history = _editor?.undoManager;
+    _history.value = (
       undo: history?.undoStack.isEmpty == false,
       redo: history?.redoStack.isEmpty == false,
     );
-    _math.value = editing && _note?.mathResults == MathResults.suggest
-        ? mathSuggestionAt(editor!)
-        : null;
   }
 
   void _scheduleSave() {
@@ -363,7 +380,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _detach();
     _editedAt.dispose();
     _attachmentView.dispose();
-    _chrome.dispose();
+    _editing.dispose();
+    _history.dispose();
     _math.dispose();
     super.dispose();
   }
@@ -484,12 +502,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                   left: NotesMetrics.gutter,
                   right: NotesMetrics.gutter,
                   child: RepaintBoundary(
-                    child: ValueListenableBuilder(
-                      valueListenable: _chrome,
-                      builder: (context, chrome, _) => _TopBar(
-                        editing: chrome.editing && find == null,
-                        canUndo: chrome.undo,
-                        canRedo: chrome.redo,
+                    child: ListenableBuilder(
+                      listenable: _chrome,
+                      builder: (context, _) => _TopBar(
+                        editing: _editing.value && find == null,
+                        canUndo: _history.value.undo,
+                        canRedo: _history.value.redo,
                         editor: editor,
                         onBack: () => Navigator.of(context).maybePop(),
                         menuActions: _menuActions(note),
@@ -523,8 +541,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                     child: find != null
                         ? FindBar(controller: find, onDone: _closeFind, readOnly: note.readOnly)
                         : ValueListenableBuilder(
-                            valueListenable: _chrome,
-                            builder: (context, chrome, _) => chrome.editing
+                            valueListenable: _editing,
+                            builder: (context, editing, _) => editing
                                 ? KeyboardToolbar(
                                     key: ObjectKey(editor),
                                     editor: editor,
@@ -925,12 +943,14 @@ class _TopBar extends StatelessWidget {
             ],
             // Share As grows out of the share button, like the More menu.
             ActionMenu<String>(
+              border: editorOverlayBorder(context),
               actions: _shareActions,
               onSelected: onMenuChoice,
               builder: (context, open) =>
                   BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
             ),
             ActionMenu<String>(
+              border: editorOverlayBorder(context),
               actions: menuActions,
               header: headerActions,
               onSelected: onMenuChoice,

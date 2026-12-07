@@ -1,0 +1,43 @@
+import 'package:flutter/cupertino.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+
+import '../../theme/tokens.dart';
+
+BorderSide editorOverlayBorder(BuildContext context) =>
+    BorderSide(color: NotesColors.of(context).separator, width: 0.7);
+
+/// A reading surface for controls that float directly over note text.
+class EditorSurface extends StatelessWidget {
+  const EditorSurface({
+    super.key,
+    required this.child,
+    this.radius = NotesMetrics.barRadius,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final Widget child;
+  final double radius;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final shape = lg.LiquidRoundedSuperellipse(borderRadius: radius);
+    final outline = shape.toOutlinedBorder();
+    final reduced = lg.GlassAccessibilityData.of(context).reduceTransparency;
+
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: Color.alphaBlend(colors.fill, colors.cell),
+        shape: outline,
+      ),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(shape: outline.copyWith(side: editorOverlayBorder(context))),
+        child: reduced
+            ? Padding(padding: padding, child: child)
+            : lg.GlassContainer(shape: shape, isOverlay: true, padding: padding, child: child),
+      ),
+    );
+  }
+}

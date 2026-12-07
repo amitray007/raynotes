@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 
@@ -5,6 +7,7 @@ import '../../theme/tokens.dart';
 import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
+import 'editor_surface.dart';
 
 /// One hit of Find in Note: [length] characters at [start] of [node].
 typedef FindMatch = ({Node node, int start, int length});
@@ -72,6 +75,7 @@ class FindController extends ChangeNotifier {
   bool wholeWords = false;
   bool _closed = false;
   bool _replacing = false;
+  Timer? _refreshTimer;
   final _matchesByNode = Map<Node, List<FindMatch>>.identity();
 
   bool hasMatches(Node node) => _matchesByNode.containsKey(node);
@@ -92,10 +96,20 @@ class FindController extends ChangeNotifier {
 
   /// Searches again, for text that changed under the bar.
   void refresh() {
-    if (query.isNotEmpty && !_replacing) _search(keepCurrent: true);
+    if (query.isEmpty || _replacing) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer(const Duration(milliseconds: 120), _flushRefresh);
+  }
+
+  void _flushRefresh() {
+    if (_refreshTimer == null) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    _search(keepCurrent: true);
   }
 
   void step(int delta) {
+    _flushRefresh();
     if (matches.isEmpty) return;
     final previous = matches[current].node;
     current = (current + delta) % matches.length;
@@ -107,6 +121,7 @@ class FindController extends ChangeNotifier {
 
   /// Swaps the current match and advances past the replacement text.
   Future<void> replaceCurrent(String text) async {
+    _flushRefresh();
     if (matches.isEmpty || _replacing) return;
     final hit = matches[current];
     final next = Position(path: hit.node.path, offset: hit.start + text.length);
@@ -120,6 +135,7 @@ class FindController extends ChangeNotifier {
   }
 
   Future<void> replaceAll(String text) async {
+    _flushRefresh();
     if (matches.isEmpty || _replacing) return;
     _replacing = true;
     try {
@@ -132,6 +148,8 @@ class FindController extends ChangeNotifier {
 
   void close() {
     if (_closed) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
     _closed = true;
     final old = matches;
     matches = const [];
@@ -147,6 +165,8 @@ class FindController extends ChangeNotifier {
 
   void _search({bool keepCurrent = false, Position? next}) {
     if (_closed) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
     final old = matches;
     matches = findMatches(editor.document, query, matchCase: matchCase, wholeWords: wholeWords);
     current = keepCurrent && current < matches.length ? current : 0;
@@ -251,7 +271,7 @@ class _FindBarState extends State<FindBar> {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final controller = widget.controller;
-    return GlassSurface(
+    return EditorSurface(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: ListenableBuilder(
         listenable: controller,
@@ -270,6 +290,7 @@ class _FindBarState extends State<FindBar> {
   Widget _findRow(NotesColors colors, FindController controller) => Row(
     children: [
       ActionMenu<_FindOption>(
+        border: editorOverlayBorder(context),
         actions: [
           MenuAction(_FindOption.matchCase, 'Match Case', checked: controller.matchCase),
           MenuAction(_FindOption.wholeWords, 'Whole Words', checked: controller.wholeWords),

@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import '../../theme/tokens.dart';
 import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
+import 'editor_surface.dart';
 
 enum TableEdit { rowAbove, rowBelow, columnLeft, columnRight, deleteRow, deleteColumn, deleteTable }
 
@@ -12,11 +13,9 @@ typedef TableSpot = ({Node table, int row, int col});
 
 /// The cell around the caret, or null when the caret is outside a table.
 TableSpot? tableCellAt(EditorState state) {
-  final selection = state.selection;
-  if (selection == null) return null;
-  final cell = state
-      .getNodeAtPath(selection.end.path)
-      ?.findParent((n) => n.type == TableCellBlockKeys.type);
+  final path = state.selection?.end.path;
+  if (path == null || path.length < 2) return null;
+  final cell = state.getNodeAtPath(path)?.findParent((n) => n.type == TableCellBlockKeys.type);
   final table = cell?.parent;
   if (cell == null || table == null || table.type != TableBlockKeys.type) return null;
   final row = cell.attributes[TableCellBlockKeys.rowPosition];
@@ -154,6 +153,7 @@ class _TableEdgesState extends State<TableEdges> {
   }
 
   Widget _handle(TableSpot cell, NotesColors colors, {required bool row}) => ActionMenu<TableEdit>(
+    border: editorOverlayBorder(context),
     actions: row
         ? const [
             MenuAction(TableEdit.rowAbove, 'Add Row Above'),
