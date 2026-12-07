@@ -30,13 +30,14 @@ class FakeServer implements SyncBackend {
   }
 
   @override
-  Future<PullPage> pull(int cursor) async {
-    final after = records.values.where((e) => e.rev > cursor).toList()
+  Future<PullPage> pull(String cursor, {required bool rewind}) async {
+    final since = int.tryParse(cursor) ?? 0;
+    final after = records.values.where((e) => e.rev > since).toList()
       ..sort((a, b) => a.rev.compareTo(b.rev));
     final page = after.take(pageSize).toList();
     return PullPage(
       records: page.map((e) => e.record).toList(),
-      cursor: page.isEmpty ? cursor : page.last.rev,
+      cursor: page.isEmpty ? cursor : '${page.last.rev}',
       hasMore: after.length > page.length,
     );
   }
@@ -133,6 +134,28 @@ void main() {
     expect((await laptop.store.note(note.id))!.purged, isTrue);
   });
 
+  test('switching servers sends every record to the new one', () async {
+    final phone = await device('phone');
+    await phone.store.createNote(document: noteDocumentFromLines(['Kept']));
+    await phone.sync.syncNow();
+    final first = server;
+    server = FakeServer();
+    await phone.sync.saveSettings(
+      const SyncSettings(endpoint: 'https://other.test', token: 'secret'),
+    );
+    expect(server.records.keys, containsAll(first.records.keys));
+  });
+
+  test('an unexpected error marks sync failed instead of escaping', () async {
+    final phone = await device('phone');
+    final broken = SyncEngine(
+      phone.store,
+      backendFactory: (_) => throw const FormatException('bad url'),
+    );
+    await broken.syncNow();
+    expect(broken.status.value.phase, SyncPhase.failed);
+  });
+
   test('without settings sync stays off and keeps changes pending', () async {
     final store = await NotesStore.open(
       await newDatabaseFactoryMemory().openDatabase('offline'),
@@ -157,7 +180,8 @@ void main() {
 
 class _RejectingBackend implements SyncBackend {
   @override
-  Future<PullPage> pull(int cursor) => throw const SyncException('rejected', unauthorized: true);
+  Future<PullPage> pull(String cursor, {required bool rewind}) =>
+      throw const SyncException('rejected', unauthorized: true);
 
   @override
   Future<PushResult> push(List<SyncRecord> records) =>

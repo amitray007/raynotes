@@ -60,14 +60,47 @@ void main() {
     expect(await store.watchNotes(trash: true).first, isEmpty);
   });
 
-  test('notes in the trash for 30 days are purged on open', () async {
-    final db = await newDatabaseFactoryMemory().openDatabase('old.db');
-    final first = await NotesStore.open(db, now: clock.call);
-    final note = await first.createNote();
-    await first.trashNote(note.id);
-    clock.now += const Duration(days: 31).inMilliseconds;
-    final reopened = await NotesStore.open(db, now: clock.call);
-    expect((await reopened.note(note.id))!.purged, isTrue);
+  test('only notes in the trash for 30 days are purged', () async {
+    final old = await store.createNote();
+    await store.trashNote(old.id);
+    clock.now += const Duration(days: 20).inMilliseconds;
+    final recent = await store.createNote();
+    await store.trashNote(recent.id);
+    clock.now += const Duration(days: 11).inMilliseconds;
+    await store.purgeExpiredTrash();
+    expect((await store.note(old.id))!.purged, isTrue);
+    expect((await store.note(recent.id))!.inTrash, isTrue);
+  });
+
+  test('a folder removed on another device sends its notes here to the trash', () async {
+    final folder = await store.createFolder('Shared');
+    final note = await store.createNote(folderId: folder.id);
+    clock.now = 9000;
+    final removed = folder.copyWith(removed: true, updatedAt: 9000).toJson();
+    await store.applyRemote([
+      SyncRecord(key: SyncKey(SyncKind.folder, folder.id), updatedAt: 9000, data: removed),
+    ]);
+    final moved = await store.note(note.id);
+    expect(moved!.inTrash, isTrue);
+    expect(moved.folderId, defaultFolderId);
+    expect(moved.updatedAt, 9000);
+  });
+
+  test('markAllPending queues every record', () async {
+    final note = await store.createNote();
+    for (final r in await store.pendingChanges()) {
+      await store.markSynced(r.key, r.updatedAt);
+    }
+    expect(await store.pendingChanges(), isEmpty);
+    await store.markAllPending();
+    final keys = (await store.pendingChanges()).map((r) => r.key);
+    expect(
+      keys,
+      containsAll([
+        SyncKey(SyncKind.note, note.id),
+        const SyncKey(SyncKind.folder, defaultFolderId),
+      ]),
+    );
   });
 
   test('removing a folder moves its notes to the trash in Notes', () async {

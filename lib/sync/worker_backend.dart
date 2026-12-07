@@ -15,14 +15,19 @@ class WorkerSyncBackend implements SyncBackend {
   final http.Client _client;
 
   @override
-  Future<PullPage> pull(int cursor) async {
-    final body = await _send(_client.get(_uri('v1/pull', {'since': '$cursor'}), headers: _headers));
+  Future<PullPage> pull(String cursor, {required bool rewind}) async {
+    final body = await _send(
+      _client.get(
+        _uri('v1/pull', {'since': cursor, if (rewind) 'rewind': '1'}),
+        headers: _headers,
+      ),
+    );
     return PullPage(
       records: [
         for (final r in body['records'] as List)
           SyncRecord.fromJson(Map<String, Object?>.from(r as Map)),
       ],
-      cursor: body['cursor'] as int,
+      cursor: body['cursor'] as String,
       hasMore: body['hasMore'] as bool,
     );
   }
@@ -68,6 +73,10 @@ class WorkerSyncBackend implements SyncBackend {
     if (response.statusCode != 200) {
       throw SyncException('Sync server error ${response.statusCode}.');
     }
-    return Map<String, Object?>.from(jsonDecode(response.body) as Map);
+    try {
+      return Map<String, Object?>.from(jsonDecode(response.body) as Map);
+    } on FormatException {
+      throw const SyncException('The sync server sent a reply Raynotes cannot read.');
+    }
   }
 }

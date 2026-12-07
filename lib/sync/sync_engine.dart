@@ -62,13 +62,16 @@ class SyncEngine {
     token: await _store.readMeta<String>(_tokenKey) ?? '',
   );
 
-  /// Saves new settings. A different server starts again from the beginning.
+  /// Saves new settings. A different server gets every record and is read
+  /// from the beginning.
   Future<void> saveSettings(SyncSettings next) async {
+    await _running;
     final current = await settings();
     await _store.writeMeta(_endpointKey, next.endpoint.trim());
     await _store.writeMeta(_tokenKey, next.token.trim());
     if (current.endpoint != next.endpoint.trim()) {
-      await _store.writeMeta(_cursorKey, 0);
+      await _store.writeMeta(_cursorKey, '');
+      await _store.markAllPending();
     }
     await syncNow();
   }
@@ -99,6 +102,7 @@ class SyncEngine {
     final config = await settings();
     final last = await _store.readMeta<int>(_lastSyncedKey);
     if (!config.complete) {
+      await _store.purgeExpiredTrash();
       status.value = SyncStatus(SyncPhase.off, lastSyncedAt: last);
       return;
     }
@@ -107,11 +111,16 @@ class SyncEngine {
       final backend = backendFactory(config);
       await _push(backend);
       await _pull(backend);
+      await _store.purgeExpiredTrash();
       final now = DateTime.now().millisecondsSinceEpoch;
       await _store.writeMeta(_lastSyncedKey, now);
       status.value = SyncStatus(SyncPhase.idle, lastSyncedAt: now);
     } on SyncException catch (e) {
       status.value = SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: e.message);
+    } catch (e) {
+      // A bad address or an unexpected reply must not leave the status stuck
+      // on syncing or crash the timer.
+      status.value = SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: '$e');
     }
   }
 
@@ -128,10 +137,12 @@ class SyncEngine {
   }
 
   Future<void> _pull(SyncBackend backend) async {
-    var cursor = await _store.readMeta<int>(_cursorKey) ?? 0;
+    var cursor = await _store.readMeta<String>(_cursorKey) ?? '';
+    var first = true;
     PullPage page;
     do {
-      page = await backend.pull(cursor);
+      page = await backend.pull(cursor, rewind: first);
+      first = false;
       await _store.applyRemote(page.records);
       cursor = page.cursor;
       await _store.writeMeta(_cursorKey, cursor);

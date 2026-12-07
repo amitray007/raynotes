@@ -1,0 +1,13 @@
+name = "raynotes-sync"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[r2_buckets]]
+binding = "NOTES"
+bucket_name = "raynotes"
+
+# Set the sync token with: npx wrangler secret put SYNC_TOKEN
+# Restrict browser access with ALLOWED_ORIGINS (comma-separated), for example
+# the web app's address. "*" allows any origin; the token still guards every call.
+[vars]
+ALLOWED_ORIGINS = "*"

@@ -1,22 +1,43 @@
 # Raynotes
 
 A notes app for Android and the web that looks and works like Apple Notes on iOS 27.
-Notes sync through Cloudflare R2.
+Notes live on the device and sync through your own Cloudflare R2 bucket.
 
-## Status
+## Features
 
-Scaffold only. The first work is the note editor and the folder and note list screens.
+- Folders, All Notes, Recently Deleted (kept 30 days), and tags from `#words` in the text
+- Note lists grouped by Pinned, Today, Yesterday, Previous 7 Days, Previous 30 Days, then months
+- Pin, move and delete by swiping a note, or from its long-press menu
+- Search across note text, with suggestions for checklists and pinned notes
+- Editor with Title, Heading, Subheading and Body styles, bold, italic, underline,
+  strikethrough, highlight, lists, checklists, quotes, dividers and tables
+- Copy a note as Markdown
+- Light and dark appearance, glass bars, and iOS page transitions on Android and web
 
 ## Develop
 
-Run Flutter, Dart and the Android SDK on a cloud box, not on a local Mac. Tool versions live in
-`mise.toml`.
+Run Flutter, Dart and the Android SDK on a cloud machine, not on a local Mac. Tool versions
+live in `mise.toml`.
 
 ```sh
 mise install
-mise run check   # format check, analyze, tests
-flutter run -d chrome
+mise run check            # format check, analyze, tests
+flutter run -d chrome     # add --dart-define=RAYNOTES_DEMO=true for sample notes
+cd worker && npm ci && npm run check
 ```
+
+## Sync
+
+Sync goes through a small Cloudflare Worker in `worker/` that stores one R2 object per note or
+folder. The newer edit of a note wins. To set it up:
+
+1. Create an R2 bucket named `raynotes` in your Cloudflare account.
+2. In `worker/`, run `npx wrangler secret put SYNC_TOKEN` and enter a long random token.
+3. Run `npm run deploy` and note the Worker address it prints.
+4. In the app, open Settings and enter the Worker address and the token.
+
+Set `ALLOWED_ORIGINS` in `worker/wrangler.toml` to the web app's address to stop other sites
+from calling the Worker from a browser. The token guards every request either way.
 
 ## Reference
 

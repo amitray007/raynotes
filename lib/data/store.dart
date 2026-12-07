@@ -21,7 +21,6 @@ class NotesStore {
   static Future<NotesStore> open(Database db, {Clock now = systemClock}) async {
     final store = NotesStore._(db, now);
     await store._ensureDefaultFolder();
-    await store.purgeExpiredTrash();
     return store;
   }
 
@@ -70,8 +69,8 @@ class NotesStore {
     final now = _now();
     await _db.transaction((txn) async {
       for (final note in await _notesWhere(txn, (n) => n.folderId == id)) {
-        final moved = note.visible ? note.copyWith(deletedAt: () => now, updatedAt: now) : note;
-        await _putNote(moved.copyWith(folderId: defaultFolderId), txn);
+        final moved = note.visible ? note.copyWith(deletedAt: () => now) : note;
+        await _putNote(moved.copyWith(folderId: defaultFolderId, updatedAt: now), txn);
       }
       await _putFolder(folder.copyWith(removed: true, updatedAt: now), txn);
     });
@@ -93,6 +92,9 @@ class NotesStore {
 
   Stream<List<String>> watchTags() =>
       watchNotes().map((notes) => (notes.expand((n) => n.tags).toSet().toList()..sort()));
+
+  Stream<Note?> watchNote(String id) =>
+      _notes.record(id).onSnapshot(_db).map((r) => r == null ? null : Note.fromJson(r.value));
 
   Future<Note?> note(String id) async {
     final json = await _notes.record(id).get(_db);
@@ -167,6 +169,8 @@ class NotesStore {
     }
   }
 
+  /// Purges notes that sat in Recently Deleted past the retention. With sync
+  /// on, call it only after a pull, so a restore from another device wins.
   Future<void> purgeExpiredTrash() async {
     final cutoff = _now() - trashRetention.inMilliseconds;
     for (final note in await _notesWhere(_db, (n) => n.inTrash && n.deletedAt! < cutoff)) {
@@ -204,6 +208,22 @@ class NotesStore {
     return records;
   }
 
+  /// Marks every record pending, for a first sync with a new server.
+  Future<void> markAllPending() async {
+    await _db.transaction((txn) async {
+      for (final r in await _notes.find(txn)) {
+        await _pending
+            .record(SyncKey(SyncKind.note, r.key).toString())
+            .put(txn, r.value['updatedAt'] as int);
+      }
+      for (final r in await _folders.find(txn)) {
+        await _pending
+            .record(SyncKey(SyncKind.folder, r.key).toString())
+            .put(txn, r.value['updatedAt'] as int);
+      }
+    });
+  }
+
   /// Clears a pending change unless the record changed again after [updatedAt].
   Future<void> markSynced(SyncKey key, int updatedAt) async {
     await _db.transaction((txn) async {
@@ -227,9 +247,22 @@ class NotesStore {
         await store.record(record.key.id).put(txn, record.data);
         await _pending.record(record.key.toString()).delete(txn);
         applied++;
+        if (record.key.kind == SyncKind.folder && record.data['removed'] == true) {
+          await _trashNotesLeftIn(record.key.id, txn);
+        }
       }
     });
     return applied;
+  }
+
+  /// A folder removed on another device can still hold notes this device
+  /// added; they go to Recently Deleted, as the removing device did with its own.
+  Future<void> _trashNotesLeftIn(String folderId, DatabaseClient txn) async {
+    final now = _now();
+    for (final note in await _notesWhere(txn, (n) => n.folderId == folderId)) {
+      final moved = note.visible ? note.copyWith(deletedAt: () => now) : note;
+      await _putNote(moved.copyWith(folderId: defaultFolderId, updatedAt: now), txn);
+    }
   }
 
   // Internals

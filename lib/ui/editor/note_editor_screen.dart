@@ -27,21 +27,33 @@ class NoteEditorScreen extends StatefulWidget {
   State<NoteEditorScreen> createState() => _NoteEditorScreenState();
 }
 
-class _NoteEditorScreenState extends State<NoteEditorScreen> {
+class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBindingObserver {
   EditorState? _editor;
   Note? _note;
   StreamSubscription<EditorTransactionValue>? _changes;
+  StreamSubscription<Note?>? _stored;
   Timer? _saveTimer;
   bool _dirty = false;
+  bool _saving = false;
   bool _formatOpen = false;
+  bool _loadStarted = false;
   final _scroll = ScrollController();
   late AppScope _scope;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scope = AppScope.of(context);
-    if (_note == null) _load();
+    if (!_loadStarted) {
+      _loadStarted = true;
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -51,6 +63,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       Navigator.of(context).maybePop();
       return;
     }
+    _attach(note);
+    _stored = _scope.store.watchNote(widget.noteId).listen(_onStoredNote);
+    if (widget.isNew) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _editor?.selection = Selection.collapsed(Position(path: [0]));
+      });
+    }
+  }
+
+  void _attach(Note note) {
+    _detach();
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(note.document)),
     );
@@ -60,11 +83,32 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       _note = note;
       _editor = editor;
     });
-    if (widget.isNew) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        editor.selection = Selection.collapsed(Position(path: [0]));
-      });
+  }
+
+  void _detach() {
+    _changes?.cancel();
+    _editor?.selectionNotifier.removeListener(_onSelection);
+    _editor?.dispose();
+  }
+
+  /// Shows an edit that sync brought in from another device. Unsaved local
+  /// edits win instead: they are newer and reach the server on the next push.
+  void _onStoredNote(Note? stored) {
+    final current = _note;
+    if (!mounted || stored == null || current == null || _saving) return;
+    if (!stored.visible) {
+      Navigator.of(context).maybePop();
+      return;
     }
+    final remoteIsNewer = stored.updatedAt > current.updatedAt;
+    if (remoteIsNewer && !_dirty) _attach(stored);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The OS can end the app after it leaves the foreground without disposing
+    // this screen, so unsaved edits are written now.
+    if (state != AppLifecycleState.resumed) _save();
   }
 
   void _onSelection() {
@@ -83,14 +127,20 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   Future<void> _save() async {
     final editor = _editor;
+    _saveTimer?.cancel();
     if (editor == null || !_dirty) return;
     _dirty = false;
-    final updated = await _scope.store.updateDocument(
-      widget.noteId,
-      Map<String, Object?>.from(editor.document.toJson()),
-    );
-    _scope.sync.noteLocalChange();
-    if (mounted && updated != null) setState(() => _note = updated);
+    _saving = true;
+    try {
+      final updated = await _scope.store.updateDocument(
+        widget.noteId,
+        Map<String, Object?>.from(editor.document.toJson()),
+      );
+      _scope.sync.noteLocalChange();
+      if (mounted && updated != null) setState(() => _note = updated);
+    } finally {
+      _saving = false;
+    }
   }
 
   /// Saves pending edits; an empty note is discarded, as Notes does.
@@ -114,10 +164,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _flushOnExit();
-    _changes?.cancel();
-    _editor?.selectionNotifier.removeListener(_onSelection);
-    _editor?.dispose();
+    _stored?.cancel();
+    _detach();
     _scroll.dispose();
     super.dispose();
   }
@@ -237,8 +287,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     switch (choice) {
       case 'pin':
         await togglePin(context, note);
-        _note = await _scope.store.note(note.id);
-        setState(() {});
+        final updated = await _scope.store.note(note.id);
+        if (mounted && updated != null) setState(() => _note = updated);
       case 'move':
         await moveNoteToFolder(context, note);
       case 'markdown':

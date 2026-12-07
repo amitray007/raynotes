@@ -1,6 +1,6 @@
 # Raynotes agent notes
 
-Check command: `mise run check`.
+Check command: `mise run check` for the app; `npm run check` in `worker/` for the sync Worker.
 
 - Run Flutter, Dart, the Android SDK and emulators on a cloud box only. Never install or run
   them on Amit's Mac.
@@ -10,3 +10,5 @@ Check command: `mise run check`.
   open-source icons.
 - Keep sync behind one interface. Cloudflare R2 is the first backend; another backend must not
   change the editor or the screens.
+- Keep the sync protocol in step on both sides: `lib/sync/` (Dart client) and `worker/src/`
+  (Worker). `test/integration/` runs one against the other; CI starts a local Worker for it.
