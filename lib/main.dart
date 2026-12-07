@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cryptography_flutter/cryptography_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -39,9 +40,7 @@ Future<void> _initialize() async {
 
 Future<void> _launch(NotesStore store) async {
   final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  final initialLock = kIsWeb ? Future<bool?>.value() : store.appLock();
-  final initialDisplay = await store.watchDisplayPreferences().first;
-  final appLocked = await initialLock;
+  final initial = await store.startupPreferences(readAppLock: !kIsWeb);
   if (benchEnabled) markStartup('preferences_ready');
   final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
@@ -51,8 +50,8 @@ Future<void> _launch(NotesStore store) async {
       store: store,
       sync: sync,
       locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
-      initialDisplay: initialDisplay,
-      initialAppLock: appLocked,
+      initialDisplay: initial.display,
+      initialAppLock: initial.appLock,
       androidEntries: android,
     ),
   );
@@ -60,43 +59,48 @@ Future<void> _launch(NotesStore store) async {
   unawaited(
     afterFirstFrame(() async {
       if (benchEnabled) markStartup('post_framework_frame');
-      // The first framework frame can finish while the raster thread still
-      // draws it. Allow time for that draw before warming the shaders.
-      // CanvasKit can leave its timings buffered when the first page is idle.
-      await WidgetsBinding.instance.waitUntilFirstFrameRasterized.timeout(
-        Duration(seconds: android ? 5 : 1),
-        onTimeout: () {},
-      );
-      unawaited(LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true));
-      if (!benchEnabled && demoMode) await seedDemoNotes(store);
-      if (!benchEnabled && !demoMode) {
-        unawaited(_showWelcome(store, sync));
-        if (android) unawaited(_startLocalBackups(store));
+      final rasterized = WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+      // CanvasKit can buffer timing feedback while the first page is idle.
+      if (kIsWeb) {
+        await rasterized.timeout(const Duration(seconds: 1), onTimeout: () {});
+      } else {
+        await rasterized;
       }
-      await sync.start();
+      await Future.wait([
+        _whenIdle('warm shaders', () => LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true)),
+        if (android) _whenIdle('clean attachment cache', attachmentOpens.clearStale),
+        if (!benchEnabled && !demoMode) _whenIdle('open Welcome', () => _showWelcome(store, sync)),
+        if (!benchEnabled && !demoMode && android)
+          _whenIdle('start local backups', () => _startLocalBackups(store)),
+        _whenIdle('start sync', () async {
+          if (!benchEnabled && demoMode) await seedDemoNotes(store);
+          await sync.start();
+        }),
+      ]);
     }),
   );
 }
 
+Future<void> _whenIdle(String operation, Future<void> Function() start) =>
+    SchedulerBinding.instance.scheduleTask(() async {
+      try {
+        await start();
+      } catch (error) {
+        debugPrint('Couldn’t $operation: ${error.runtimeType}');
+      }
+    }, Priority.idle);
+
 Future<void> _showWelcome(NotesStore store, SyncEngine sync) async {
-  try {
-    if (!await store.welcomeNeeded()) return;
-    await onboarding.loadLibrary();
-    final navigator = raynotesNavigator;
-    if (navigator == null) return;
-    await onboarding.showWelcome(navigator, store, onSeeded: sync.noteLocalChange);
-  } catch (error) {
-    debugPrint('Couldn’t open Welcome: ${error.runtimeType}');
-  }
+  if (!await store.welcomeNeeded()) return;
+  await onboarding.loadLibrary();
+  final navigator = raynotesNavigator;
+  if (navigator == null) return;
+  await onboarding.showWelcome(navigator, store, onSeeded: sync.noteLocalChange);
 }
 
 Future<void> _startLocalBackups(NotesStore store) async {
-  try {
-    await backups.loadLibrary();
-    backups.localBackups(store).startAutomatic();
-  } catch (error) {
-    debugPrint('Couldn’t start local backups: ${error.runtimeType}');
-  }
+  await backups.loadLibrary();
+  backups.localBackups(store).startAutomatic();
 }
 
 /// Queues work after the first framework frame, even if the page remains idle.

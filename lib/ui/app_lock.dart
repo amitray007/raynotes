@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
@@ -54,41 +56,47 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   late bool _locked = !kIsWeb && (widget.initiallyEnabled ?? true);
   bool _asking = false;
   DateTime? _leftAt;
+  StreamSubscription<bool>? _lockSetting;
+  StreamSubscription<AppLockDelay>? _lockDelay;
 
   @override
   void initState() {
     super.initState();
     if (kIsWeb) return;
     WidgetsBinding.instance.addObserver(this);
-    widget.store.watchAppLock().listen((on) {
-      if (!mounted || (on == _enabled && (on || !_locked))) return;
-      setState(() {
-        _enabled = on;
-        if (!on) _locked = false;
-      });
-    });
-    widget.store.watchAppLockDelay().listen((delay) => _delay = delay);
-    if (widget.initiallyEnabled != null) {
-      if (_locked) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _locked) _unlock();
-        });
-      }
-      return;
-    }
-    widget.store.appLock().then((on) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      setState(() {
-        _enabled = on;
-        _locked = on;
+      _lockSetting = widget.store.watchAppLock().listen((on) {
+        if (on == _enabled && (on || !_locked)) return;
+        setState(() {
+          _enabled = on;
+          if (!on) _locked = false;
+        });
       });
-      if (on) _unlock();
+      _lockDelay = widget.store.watchAppLockDelay().listen((delay) => _delay = delay);
+      if (widget.initiallyEnabled == null) {
+        unawaited(_readInitialLock());
+      } else if (_locked) {
+        unawaited(_unlock());
+      }
     });
+  }
+
+  Future<void> _readInitialLock() async {
+    final on = await widget.store.appLock();
+    if (!mounted) return;
+    setState(() {
+      _enabled = on;
+      _locked = on;
+    });
+    if (on) await _unlock();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_lockSetting?.cancel());
+    unawaited(_lockDelay?.cancel());
     super.dispose();
   }
 

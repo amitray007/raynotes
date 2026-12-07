@@ -17,7 +17,7 @@ class AttachmentFileProvider : FileProvider()
 internal class AttachmentOpens(private val activity: Activity) {
     private data class Export(val file: File, val expiry: Runnable, val result: MethodChannel.Result)
 
-    private val root = File(activity.cacheDir, "attachment-opens")
+    private val root by lazy { File(activity.cacheDir, "attachment-opens") }
     private val authority = "${activity.packageName}.attachments"
     private val handler = Handler(Looper.getMainLooper())
     private val exports = mutableMapOf<Uri, Export>()

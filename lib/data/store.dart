@@ -29,6 +29,12 @@ typedef NoteCounts = ({
 
 typedef NotePasswordState = ({Map<String, Object?>? check, int? updatedAt});
 
+typedef BackupRows = ({
+  List<Map<String, Object?>> folders,
+  List<Map<String, Object?>> notes,
+  Map<String, Object?> settings,
+});
+
 bool samePasswordState(NotePasswordState a, NotePasswordState b) =>
     a.updatedAt == b.updatedAt &&
     (a.updatedAt == null ? sameNoteLockKey(a.check, b.check) : mapEquals(a.check, b.check));
@@ -677,24 +683,26 @@ class NotesStore {
     final filter = Filter.and([Filter.notNull('deletedAt'), match]);
     final removed = await _purgeFolders(txn, filter);
     final now = _now();
-    for (final row in await _notes.find(
+    final notes = await _notes.find(
       txn,
       finder: Finder(filter: Filter.and([filter, Filter.notEquals('purged', true)])),
-    )) {
+    );
+    await _forTrashRows(notes, (row) async {
       final note = Note.fromJson(row.value);
-      if (keepEditsAfter != null && note.editedAt > keepEditsAfter) continue;
+      if (keepEditsAfter != null && note.editedAt > keepEditsAfter) return;
       await _putNote(_purgedNote(note).copyWith(updatedAt: _nextVersion(now, note.updatedAt)), txn);
-    }
+    });
     await _separateTrashNotes(txn, removed);
   }
 
   Future<List<String>> _purgeFolders(DatabaseClient txn, Filter filter) async {
     final now = _now();
     final removed = <String>[];
-    for (final row in await _folders.find(
+    final folders = await _folders.find(
       txn,
       finder: Finder(filter: Filter.and([filter, Filter.notEquals('removed', true)])),
-    )) {
+    );
+    await _forTrashRows(folders, (row) async {
       final folder = Folder.fromJson(row.value);
       removed.add(folder.id);
       await _putFolder(
@@ -706,22 +714,33 @@ class NotesStore {
         ),
         txn,
       );
-    }
+    });
     return removed;
   }
 
   Future<void> _separateTrashNotes(DatabaseClient txn, List<String> roots) async {
     if (roots.isEmpty) return;
-    for (final row in await _notes.find(
+    final notes = await _notes.find(
       txn,
       finder: Finder(
         filter: Filter.and([Filter.inList('trashRootId', roots), Filter.notEquals('purged', true)]),
       ),
-    )) {
+    );
+    await _forTrashRows(notes, (row) async {
       final note = Note.fromJson(row.value);
       // The folder tombstone already syncs this change. Keep the note version
       // so an explicit note tombstone can still apply when it arrives.
       await _notes.record(note.id).put(txn, _standaloneTrashNote(note).toJson());
+    });
+  }
+
+  // Keep the folder and note tombstones atomic while letting frames run
+  // between groups of writes.
+  Future<void> _forTrashRows<T>(List<T> rows, Future<void> Function(T row) apply) async {
+    const rowsPerChunk = 32;
+    for (var i = 0; i < rows.length; i++) {
+      if (i > 0 && i % rowsPerChunk == 0) await Future<void>.delayed(Duration.zero);
+      await apply(rows[i]);
     }
   }
 
@@ -748,6 +767,19 @@ class NotesStore {
   }
 
   // Backup
+
+  /// Stored records for encoding a backup outside the UI isolate.
+  Future<BackupRows> backupRows() async => (
+    folders: [for (final row in await _folders.find(_db)) row.value],
+    notes: [
+      for (final row in await _notes.find(
+        _db,
+        finder: Finder(filter: Filter.notEquals('purged', true)),
+      ))
+        row.value,
+    ],
+    settings: await metaEntries('pref.'),
+  );
 
   /// Every folder, removed ones included, for a backup.
   Future<List<Folder>> allFolders() async =>
@@ -798,6 +830,14 @@ class NotesStore {
   // Settings and sync state
 
   Future<T?> readMeta<T>(String key) async => await _meta.record(key).get(_db) as T?;
+
+  Future<Map<String, Object?>> readMetaEntries(List<String> keys) async {
+    final rows = await _meta.records(keys).getSnapshots(_db);
+    return {
+      for (final row in rows)
+        if (row != null) row.key: row.value,
+    };
+  }
 
   Stream<Map<String, Object?>> watchMetaEntries(List<String> keys) => _meta
       .query(finder: Finder(filter: Filter.inList(Field.key, keys)))

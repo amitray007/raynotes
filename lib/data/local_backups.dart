@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -129,13 +130,17 @@ class LocalBackups {
       }
     }
 
-    AppLifecycleListener(onResume: check);
+    void checkWhenIdle() {
+      unawaited(SchedulerBinding.instance.scheduleTask(check, Priority.idle));
+    }
+
+    AppLifecycleListener(onResume: checkWhenIdle);
     _store.watchBackupSchedule().distinct().listen((value) {
       schedule = value;
       timer?.cancel();
       if (value != BackupSchedule.off) {
-        unawaited(check());
-        timer = Timer.periodic(const Duration(minutes: 15), (_) => unawaited(check()));
+        checkWhenIdle();
+        timer = Timer.periodic(const Duration(minutes: 15), (_) => checkWhenIdle());
       }
     });
   }

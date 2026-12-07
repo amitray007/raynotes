@@ -29,6 +29,7 @@ void main() {
   for (final outcome in [true, false, null]) {
     test('attachment open removes the plaintext copy after viewer result $outcome', () async {
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'clearStaleAttachments') return null;
         expect(call.method, 'openAttachment');
         final file = File(call.arguments as String);
         expect(file.path, endsWith('/example.txt'));
@@ -47,11 +48,40 @@ void main() {
     });
   }
 
+  test('an export waits for the startup cleanup before writing a copy', () async {
+    final cleaning = Completer<void>();
+    final releaseCleanup = Completer<void>();
+    final old = await File('${cache.path}/attachment-opens/open-old/example.txt')
+        .create(recursive: true);
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'clearStaleAttachments') {
+        cleaning.complete();
+        await releaseCleanup.future;
+        await old.parent.delete(recursive: true);
+        return null;
+      }
+      expect(call.method, 'openAttachment');
+      expect(await File(call.arguments as String).readAsBytes(), bytes);
+      return true;
+    });
+
+    final cleanup = attachments.clearStale();
+    await cleaning.future;
+    final opening = attachments.open('example.txt', bytes);
+    expect(await files(), hasLength(2));
+    releaseCleanup.complete();
+    await cleanup;
+    expect(await opening, isTrue);
+    expect(await files(), isEmpty);
+  });
+
   test('relock asks Android to revoke open grants and drops the copy', () async {
     final opened = Completer<void>();
     final closed = Completer<bool>();
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
+        case 'clearStaleAttachments':
+          return null;
         case 'openAttachment':
           expect(await File(call.arguments as String).readAsBytes(), bytes);
           opened.complete();
@@ -76,10 +106,12 @@ void main() {
     final directory = Completer<Directory>();
     attachments = AttachmentOpens(cacheDirectory: () => directory.future);
     messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'clearStaleAttachments') return null;
       expect(call.method, 'closeAttachments');
       return null;
     });
     final opening = attachments.open('example.txt', bytes);
+    await attachments.clearStale();
     await attachments.closeAll();
     directory.complete(cache);
     expect(await opening, isTrue);

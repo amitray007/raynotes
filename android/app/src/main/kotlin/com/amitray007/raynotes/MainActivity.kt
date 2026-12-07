@@ -22,7 +22,6 @@ class MainActivity : FlutterFragmentActivity() {
             @Suppress("DEPRECATION")
             savedInstanceState?.getParcelableArrayList<Intent>("entries")?.let(entries::addAll)
         }
-        attachmentOpens.clearStale()
         super.onCreate(savedInstanceState)
     }
 
@@ -63,6 +62,16 @@ class MainActivity : FlutterFragmentActivity() {
                                 runOnUiThread { result.success(entry) }
                             } catch (e: Exception) {
                                 runOnUiThread { result.error("share", "Couldn’t read this share", null) }
+                            }
+                        }
+                    }
+                    "clearStaleAttachments" -> reader.execute {
+                        try {
+                            attachmentOpens.clearStale()
+                            runOnUiThread { result.success(null) }
+                        } catch (_: Exception) {
+                            runOnUiThread {
+                                result.error("attachment", "Couldn’t clean up old attachments", null)
                             }
                         }
                     }

@@ -67,9 +67,13 @@ class RaynotesApp extends StatefulWidget {
 class _RaynotesAppState extends State<RaynotesApp> {
   late var _display = _watchDisplay();
 
-  Stream<DisplayPreferences> _watchDisplay() => widget.store.watchDisplayPreferences().skipWhile(
-    (settings) => settings == widget.initialDisplay,
-  );
+  Stream<DisplayPreferences> _watchDisplay() {
+    final store = widget.store;
+    final initial = widget.initialDisplay;
+    return Stream<void>.fromFuture(WidgetsBinding.instance.endOfFrame).asyncExpand(
+      (_) => store.watchDisplayPreferences().skipWhile((settings) => settings == initial),
+    );
+  }
 
   @override
   void didUpdateWidget(RaynotesApp oldWidget) {

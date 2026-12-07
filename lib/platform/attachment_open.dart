@@ -15,9 +15,24 @@ class AttachmentOpens {
   final Future<Directory> Function() cacheDirectory;
   final MethodChannel channel;
   int _generation = 0;
+  Future<void>? _cleanup;
+
+  Future<void> clearStale() => _cleanup ??= _clearStale();
+
+  Future<void> _clearStale() async {
+    try {
+      await channel.invokeMethod<void>('clearStaleAttachments');
+    } catch (_) {
+      _cleanup = null;
+      rethrow;
+    }
+  }
 
   Future<bool> open(String name, Uint8List bytes) async {
     final generation = _generation;
+    // Cleanup can delete any old export, so finish before creating a new one.
+    await clearStale();
+    if (generation != _generation) return true;
     final cache = await cacheDirectory();
     final root = await Directory('${cache.path}/attachment-opens').create();
     if (generation != _generation) return true;

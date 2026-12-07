@@ -18,21 +18,21 @@ String backupFileName(DateTime day) {
 
 /// A backup as JSON text. Photos live inside note documents as base64, so they
 /// travel with their notes. A locked note stays sealed: only its envelope is stored.
-Future<String> createBackup(NotesStore store, {required DateTime now}) async {
-  final backup = {
-    'format': _format,
-    'version': _version,
-    'exportedAt': now.toUtc().toIso8601String(),
-    'folders': [for (final f in await store.allFolders()) f.toJson()],
-    'notes': [for (final n in await store.allNotes()) n.toJson()],
-    // App Lock belongs to a device: its biometrics may not exist on another.
-    'settings': {
-      for (final e in (await store.metaEntries('pref.')).entries)
-        if (!e.key.startsWith('pref.appLock')) e.key: e.value,
-    },
-  };
-  return compute(jsonEncode, backup);
-}
+Future<String> createBackup(NotesStore store, {required DateTime now}) async =>
+    compute(_encodeBackup, (now: now, rows: await store.backupRows()));
+
+String _encodeBackup(({DateTime now, BackupRows rows}) input) => jsonEncode({
+  'format': _format,
+  'version': _version,
+  'exportedAt': input.now.toUtc().toIso8601String(),
+  'folders': [for (final folder in input.rows.folders) Folder.fromJson(folder).toJson()],
+  'notes': [for (final note in input.rows.notes) Note.fromJson(note).toJson()],
+  // App Lock belongs to a device: its biometrics may not exist on another.
+  'settings': {
+    for (final entry in input.rows.settings.entries)
+      if (!entry.key.startsWith('pref.appLock')) entry.key: entry.value,
+  },
+});
 
 /// Reads a backup and merges it into [store]: by id, the newer version wins.
 /// Returns how many records changed. Throws a [FormatException] when [text] is not a Raynotes backup.

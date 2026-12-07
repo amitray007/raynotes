@@ -98,25 +98,37 @@ const DisplayPreferences defaultDisplayPreferences = (
   adaptiveGlassFrosted: null,
 );
 
+const _displayKeys = [
+  _themeModeKey,
+  _accentKey,
+  _glassStyleKey,
+  _reduceTransparencyKey,
+  _adaptiveGlassKey,
+];
+
+DisplayPreferences _displayPreferences(Map<String, Object?> values) => (
+  mode: _enumFrom(ThemeMode.values, values[_themeModeKey] as String?, ThemeMode.system),
+  accent: _accentFrom(values[_accentKey]),
+  glass: _glassStyleFrom(values[_glassStyleKey] as String?),
+  reduceTransparency: values[_reduceTransparencyKey] == true,
+  adaptiveGlassFrosted: values[_adaptiveGlassKey] as bool?,
+);
+
 extension Preferences on NotesStore {
+  Future<({DisplayPreferences display, bool? appLock})> startupPreferences({
+    required bool readAppLock,
+  }) async {
+    final values = await readMetaEntries(
+      readAppLock ? [..._displayKeys, _appLockKey] : _displayKeys,
+    );
+    return (
+      display: _displayPreferences(values),
+      appLock: readAppLock ? (values[_appLockKey] as bool? ?? false) : null,
+    );
+  }
+
   Stream<DisplayPreferences> watchDisplayPreferences() =>
-      watchMetaEntries(const [
-            _themeModeKey,
-            _accentKey,
-            _glassStyleKey,
-            _reduceTransparencyKey,
-            _adaptiveGlassKey,
-          ])
-          .map(
-            (values) => (
-              mode: _enumFrom(ThemeMode.values, values[_themeModeKey] as String?, ThemeMode.system),
-              accent: _accentFrom(values[_accentKey]),
-              glass: _glassStyleFrom(values[_glassStyleKey] as String?),
-              reduceTransparency: values[_reduceTransparencyKey] == true,
-              adaptiveGlassFrosted: values[_adaptiveGlassKey] as bool?,
-            ),
-          )
-          .distinct();
+      watchMetaEntries(_displayKeys).map(_displayPreferences).distinct();
 
   Stream<NoteSort> watchSort() => watchMeta<String>(_sortKey).map(_sortFrom);
 
