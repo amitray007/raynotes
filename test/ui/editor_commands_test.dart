@@ -1,6 +1,7 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/ui/editor/editor_commands.dart';
+import 'package:raynotes/ui/editor/editor_shortcuts.dart';
 import 'package:raynotes/ui/editor/markdown.dart';
 
 EditorState editorWith(String text) =>
@@ -83,5 +84,32 @@ void main() {
     final plain = editorWith('a');
     plain.selection = Selection.collapsed(Position(path: [0], offset: 1));
     expect(await event.handler(plain), isFalse);
+  });
+
+  test('Mark as Checked ticks selected items, then unticks them', () async {
+    final editor = EditorState(
+      document: Document.blank()
+        ..insert(
+          [0],
+          [todoListNode(checked: false, text: 'Milk'), todoListNode(checked: true, text: 'Eggs')],
+        ),
+    );
+    editor.selection = Selection(
+      start: Position(path: [0]),
+      end: Position(path: [1], offset: 2),
+    );
+    bool checked(int i) => editor.getNodeAtPath([i])!.attributes['checked'] == true;
+    await toggleChecked(editor);
+    expect([checked(0), checked(1)], [true, true]);
+    await toggleChecked(editor);
+    expect([checked(0), checked(1)], [false, false]);
+  });
+
+  test('every Notes shortcut uses key names the editor knows', () {
+    for (final event in notesCommandShortcuts(onLink: () {})) {
+      for (final binding in event.keybindings) {
+        expect(() => binding.keyCode, returnsNormally, reason: event.key);
+      }
+    }
   });
 }

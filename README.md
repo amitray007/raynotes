@@ -17,6 +17,23 @@ Notes live on the device and sync through your own Cloudflare R2 bucket.
 - Copy a note as Markdown
 - Light and dark appearance, glass bars, and iOS page transitions on Android and web
 
+## Keyboard shortcuts
+
+On a Mac use Command; elsewhere use Control. Browsers keep some keys, such as Command-N, for
+themselves.
+
+| Keys | Action |
+| --- | --- |
+| Command-N | New note |
+| Command-F | Search |
+| Command-K | Add or edit a link |
+| Shift-Command-T / H / J / B / M | Title, Heading, Subheading, Body, Monostyled |
+| Shift-Command-L | Checklist |
+| Shift-Command-U | Mark as checked |
+| Shift-Command-7 / 9 | Bulleted list, numbered list |
+| Command-' | Block quote |
+| Command-B / I / U | Bold, italic, underline |
+
 ## Install
 
 Each `v*` tag builds a signed APK and a web build and attaches them to a

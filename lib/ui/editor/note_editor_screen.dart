@@ -13,6 +13,7 @@ import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
 import 'attachments.dart';
 import 'editor_commands.dart';
+import 'editor_shortcuts.dart';
 import 'editor_style.dart';
 import 'editor_toolbar.dart';
 import 'links.dart';
@@ -203,6 +204,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       scrollController: _scroll,
                     ),
                     editorStyle: notesEditorStyle(colors, links: notesLinkDecorator()),
+                    commandShortcutEvents: notesCommandShortcuts(
+                      onLink: () => editLinkAtSelection(context, editor),
+                    ),
                     characterShortcutEvents: [
                       quickNoteLinkEvent(
                         () => editLinkAtSelection(
