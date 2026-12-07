@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show max;
 
@@ -23,6 +24,12 @@ typedef NoteCounts = ({
   Map<String, int> byFolder,
   List<String> tags,
 });
+
+typedef NotePasswordState = ({Map<String, Object?>? check, int? updatedAt});
+
+bool samePasswordState(NotePasswordState a, NotePasswordState b) =>
+    a.updatedAt == b.updatedAt &&
+    (a.updatedAt == null ? sameNoteLockKey(a.check, b.check) : mapEquals(a.check, b.check));
 
 typedef Clock = int Function();
 int systemClock() => DateTime.now().millisecondsSinceEpoch;
@@ -387,9 +394,11 @@ class NotesStore {
     bool edited = true,
     Note? expected,
     Map<String, Object?>? expectedLock,
+    NotePasswordState? expectedPassword,
   }) => _update(
     id,
     edited: edited,
+    expectedPassword: expectedPassword,
     where: (note) {
       if (expectedLock != null && !sameNoteLockKey(expectedLock, note.lock)) return false;
       if (expected == null) return true;
@@ -410,37 +419,123 @@ class NotesStore {
   );
 
   /// Removes the lock and stores [document] in the clear again.
-  Future<Note?> removeLock(String id, Map<String, Object?> document, {bool edited = true}) =>
-      _update(id, edited: edited, (note) {
-        final text = readNoteText(document);
-        return note.copyWith(
-          lock: () => null,
-          document: document,
-          title: text.title,
-          preview: text.preview,
-          plainText: text.plainText,
-          tags: text.tags,
-        );
-      });
+  Future<Note?> removeLock(
+    String id,
+    Map<String, Object?> document, {
+    bool edited = true,
+    Note? expected,
+  }) => _update(
+    id,
+    edited: edited,
+    where: (note) =>
+        expected == null ||
+        (note.visible &&
+            note.updatedAt == expected.updatedAt &&
+            mapEquals(note.lock, expected.lock)),
+    (note) => _withDocument(note, document).copyWith(lock: () => null),
+  );
 
-  Future<List<Note>> lockedNotes() => _notesWhere(_db, (n) => n.locked && !n.purged);
+  Finder _lockedFinder({int? limit}) => Finder(
+    limit: limit,
+    filter: Filter.and([Filter.notNull('lock'), Filter.notEquals('purged', true)]),
+    sortOrders: [SortOrder('updatedAt', false), SortOrder(Field.key)],
+  );
 
-  /// Any locked note, to check the notes password against.
-  Future<Note?> anyLockedNote() async => (await lockedNotes()).firstOrNull;
+  Future<List<Note>> lockedNotes() => _lockedNotes(_db);
 
-  /// Swaps the envelopes of locked notes, keyed by note id, in one transaction.
-  /// A password change is not an edit: titles and Date Edited stay.
-  Future<void> replaceLocks(
-    Map<String, Map<String, Object?>> envelopes, {
-    Map<String, Object?>? passwordCheck,
-  }) => _db.transaction((txn) async {
-    if (passwordCheck != null) await _meta.record(notePasswordCheckKey).put(txn, passwordCheck);
-    final now = _now();
-    for (final entry in envelopes.entries) {
-      final json = await _notes.record(entry.key).get(txn);
-      if (json == null) continue;
-      await _putNote(Note.fromJson(json).copyWith(lock: () => entry.value, updatedAt: now), txn);
+  Future<List<Note>> _lockedNotes(DatabaseClient client) async => (await _notes.find(
+    client,
+    finder: _lockedFinder(),
+  )).map((r) => Note.fromJson(r.value)).toList();
+
+  Future<Note?> anyLockedNote() async {
+    final latest = await _notes.findFirst(_db, finder: _lockedFinder());
+    return latest == null ? null : Note.fromJson(latest.value);
+  }
+
+  Future<NotePasswordState> notePasswordState() => _passwordState(_db);
+
+  Future<NotePasswordState> _passwordState(DatabaseClient client) async {
+    final data = (await _meta.record(notePasswordCheckKey).get(client) as Map?)
+        ?.cast<String, Object?>();
+    if (data?['updatedAt'] case final int version) {
+      return (check: (data!['check'] as Map).cast<String, Object?>(), updatedAt: version);
     }
+    // Legacy devices stored setup locally and synced only the note envelopes.
+    final latest = await _notes.findFirst(client, finder: _lockedFinder());
+    return (
+      check: (latest?.value['lock'] as Map?)?.cast<String, Object?>() ?? data,
+      updatedAt: null,
+    );
+  }
+
+  Stream<NotePasswordState> watchNotePasswordState() => Stream<void>.multi((events) {
+    final meta = watchMeta<Object?>(notePasswordCheckKey).listen((_) => events.add(null));
+    final legacy = _notes
+        .query(finder: _lockedFinder(limit: 1))
+        .onSnapshots(_db)
+        .listen((_) => events.add(null));
+    events.onCancel = () async {
+      await meta.cancel();
+      await legacy.cancel();
+    };
+  }).asyncMap((_) => notePasswordState()).distinct(samePasswordState);
+
+  Future<({NotePasswordState password, List<Note> notes})> lockSnapshot() => _db.transaction(
+    (txn) async => (password: await _passwordState(txn), notes: await _lockedNotes(txn)),
+  );
+
+  /// Sets the check after setup or after verifying a legacy password.
+  Future<NotePasswordState?> savePasswordCheck(
+    NotePasswordState expected,
+    Map<String, Object?> check,
+  ) => _db.transaction((txn) async {
+    if (!samePasswordState(expected, await _passwordState(txn))) return null;
+    return _putPasswordCheck(txn, check, expected.updatedAt);
+  });
+
+  Future<NotePasswordState> _putPasswordCheck(
+    DatabaseClient txn,
+    Map<String, Object?> check,
+    int? previousVersion,
+  ) async {
+    final version = _nextVersion(_now(), previousVersion ?? 0);
+    await _meta.record(notePasswordCheckKey).put(txn, {'updatedAt': version, 'check': check});
+    await _pending.record(notePasswordSyncKey.toString()).put(txn, version);
+    return (check: check, updatedAt: version);
+  }
+
+  /// Replaces exactly the locked notes that were read for password rotation.
+  /// Date Edited, titles and the rest of the note metadata stay unchanged.
+  Future<NotePasswordState?> replaceLocks({
+    required NotePasswordState expectedPassword,
+    required List<Note> expectedNotes,
+    required Map<String, Map<String, Object?>> envelopes,
+    required Map<String, Object?> passwordCheck,
+  }) => _db.transaction((txn) async {
+    if (!samePasswordState(expectedPassword, await _passwordState(txn))) return null;
+    final notes = await _lockedNotes(txn);
+    if (notes.length != expectedNotes.length) return null;
+    final expectedById = {for (final note in expectedNotes) note.id: note};
+    for (final note in notes) {
+      final expected = expectedById[note.id];
+      if (expected?.updatedAt != note.updatedAt ||
+          !mapEquals(expected?.lock, note.lock) ||
+          !envelopes.containsKey(note.id)) {
+        return null;
+      }
+    }
+    final now = _now();
+    for (final note in notes) {
+      await _putNote(
+        note.copyWith(
+          lock: () => envelopes[note.id]!,
+          updatedAt: _nextVersion(now, note.updatedAt),
+        ),
+        txn,
+      );
+    }
+    return _putPasswordCheck(txn, passwordCheck, expectedPassword.updatedAt);
   });
 
   /// Note Options. Not a content edit, so Date Edited stays.
@@ -667,23 +762,33 @@ class NotesStore {
       _meta.record(key).onSnapshot(_db).map((r) => r?.value as T?);
 
   /// Local changes not yet confirmed by the sync backend.
-  Future<List<SyncRecord>> pendingChanges() async {
+  Future<List<SyncRecord>> pendingChanges() => _db.transaction((txn) async {
     final records = <SyncRecord>[];
-    for (final entry in await _pending.find(_db)) {
+    // Read the check and its notes from one snapshot. Push the check first,
+    // even across batches.
+    final pending = await _pending.find(txn, finder: Finder(sortOrders: [SortOrder(Field.key)]));
+    for (final entry in pending) {
       final key = SyncKey.parse(entry.key);
-      final json = key.kind == SyncKind.note
-          ? await _notes.record(key.id).get(_db)
-          : await _folders.record(key.id).get(_db);
+      final json = switch (key.kind) {
+        SyncKind.note => await _notes.record(key.id).get(txn),
+        SyncKind.folder => await _folders.record(key.id).get(txn),
+        SyncKind.lock =>
+          (await _meta.record(notePasswordCheckKey).get(txn) as Map?)?.cast<String, Object?>(),
+      };
       if (json != null) {
         records.add(SyncRecord(key: key, updatedAt: json['updatedAt'] as int, data: json));
       }
     }
     return records;
-  }
+  });
 
   /// Marks every record pending, for a first sync with a new server.
   Future<void> markAllPending() async {
     await _db.transaction((txn) async {
+      final check = await _passwordState(txn);
+      if (check.updatedAt case final int version) {
+        await _pending.record(notePasswordSyncKey.toString()).put(txn, version);
+      }
       for (final r in await _notes.find(txn)) {
         await _pending
             .record(SyncKey(SyncKind.note, r.key).toString())
@@ -717,6 +822,12 @@ class NotesStore {
     final affected = reconcileAfterPull ?? ChangedFolders();
     await _db.transaction((txn) async {
       for (final record in records) {
+        if (record.key.kind == SyncKind.lock) {
+          if (record.key == notePasswordSyncKey && await _applyPasswordCheck(txn, record)) {
+            applied++;
+          }
+          continue;
+        }
         // Keep ids even on a replay after a pull was interrupted between pages.
         affected.include(record);
         final store = record.key.kind == SyncKind.note ? _notes : _folders;
@@ -730,6 +841,24 @@ class NotesStore {
       if (reconcileAfterPull == null) await _reconcileFolders(affected, txn);
     });
     return applied;
+  }
+
+  Future<bool> _applyPasswordCheck(DatabaseClient txn, SyncRecord record) async {
+    final local = await _passwordState(txn);
+    final check = (record.data['check'] as Map).cast<String, Object?>();
+    final version = local.updatedAt;
+    if (version != null &&
+        (version > record.updatedAt ||
+            (version == record.updatedAt &&
+                (local.check!['salt'] as String).compareTo(check['salt'] as String) >= 0))) {
+      return false;
+    }
+    await _meta.record(notePasswordCheckKey).put(txn, {
+      'updatedAt': record.updatedAt,
+      'check': check,
+    });
+    await _pending.record(notePasswordSyncKey.toString()).delete(txn);
+    return true;
   }
 
   Future<void> reconcileFolders(ChangedFolders ids) =>
@@ -833,6 +962,7 @@ class NotesStore {
     Note? Function(Note) change, {
     bool edited = false,
     bool Function(Note)? where,
+    NotePasswordState? expectedPassword,
   }) async {
     Note? updated;
     await _db.transaction((txn) async {
@@ -840,6 +970,10 @@ class NotesStore {
       if (json == null) return;
       final note = Note.fromJson(json);
       if (where != null && !where(note)) return;
+      if (expectedPassword != null &&
+          !samePasswordState(expectedPassword, await _passwordState(txn))) {
+        return;
+      }
       final now = _now();
       final changed = change(note);
       if (changed == null) return;

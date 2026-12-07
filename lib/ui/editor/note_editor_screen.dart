@@ -144,7 +144,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (document == null && ask && mounted) {
       final password = await askNotesPassword(context);
       if (password == null || !mounted) return;
-      key = await locker.unlock(envelope, password);
+      key = await locker.unlock(envelope, password, store: _scope.store);
       if (key == null) {
         if (mounted) await showWrongPassword(context);
         return;
@@ -736,41 +736,44 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   Future<void> _lockNote() async {
     if (!await ensureNotesPassword(context) || !mounted) return;
-    final key = await _scope.locker.newKey();
-    await _setLock(key);
+    await _setLock(remove: false);
   }
 
-  Future<void> _setLock(NoteKey? key) async {
+  Future<void> _setLock({required bool remove}) async {
     await _rewriteInFlight;
     await _save();
     final editor = _editor;
-    if (!mounted || editor == null || _saveInFlight != null) return;
+    final note = _note;
+    if (!mounted || editor == null || note == null || _saveInFlight != null) return;
     _saveTimer?.cancel();
+    final wasDirty = _dirty;
     _dirty = false;
-    final write = _persistLock(editor, key);
+    final write = _persistLock(editor, note, remove: remove);
     _saveInFlight = write;
     try {
-      await write;
+      if (!await write && identical(editor, _editor)) _dirty = _dirty || wasDirty;
     } finally {
       _saveInFlight = null;
     }
   }
 
-  Future<bool> _persistLock(EditorState editor, NoteKey? key) async {
+  Future<bool> _persistLock(EditorState editor, Note note, {required bool remove}) async {
     try {
       final document = Map<String, Object?>.from(editor.document.toJson());
       final Note? updated;
-      if (key == null) {
-        updated = await _scope.store.removeLock(widget.noteId, document);
+      final NoteKey? key;
+      if (remove) {
+        updated = await _scope.store.removeLock(widget.noteId, document, expected: note);
+        key = null;
       } else {
-        final envelope = await _scope.locker.seal(document, key);
-        updated = await _scope.store.saveLocked(
-          widget.noteId,
-          envelope,
-          readNoteText(document).title,
-        );
+        final result = await _scope.locker.lockNote(_scope.store, note, document: document);
+        updated = result?.note;
+        key = result?.key;
       }
-      if (updated == null) return false;
+      if (updated == null) {
+        if (mounted && !_disposing) showToast(context, 'Couldn’t change note lock. Try again.');
+        return false;
+      }
       _key = key;
       _note = updated;
       _scope.sync.noteLocalChange();
@@ -926,7 +929,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         final updated = await _scope.store.note(note.id);
         if (mounted && updated != null) setState(() => _note = updated);
       case 'lock':
-        await (note.locked ? _setLock(null) : _lockNote());
+        await (note.locked ? _setLock(remove: true) : _lockNote());
       case 'move':
         await moveNoteToFolder(context, note);
       case 'copyMarkdown':

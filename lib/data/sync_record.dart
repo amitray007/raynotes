@@ -1,4 +1,6 @@
-enum SyncKind { note, folder }
+enum SyncKind { note, folder, lock }
+
+const notePasswordSyncKey = SyncKey(SyncKind.lock, 'password-check');
 
 /// Identifies one synced record, written as `note/<id>` or `folder/<id>`.
 class SyncKey {

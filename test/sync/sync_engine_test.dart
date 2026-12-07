@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/note_content.dart';
+import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/data/sync_record.dart';
 import 'package:raynotes/sync/sync_backend.dart';
@@ -32,11 +35,13 @@ class FakeServer implements SyncBackend {
   @override
   Future<PullPage> pull(String cursor, {required bool rewind}) async {
     final since = int.tryParse(cursor) ?? 0;
-    final after = records.values.where((e) => e.rev > since).toList()
-      ..sort((a, b) => a.rev.compareTo(b.rev));
+    final after =
+        records.values.where((e) => e.rev > since && e.record.key != notePasswordSyncKey).toList()
+          ..sort((a, b) => a.rev.compareTo(b.rev));
+    final passwordCheck = records[notePasswordSyncKey.toString()]?.record;
     final page = after.take(pageSize).toList();
     return PullPage(
-      records: page.map((e) => e.record).toList(),
+      records: [if (rewind && passwordCheck != null) passwordCheck, ...page.map((e) => e.record)],
       cursor: page.isEmpty ? cursor : '${page.last.rev}',
       hasMore: after.length > page.length,
     );
@@ -51,16 +56,19 @@ class Device {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeServer server;
   var clock = 1000;
   int now() => clock;
 
   Future<Device> device(String name) async {
-    final store = await NotesStore.open(
-      await newDatabaseFactoryMemory().openDatabase(name),
-      now: now,
-    );
+    final db = await newDatabaseFactoryMemory().openDatabase(name);
+    final store = await NotesStore.open(db, now: now);
     final sync = SyncEngine(store, backendFactory: (_) => server);
+    addTearDown(() async {
+      sync.dispose();
+      await db.close();
+    });
     await store.writeMeta('sync.endpoint', 'https://sync.test');
     await store.writeMeta('sync.token', 'secret');
     return Device(store, sync);
@@ -165,9 +173,121 @@ void main() {
     expect((await phone.store.watchNotes(folderId: offlineFolder.id).first).single.id, extra.id);
   });
 
-  test('retention runs once on startup, after pulling a remote recovery', () async {
+  test('sync invalidates the cached password and keeps mixed notes recoverable', () async {
     final phone = await device('phone');
     final laptop = await device('laptop');
+    final local = _PausingLocker();
+    final remote = NoteLocker(iterations: 1);
+    addTearDown(local.dispose);
+    addTearDown(remote.dispose);
+    await local.configurePassword(phone.store, 'old');
+    final firstNote = await phone.store.createNote(
+      document: noteDocumentFromLines(['Old', 'secret']),
+    );
+    expect(await local.lockNote(phone.store, firstNote), isNotNull);
+    clock += 100;
+    await remote.configurePassword(laptop.store, 'current');
+    final secondNote = await laptop.store.createNote(document: noteDocumentFromLines(['New']));
+    expect(await remote.lockNote(laptop.store, secondNote), isNotNull);
+    await laptop.sync.syncNow();
+    final extra = await phone.store.createNote();
+    local.pauseNextSeal();
+    final inFlight = local.lockNote(phone.store, extra);
+    await local.sealing.future.timeout(const Duration(seconds: 3));
+
+    final invalidated = Completer<void>();
+    local.addListener(() {
+      if (!local.isUnlocked && !invalidated.isCompleted) invalidated.complete();
+    });
+    await phone.sync.syncNow();
+    await invalidated.future.timeout(const Duration(seconds: 3));
+    local.resume.complete();
+    expect(await inFlight, isNull);
+    expect((await phone.store.note(extra.id))!.locked, isFalse);
+    expect(await local.lockNote(phone.store, extra), isNull);
+    expect(await local.validatePassword(phone.store, password: 'old'), isFalse);
+    expect(await local.validatePassword(phone.store, password: 'current'), isTrue);
+
+    final old = (await phone.store.note(firstNote.id))!;
+    final before = await phone.store.lockSnapshot();
+    expect(
+      await local.changePassword(phone.store, 'current', 'next'),
+      PasswordChange.mixedPasswords,
+    );
+    final after = await phone.store.lockSnapshot();
+    expect(samePasswordState(after.password, before.password), isTrue);
+    expect(after.notes.map((note) => note.toJson()), before.notes.map((note) => note.toJson()));
+
+    final wrongKey = (await local.keyFor(old.lock!))!;
+    expect(await local.open(old.lock!, wrongKey), isNull);
+    final oldKey = (await local.unlock(old.lock!, 'old', store: phone.store))!;
+    final clear = await local.open(old.lock!, oldKey);
+    expect(clear, firstNote.document);
+    expect(await local.lockNote(phone.store, extra), isNull);
+
+    expect(await phone.store.removeLock(old.id, clear!, expected: old), isNotNull);
+    expect(await local.changePassword(phone.store, 'current', 'next'), PasswordChange.changed);
+    final relocked = await local.lockNote(phone.store, (await phone.store.note(old.id))!);
+    expect(await local.open(relocked!.note.lock!, relocked.key), firstNote.document);
+  });
+
+  test('rotation aborts when sync edits a snapshot and retries above the remote version', () async {
+    final phone = await device('phone');
+    final laptop = await device('laptop');
+    final local = _PausingLocker();
+    final remote = NoteLocker(iterations: 1);
+    addTearDown(local.dispose);
+    addTearDown(remote.dispose);
+    final first = await laptop.store.createNote(document: noteDocumentFromLines(['First']));
+    final second = await laptop.store.createNote(document: noteDocumentFromLines(['Second']));
+    await remote.configurePassword(laptop.store, 'old');
+    final one = (await remote.lockNote(laptop.store, first))!;
+    await remote.lockNote(laptop.store, second);
+    await laptop.sync.syncNow();
+    await phone.sync.syncNow();
+    final before = await phone.store.lockSnapshot();
+
+    local.pauseNextSeal();
+    final rotation = local.changePassword(phone.store, 'old', 'next');
+    await local.sealing.future.timeout(const Duration(seconds: 3));
+    final oldClock = clock;
+    clock += 10000;
+    final edited = noteDocumentFromLines(['Remote edit', 'Keep this']);
+    final changed = (await laptop.store.saveLocked(
+      one.note.id,
+      await remote.seal(edited, one.key),
+      'Remote edit',
+      expectedLock: one.note.lock,
+    ))!;
+    await laptop.sync.syncNow();
+    clock = oldClock;
+    await phone.sync.syncNow();
+    local.resume.complete();
+
+    expect(await rotation, PasswordChange.conflict);
+    expect(samePasswordState((await phone.store.lockSnapshot()).password, before.password), isTrue);
+    expect((await phone.store.note(first.id))?.toJson(), changed.toJson());
+    expect(
+      (await phone.store.note(second.id))?.lock,
+      before.notes.firstWhere((n) => n.id == second.id).lock,
+    );
+
+    expect(await local.changePassword(phone.store, 'old', 'next'), PasswordChange.changed);
+    final rotated = (await phone.store.note(first.id))!;
+    expect(rotated.updatedAt, changed.updatedAt + 1);
+    expect(rotated.editedAt, changed.editedAt);
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    final copy = (await laptop.store.note(first.id))!;
+    expect(copy.toJson(), rotated.toJson());
+    final key = (await remote.unlock(copy.lock!, 'next'))!;
+    expect(await remote.open(copy.lock!, key), edited);
+  });
+
+  test('retention pulls a remote recovery before expiry, including after startup', () async {
+    final phone = await device('phone');
+    final laptop = await device('laptop');
+    await phone.sync.start();
     final folder = await phone.store.createFolder('Saved');
     await phone.store.removeFolder(folder.id);
     await phone.sync.syncNow();
@@ -175,17 +295,47 @@ void main() {
     await laptop.store.restoreFolder(folder.id);
     await laptop.sync.syncNow();
     clock += trashRetention.inMilliseconds;
-    await phone.sync.start();
-    addTearDown(phone.sync.dispose);
+    await phone.sync.syncNow();
     expect((await phone.store.folder(folder.id))!.visible, isTrue);
     await phone.store.removeFolder(folder.id);
     clock += trashRetention.inMilliseconds;
     await phone.sync.syncNow();
-    expect((await phone.store.folder(folder.id))!.inTrash, isTrue);
-    final restarted = SyncEngine(phone.store, backendFactory: (_) => server);
-    addTearDown(restarted.dispose);
-    await restarted.start();
     expect((await phone.store.folder(folder.id))!.removed, isTrue);
+  });
+
+  test('periodic expiry continues without a sync backend', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('local-only');
+    final store = await NotesStore.open(db, now: now);
+    var checked = Completer<void>();
+    final sync = SyncEngine(
+      store,
+      interval: const Duration(milliseconds: 10),
+      backendFactory: (_) => fail('Local store contacted network'),
+      purgeExpiredTrash: () async {
+        await store.purgeExpiredTrash();
+        if (!checked.isCompleted) checked.complete();
+      },
+    );
+    addTearDown(() async {
+      sync.dispose();
+      await sync.syncNow();
+      await db.close();
+    });
+    await sync.start();
+    final note = await store.createNote();
+    await store.trashNote(note.id);
+    clock += trashRetention.inMilliseconds - 1;
+    checked = Completer<void>();
+    await checked.future.timeout(const Duration(seconds: 3));
+    expect((await store.note(note.id))!.purged, isFalse);
+
+    clock++;
+    final expired = await store
+        .watchNote(note.id)
+        .firstWhere((n) => n?.purged == true)
+        .timeout(const Duration(seconds: 3));
+    expect(expired!.purged, isTrue);
+    expect(sync.status.value.phase, SyncPhase.off);
   });
 
   test('switching servers sends every record to the new one', () async {
@@ -240,4 +390,24 @@ class _RejectingBackend implements SyncBackend {
   @override
   Future<PushResult> push(List<SyncRecord> records) =>
       throw const SyncException('rejected', unauthorized: true);
+}
+
+class _PausingLocker extends NoteLocker {
+  _PausingLocker() : super(iterations: 1);
+
+  final sealing = Completer<void>();
+  final resume = Completer<void>();
+  bool _pause = false;
+
+  void pauseNextSeal() => _pause = true;
+
+  @override
+  Future<Map<String, Object?>> seal(Map<String, Object?> document, NoteKey key) async {
+    if (_pause) {
+      _pause = false;
+      sealing.complete();
+      await resume.future;
+    }
+    return super.seal(document, key);
+  }
 }

@@ -22,7 +22,8 @@ export async function handle(request: Request, env: Env, store: RecordStore): Pr
     if (request.method === 'GET' && url.pathname === '/v1/pull') {
       const since = url.searchParams.get('since') ?? '';
       const rewind = url.searchParams.get('rewind') === '1';
-      return json(await pull(store, since, rewind), 200, cors);
+      const includePasswordCheck = url.searchParams.get('lock') === '1';
+      return json(await pull(store, since, rewind, includePasswordCheck), 200, cors);
     }
     if (request.method === 'POST' && url.pathname === '/v1/push') {
       const records = parsePush(await request.json().catch(() => null));

@@ -10,6 +10,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterFragmentActivity() {
     private val entries = ArrayDeque<Intent>()
+    private val attachmentOpens by lazy { AttachmentOpens(this) }
     private val reader = Executors.newSingleThreadExecutor()
     private var channel: MethodChannel? = null
     private var returnAfterWidgetUpdate = false
@@ -21,7 +22,13 @@ class MainActivity : FlutterFragmentActivity() {
             @Suppress("DEPRECATION")
             savedInstanceState?.getParcelableArrayList<Intent>("entries")?.let(entries::addAll)
         }
+        attachmentOpens.clearStale()
         super.onCreate(savedInstanceState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        attachmentOpens.closeAll()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -59,6 +66,11 @@ class MainActivity : FlutterFragmentActivity() {
                             }
                         }
                     }
+                    "openAttachment" -> attachmentOpens.open(call.arguments as String, result)
+                    "closeAttachments" -> {
+                        attachmentOpens.closeAll()
+                        result.success(null)
+                    }
                     "selections" -> result.success(NotesWidget.selections(this@MainActivity))
                     "select" -> {
                         val id = call.argument<Int>("widget")!!
@@ -80,6 +92,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         NotesWidget.onSelectionChange = null
+        attachmentOpens.closeAll()
         channel?.setMethodCallHandler(null)
         channel = null
         reader.shutdown()

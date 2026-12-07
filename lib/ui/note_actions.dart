@@ -103,16 +103,8 @@ Future<bool> lockNotes(BuildContext context, List<Note> notes) async {
   for (final id in ids) {
     final note = await scope.store.note(id);
     if (note == null || !note.visible || note.locked) continue;
-    final key = await scope.locker.newKey();
-    final envelope = await scope.locker.seal(note.document, key);
-    final saved = await scope.store.saveLocked(
-      id,
-      envelope,
-      note.title,
-      edited: false,
-      expected: note,
-    );
-    if (saved == null) throw StateError('Note changed while being locked');
+    final saved = await scope.locker.lockNote(scope.store, note, edited: false);
+    if (saved == null) throw StateError('Note or password changed while locking');
     scope.sync.noteLocalChange();
     count++;
   }
@@ -124,20 +116,25 @@ Future<bool> lockNotes(BuildContext context, List<Note> notes) async {
 /// Removes the lock of a note from a list, asking for the password when needed.
 Future<void> unlockNote(BuildContext context, Note note) async {
   final scope = AppScope.of(context);
-  var key = await scope.locker.keyFor(note.lock!);
-  if (key == null) {
+  final envelope = note.lock!;
+  var key = await scope.locker.keyFor(envelope);
+  var document = key == null ? null : await scope.locker.open(envelope, key);
+  if (document == null) {
     if (!context.mounted) return;
     final password = await askNotesPassword(context);
-    if (password == null) return;
-    key = await scope.locker.unlock(note.lock!, password);
-    if (key == null) {
+    if (password == null || !context.mounted) return;
+    key = await scope.locker.unlock(envelope, password, store: scope.store);
+    document = key == null ? null : await scope.locker.open(envelope, key);
+    if (document == null) {
       if (context.mounted) await showWrongPassword(context);
       return;
     }
   }
-  final document = await scope.locker.open(note.lock!, key);
-  if (document == null) return;
-  await scope.store.removeLock(note.id, document, edited: false);
+  final saved = await scope.store.removeLock(note.id, document, edited: false, expected: note);
+  if (saved == null) {
+    if (context.mounted) await showNotice(context, title: 'Note Changed', message: 'Try again.');
+    return;
+  }
   scope.sync.noteLocalChange();
 }
 

@@ -13,6 +13,7 @@ import 'data/demo_seed.dart';
 import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
+import 'platform/attachment_open.dart';
 import 'sync/sync_engine.dart';
 
 Future<void> main() async {
@@ -43,7 +44,11 @@ Future<void> _launch(NotesStore store) async {
     RaynotesApp(
       store: store,
       sync: sync,
-      locker: NoteLocker(),
+      locker: NoteLocker(
+        onLock: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+            ? () => unawaited(attachmentOpens.closeAll())
+            : null,
+      ),
       initialFrosted: initialFrosted,
       androidEntries: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
     ),

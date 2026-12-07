@@ -39,13 +39,33 @@ void main() {
     final check = (await next.passwordCheck(store))!;
     expect(await next.unlock(check, 'wrong'), isNull);
     expect(await next.unlock(check, 'first'), isNotNull);
-    expect(await next.changePassword(store, 'wrong', 'second'), isFalse);
-    expect(await next.changePassword(store, 'first', 'second'), isTrue);
+    expect(await next.changePassword(store, 'wrong', 'second'), PasswordChange.wrongPassword);
+    expect(await next.changePassword(store, 'first', 'second'), PasswordChange.changed);
     final updated = (await next.passwordCheck(store))!;
     expect(await next.unlock(updated, 'first'), isNull);
     expect(await next.unlock(updated, 'second'), isNotNull);
     first.dispose();
     next.dispose();
+  });
+
+  test('validating an existing legacy password promotes the check for sync', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('legacy');
+    final store = await NotesStore.open(db);
+    final original = locker()..setPassword('legacy');
+    final check = await original.seal(const {}, await original.newKey());
+    final next = locker();
+    addTearDown(() async {
+      original.dispose();
+      next.dispose();
+      await db.close();
+    });
+    await store.writeMeta(notePasswordCheckKey, check);
+    expect(await next.validatePassword(store, password: 'wrong'), isFalse);
+    expect((await store.notePasswordState()).updatedAt, isNull);
+    expect(await next.unlock(check, 'legacy', store: store), isNotNull);
+    expect(await next.validatePassword(store), isTrue);
+    expect((await store.notePasswordState()).updatedAt, isNotNull);
+    expect(await next.lockNote(store, await store.createNote()), isNotNull);
   });
 
   test('the store keeps only the title of a locked note in the clear', () async {
@@ -82,10 +102,10 @@ void main() {
     }
     final before = (await store.lockedNotes()).map((n) => n.lock).toList();
 
-    expect(await a.changePassword(store, 'wrong', 'new'), isFalse);
+    expect(await a.changePassword(store, 'wrong', 'new'), PasswordChange.wrongPassword);
     expect((await store.lockedNotes()).map((n) => n.lock).toList(), before);
 
-    expect(await a.changePassword(store, 'old', 'new'), isTrue);
+    expect(await a.changePassword(store, 'old', 'new'), PasswordChange.changed);
     final after = await store.lockedNotes();
     expect(after.map((n) => n.lock), isNot(before));
     final fresh = locker();

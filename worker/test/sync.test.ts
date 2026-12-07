@@ -153,6 +153,29 @@ describe('handler', () => {
     expect(pulled.records[0]?.key).toBe('note/a');
   });
 
+  it('syncs the password check for new clients without adding records to legacy pulls', async () => {
+    store = new MemoryStore();
+    const check = (salt: string) => ({
+      key: 'lock/password-check',
+      updatedAt: 20,
+      data: { check: { v: 1, kdf: 'pbkdf2-sha256', iterations: 1, salt, nonce: 'n', data: 'd', mac: 'm' } },
+    });
+    const put = (records: ReturnType<typeof check>[]) =>
+      call('/v1/push', { method: 'POST', body: JSON.stringify({ records }) });
+
+    const current = check('z');
+    expect((await put([current])).status).toBe(200);
+    const older = await (await put([check('a')])).json();
+    expect(older).toEqual({ accepted: [], newer: [current] });
+
+    const legacy = await (await call('/v1/pull')).json() as PullResponse;
+    expect(legacy.records).toEqual([]);
+    expect(legacy.passwordCheck).toBeUndefined();
+    const optedIn = await (await call('/v1/pull?since=9999999999999999&lock=1')).json() as PullResponse;
+    expect(optedIn.records).toEqual([]);
+    expect(optedIn.passwordCheck).toEqual(current);
+  });
+
   it('answers a bad push with 400 and an unknown path with 404', async () => {
     store = new MemoryStore();
     expect((await call('/v1/push', { method: 'POST', body: '{}' })).status).toBe(400);

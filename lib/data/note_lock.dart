@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/widgets.dart';
 
+import 'models.dart';
+import 'note_content.dart';
 import 'store.dart';
 
 /// The key for one locked note, derived from the notes password and the
@@ -16,6 +18,8 @@ class NoteKey {
   final int iterations;
 }
 
+enum PasswordChange { changed, wrongPassword, mixedPasswords, conflict }
+
 /// Encrypts locked notes with one notes password, as Notes does.
 ///
 /// A locked note keeps an envelope: AES-256-GCM over the note's document,
@@ -24,7 +28,11 @@ class NoteKey {
 /// entered once, locked notes stay open until [lockAll] or until the app has
 /// been in the background for [autoLockAfter].
 class NoteLocker extends ChangeNotifier {
-  NoteLocker({this.iterations = 310000, this.autoLockAfter = const Duration(minutes: 1)}) {
+  NoteLocker({
+    this.iterations = 310000,
+    this.autoLockAfter = const Duration(minutes: 1),
+    this.onLock,
+  }) {
     _lifecycle = AppLifecycleListener(
       onPause: () => _autoLock = Timer(autoLockAfter, lockAll),
       onResume: () => _autoLock?.cancel(),
@@ -34,6 +42,7 @@ class NoteLocker extends ChangeNotifier {
   /// PBKDF2 rounds for new envelopes. Old envelopes keep their own count.
   final int iterations;
   final Duration autoLockAfter;
+  final VoidCallback? onLock;
 
   static final _cipher = AesGcm.with256bits();
   static const _version = 1;
@@ -41,26 +50,61 @@ class NoteLocker extends ChangeNotifier {
   late final AppLifecycleListener _lifecycle;
   Timer? _autoLock;
   String? _password;
+  int _session = 0;
+  NotePasswordState? _observedPassword;
+  NotePasswordState? _verifiedPassword;
+  NotesStore? _observedStore;
+  StreamSubscription<NotePasswordState>? _passwordChanges;
   final _keys = <String, NoteKey>{};
 
   bool get isUnlocked => _password != null;
 
-  /// Starts a session with a new password: when no note is locked yet, or after
-  /// every locked note was re-sealed.
-  void setPassword(String password) {
+  /// Starts a session. A new note still requires the current store password.
+  void setPassword(String password) => _setPassword(password);
+
+  void _setPassword(
+    String password, {
+    NotesStore? store,
+    NotePasswordState? observed,
+    bool verified = false,
+  }) {
+    if (_password != password) _keys.clear();
+    _session++;
     _password = password;
-    _keys.clear();
+    _observedPassword = observed;
+    _verifiedPassword = verified ? observed : null;
+    if (store != null) _observe(store);
     notifyListeners();
   }
 
-  /// Checks [password] against a locked note. On success the session starts
-  /// and the note's key is returned; a wrong password gives null.
-  Future<NoteKey?> unlock(Map<String, Object?> envelope, String password) async {
+  void _observe(NotesStore store) {
+    if (identical(store, _observedStore)) return;
+    unawaited(_passwordChanges?.cancel());
+    _observedStore = store;
+    _passwordChanges = store.watchNotePasswordState().listen((state) async {
+      final observed = _observedPassword;
+      if (observed == null || samePasswordState(observed, state)) return;
+      final session = _session;
+      // A delivery queued before local setup or rotation can arrive afterward.
+      final current = await store.notePasswordState();
+      if (_session == session && !samePasswordState(observed, current)) lockAll();
+    });
+  }
+
+  /// Checks [password] against this note. A different password can open a
+  /// legacy note, but only the current collection password can lock new notes.
+  Future<NoteKey?> unlock(
+    Map<String, Object?> envelope,
+    String password, {
+    NotesStore? store,
+  }) async {
+    final session = _session;
     final key = await _derive(password, _salt(envelope), envelope['iterations'] as int);
     if (await open(envelope, key) == null) return null;
-    _password = password;
+    final observed = await store?.notePasswordState();
+    if (session != _session) return null;
+    _setPassword(password, store: store, observed: observed);
     _keys[envelope['salt'] as String] = key;
-    notifyListeners();
     return key;
   }
 
@@ -68,65 +112,141 @@ class NoteLocker extends ChangeNotifier {
   Future<NoteKey?> keyFor(Map<String, Object?> envelope) async {
     final password = _password;
     if (password == null) return null;
+    final session = _session;
     final salt = envelope['salt'] as String;
-    return _keys[salt] ??= await _derive(password, _salt(envelope), envelope['iterations'] as int);
+    final key =
+        _keys[salt] ?? await _derive(password, _salt(envelope), envelope['iterations'] as int);
+    if (session != _session) return null;
+    return _keys[salt] = key;
   }
 
-  /// A key with a fresh salt, for a note being locked now.
+  /// A key with a fresh salt for a password already held in this session.
   Future<NoteKey> newKey() async {
     final password = _password;
     if (password == null) throw StateError('Notes are locked');
-    final key = await _freshKey(password);
-    _keys[base64Encode(key.salt)] = key;
-    return key;
+    return _freshKey(password);
   }
 
   Future<NoteKey> _freshKey(String password) async {
     final salt = SecretKeyData.random(length: 16).bytes;
-    final key = await _derive(password, salt, iterations);
-    return key;
+    return _derive(password, salt, iterations);
   }
 
-  /// Synced envelopes take precedence over a local setup from another session.
-  Future<Map<String, Object?>?> passwordCheck(NotesStore store) async {
-    final note = await store.anyLockedNote();
-    return note?.lock ?? (await store.readMeta<Map>(notePasswordCheckKey))?.cast<String, Object?>();
+  Future<Map<String, Object?>?> passwordCheck(NotesStore store) async =>
+      (await store.notePasswordState()).check;
+
+  Future<bool> configurePassword(NotesStore store, String password) async {
+    final session = _session;
+    const empty = (check: null, updatedAt: null);
+    final state = await store.savePasswordCheck(empty, await _newCheck(password));
+    if (state == null) return false;
+    if (session == _session) _setPassword(password, store: store, observed: state, verified: true);
+    return true;
   }
 
-  Future<void> configurePassword(NotesStore store, String password) async {
-    final check = await seal(const {}, await _freshKey(password));
-    await store.writeMeta(notePasswordCheckKey, check);
-    setPassword(password);
+  Future<Map<String, Object?>> _newCheck(String password) async =>
+      seal(const {}, await _freshKey(password));
+
+  /// Checks the session or supplied password against the current store check.
+  /// A successful check of a legacy envelope upgrades it to a synced check.
+  Future<bool> validatePassword(NotesStore store, {String? password}) async {
+    final session = _session;
+    final candidate = password ?? _password;
+    if (candidate == null) return false;
+    var state = await store.notePasswordState();
+    if (session != _session || state.check == null) return false;
+    final verified = _verifiedPassword;
+    if (candidate == _password && verified != null && samePasswordState(verified, state)) {
+      return true;
+    }
+    if (await _decrypt(state.check!, candidate) == null) {
+      if (session == _session && candidate == _password) lockAll();
+      return false;
+    }
+    if (session != _session) return false;
+    if (state.updatedAt == null) {
+      final next = await store.savePasswordCheck(state, await _newCheck(candidate));
+      if (next == null) return false;
+      state = next;
+    }
+    if (!samePasswordState(state, await store.notePasswordState()) || session != _session) {
+      return false;
+    }
+    _setPassword(candidate, store: store, observed: state, verified: true);
+    return true;
   }
 
-  /// Re-seals every locked note under [newPassword] with fresh keys, all or
-  /// nothing. Returns false, changing nothing, when [oldPassword] does not open
-  /// them. The session continues with the new password.
-  Future<bool> changePassword(NotesStore store, String oldPassword, String newPassword) async {
-    final notes = await store.lockedNotes();
-    final check = notes.firstOrNull?.lock ?? await passwordCheck(store);
-    if (check == null) return false;
-    Future<Map<String, Object?>?> decrypt(Map<String, Object?> envelope) async =>
-        open(envelope, await _derive(oldPassword, _salt(envelope), envelope['iterations'] as int));
-    if (notes.isEmpty && await decrypt(check) == null) return false;
+  /// Locks a previously unlocked note under the current collection password.
+  Future<({Note note, NoteKey key})?> lockNote(
+    NotesStore store,
+    Note expected, {
+    Map<String, Object?>? document,
+    bool edited = true,
+  }) async {
+    if (!await validatePassword(store)) return null;
+    final session = _session;
+    final expectedPassword = _verifiedPassword;
+    final password = _password;
+    if (password == null || expectedPassword == null) return null;
+    final key = await _freshKey(password);
+    final clear = document ?? expected.document;
+    final envelope = await seal(clear, key);
+    if (session != _session) return null;
+    final note = await store.saveLocked(
+      expected.id,
+      envelope,
+      readNoteText(clear).title,
+      edited: edited,
+      expected: expected,
+      expectedPassword: expectedPassword,
+    );
+    return note == null ? null : (note: note, key: key);
+  }
+
+  Future<Map<String, Object?>?> _decrypt(Map<String, Object?> envelope, String password) async =>
+      open(envelope, await _derive(password, _salt(envelope), envelope['iterations'] as int));
+
+  /// Re-seals the entire locked collection, including Recently Deleted.
+  Future<PasswordChange> changePassword(
+    NotesStore store,
+    String oldPassword,
+    String newPassword,
+  ) async {
+    final session = _session;
+    final snapshot = await store.lockSnapshot();
+    final check = snapshot.password.check;
+    if (check == null || await _decrypt(check, oldPassword) == null) {
+      return PasswordChange.wrongPassword;
+    }
     final envelopes = <String, Map<String, Object?>>{};
-    for (final note in notes) {
-      final document = await decrypt(note.lock!);
-      if (document == null) return false;
+    for (final note in snapshot.notes) {
+      final document = await _decrypt(note.lock!, oldPassword);
+      if (document == null) return PasswordChange.mixedPasswords;
       envelopes[note.id] = await seal(document, await _freshKey(newPassword));
     }
-    final nextCheck = await seal(const {}, await _freshKey(newPassword));
-    await store.replaceLocks(envelopes, passwordCheck: nextCheck);
-    setPassword(newPassword);
-    return true;
+    final state = await store.replaceLocks(
+      expectedPassword: snapshot.password,
+      expectedNotes: snapshot.notes,
+      envelopes: envelopes,
+      passwordCheck: await _newCheck(newPassword),
+    );
+    if (state == null) return PasswordChange.conflict;
+    if (session == _session) {
+      _setPassword(newPassword, store: store, observed: state, verified: true);
+    }
+    return PasswordChange.changed;
   }
 
   /// Closes the session: locked notes need the password again.
   void lockAll() {
     _autoLock?.cancel();
+    _session++;
     if (_password == null) return;
     _password = null;
+    _observedPassword = null;
+    _verifiedPassword = null;
     _keys.clear();
+    onLock?.call();
     notifyListeners();
   }
 
@@ -172,6 +292,10 @@ class NoteLocker extends ChangeNotifier {
   @override
   void dispose() {
     _autoLock?.cancel();
+    _session++;
+    _password = null;
+    _keys.clear();
+    unawaited(_passwordChanges?.cancel());
     _lifecycle.dispose();
     super.dispose();
   }

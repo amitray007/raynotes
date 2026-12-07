@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
+import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/sync/sync_engine.dart';
 import 'package:sembast/sembast_memory.dart';
@@ -15,6 +16,9 @@ final _url = Platform.environment['RAYNOTES_SYNC_URL'];
 final _token = Platform.environment['RAYNOTES_SYNC_TOKEN'] ?? '';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  // This suite sends real HTTP requests to the test Worker.
+  HttpOverrides.global = null;
   Future<(NotesStore, SyncEngine)> device(String name) async {
     final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase(name));
     final sync = SyncEngine(store);
@@ -40,6 +44,22 @@ void main() {
     expect((await phone.note(note.id))?.title, 'Edited on laptop');
     expect(await phone.pendingChanges(), isEmpty);
   }, skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a Worker' : false);
+
+  test('a password check reaches a device even with no locked notes', () async {
+    final run = const Uuid().v4();
+    final (phone, phoneSync) = await device('phone-lock-$run');
+    final (laptop, laptopSync) = await device('laptop-lock-$run');
+    final author = NoteLocker(iterations: 1);
+    final other = NoteLocker(iterations: 1);
+    addTearDown(author.dispose);
+    addTearDown(other.dispose);
+    expect(await author.configurePassword(phone, run), isTrue);
+    await phoneSync.syncNow();
+    expect(phoneSync.status.value.phase, SyncPhase.idle, reason: phoneSync.status.value.error);
+    await laptopSync.syncNow();
+    expect(await other.validatePassword(laptop, password: run), isTrue);
+    expect(await laptop.lockedNotes(), isEmpty);
+  }, skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a fresh Worker' : false);
 
   test('a wrong token is reported', () async {
     final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('bad'));

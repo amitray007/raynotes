@@ -16,6 +16,7 @@ import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../data/note_content.dart';
+import '../../platform/attachment_open.dart';
 import '../../theme/tokens.dart';
 import '../note_actions.dart';
 import '../note_sharing.dart' show fileNameFor;
@@ -277,6 +278,7 @@ class AttachmentTile extends StatelessWidget {
   }
 
   Future<void> _export(BuildContext context, _FileAction action) async {
+    if (!context.mounted) return;
     try {
       final bytes = attachment.decode();
       final name = fileNameFor(attachment.name);
@@ -289,6 +291,10 @@ class AttachmentTile extends StatelessWidget {
         );
       } else if (kIsWeb) {
         await FilePicker.platform.saveFile(fileName: name, bytes: bytes);
+      } else if (defaultTargetPlatform == TargetPlatform.android) {
+        if (!await attachmentOpens.open(name, bytes) && context.mounted) {
+          showToast(context, 'No app can open this file');
+        }
       } else {
         final directory = await (await getTemporaryDirectory()).createTemp('attachment-');
         final file = await File('${directory.path}/$name').writeAsBytes(bytes);

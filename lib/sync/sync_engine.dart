@@ -60,7 +60,6 @@ class SyncEngine {
   Timer? _timer;
   Timer? _editTimer;
   Future<void>? _running;
-  bool _startupPurgePending = false;
 
   Future<SyncSettings> settings() async => SyncSettings(
     endpoint: await _store.readMeta<String>(_endpointKey) ?? '',
@@ -83,7 +82,6 @@ class SyncEngine {
 
   Future<void> start() async {
     _timer?.cancel();
-    _startupPurgePending = true;
     _timer = Timer.periodic(interval, (_) => syncNow());
     final last = await _store.readMeta<int>(_lastSyncedKey);
     final configured = (await settings()).complete;
@@ -108,7 +106,7 @@ class SyncEngine {
     final config = await settings();
     final last = await _store.readMeta<int>(_lastSyncedKey);
     if (!config.complete) {
-      await _purgeAtStartup();
+      if (_timer != null) await _purgeExpiredTrash();
       status.value = SyncStatus(SyncPhase.off, lastSyncedAt: last);
       return;
     }
@@ -118,7 +116,8 @@ class SyncEngine {
       final affected = ChangedFolders();
       await _push(backend, affected);
       await _pull(backend, affected);
-      await _purgeAtStartup();
+      // Pull first so a remote restore can win before a local expiry.
+      await _purgeExpiredTrash();
       final now = DateTime.now().millisecondsSinceEpoch;
       await _store.writeMeta(_lastSyncedKey, now);
       status.value = SyncStatus(SyncPhase.idle, lastSyncedAt: now);
@@ -129,12 +128,6 @@ class SyncEngine {
       // on syncing or crash the timer.
       status.value = SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: '$e');
     }
-  }
-
-  Future<void> _purgeAtStartup() async {
-    if (!_startupPurgePending) return;
-    await _purgeExpiredTrash();
-    _startupPurgePending = false;
   }
 
   Future<void> _push(SyncBackend backend, ChangedFolders affected) async {
