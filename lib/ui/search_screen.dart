@@ -19,7 +19,7 @@ Future<void> openSearch(BuildContext context) => Navigator.of(context).push(
   ),
 );
 
-enum _Filter { checklists, pinned }
+enum _Filter { checklists, photos, pinned }
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -102,6 +102,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final needle = query.toLowerCase();
     return notes.where((note) {
       if (_filter == _Filter.checklists && !hasChecklist(note.document)) return false;
+      if (_filter == _Filter.photos && firstImage(note.document) == null) return false;
       if (_filter == _Filter.pinned && !note.pinned) return false;
       return needle.isEmpty || note.plainText.toLowerCase().contains(needle);
     }).toList()..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -119,6 +120,11 @@ class _SearchScreenState extends State<SearchScreen> {
               title: 'Notes with Checklists',
               icon: CupertinoIcons.checkmark_circle,
               onTap: () => setState(() => _filter = _Filter.checklists),
+            ),
+            ListRow(
+              title: 'Notes with Photos',
+              icon: CupertinoIcons.photo,
+              onTap: () => setState(() => _filter = _Filter.photos),
             ),
             ListRow(
               title: 'Pinned Notes',

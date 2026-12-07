@@ -89,6 +89,20 @@ List<String> documentLines(Map<String, Object?> document) {
 String deltaText(List<Object?> delta) =>
     delta.whereType<Map>().map((op) => op['insert']).whereType<String>().join();
 
+/// The first photo in the document, as base64, for list thumbnails.
+String? firstImage(Map<String, Object?> document) {
+  String? found;
+  _anyNode(document, (node) {
+    final data = node['data'];
+    if (node['type'] == 'image' && data is Map && data['url'] is String) {
+      found = data['url'] as String;
+      return true;
+    }
+    return false;
+  });
+  return found;
+}
+
 /// True when the document has at least one checklist item.
 bool hasChecklist(Map<String, Object?> document) =>
     _anyNode(document, (node) => node['type'] == 'todo_list');

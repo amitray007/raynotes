@@ -17,6 +17,7 @@ dependencies:
       ref: cabdd2819d5796787c2a808e6f2161e21251d8fd
   flutter_slidable: ^5.2.0
   http: ^1.6.0
+  image_picker: ^1.2.4
   intl: ^0.20.3
   path_provider: ^2.1.6
   sembast: ^3.10.1
