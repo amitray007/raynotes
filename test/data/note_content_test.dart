@@ -92,4 +92,46 @@ void main() {
     expect(firstImage(withPhoto), 'AAAA');
     expect(firstImage(doc([block('paragraph', 'No photo')])), isNull);
   });
+
+  group('checklists', () {
+    Map<String, Object?> item(String text, bool checked) => block('todo_list', text)
+      ..['data'] = {
+        'checked': checked,
+        'delta': [
+          {'insert': text},
+        ],
+      };
+    List<String> lines(Map<String, Object?> d) => documentLines(d);
+
+    final list = doc([
+      block('heading', 'Groceries'),
+      item('Milk', true),
+      item('Eggs', false),
+      item('Bread', true),
+      item('Basil', false),
+      block('paragraph', 'Party'),
+      item('Cake', true),
+      item('Candles', false),
+    ]);
+
+    test('move checked items to the bottom of each run', () {
+      expect(lines(moveCheckedToBottom(list)), [
+        'Groceries',
+        'Eggs',
+        'Basil',
+        'Milk',
+        'Bread',
+        'Party',
+        'Candles',
+        'Cake',
+      ]);
+      expect(lines(list).take(3), ['Groceries', 'Milk', 'Eggs'], reason: 'input is not changed');
+    });
+
+    test('uncheck all', () {
+      expect(hasCheckedItems(list), isTrue);
+      expect(hasCheckedItems(uncheckAll(list)), isFalse);
+      expect(hasCheckedItems(list), isTrue, reason: 'input is not changed');
+    });
+  });
 }

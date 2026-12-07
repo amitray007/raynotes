@@ -2,6 +2,8 @@
 /// so the store, search and sync stay independent of the editor.
 library;
 
+import 'dart:convert';
+
 const _maxTitle = 120;
 const _maxPreview = 160;
 final _tagPattern = RegExp(r'(?:^|\s)#([\p{L}\p{N}_-]+)', unicode: true);
@@ -106,6 +108,66 @@ String? firstImage(Map<String, Object?> document) {
 /// True when the document has at least one checklist item.
 bool hasChecklist(Map<String, Object?> document) =>
     _anyNode(document, (node) => node['type'] == 'todo_list');
+
+/// True when a checklist item in the document is ticked.
+bool hasCheckedItems(Map<String, Object?> document) => _anyNode(document, _isChecked);
+
+/// A copy of [document] with every checklist item unticked.
+Map<String, Object?> uncheckAll(Map<String, Object?> document) {
+  final copy = _deepCopy(document);
+  void visit(Object? node) {
+    if (node is! Map) return;
+    final data = node['data'];
+    if (node['type'] == 'todo_list' && data is Map) data['checked'] = false;
+    final children = node['children'];
+    if (children is List) children.forEach(visit);
+  }
+
+  visit(copy['document']);
+  return copy;
+}
+
+/// A copy of [document] where, in each run of checklist lines, the ticked
+/// items move below the unticked ones. Each item keeps its nested lines.
+Map<String, Object?> moveCheckedToBottom(Map<String, Object?> document) {
+  final copy = _deepCopy(document);
+  void visit(Object? node) {
+    if (node is! Map) return;
+    final children = node['children'];
+    if (children is! List) return;
+    final sorted = <Object?>[];
+    var run = <Object?>[];
+    void flush() {
+      sorted
+        ..addAll(run.where((n) => !_isChecked(n as Map)))
+        ..addAll(run.where((n) => _isChecked(n as Map)));
+      run = [];
+    }
+
+    for (final child in children) {
+      if (child is Map && child['type'] == 'todo_list') {
+        run.add(child);
+      } else {
+        flush();
+        sorted.add(child);
+      }
+      visit(child);
+    }
+    flush();
+    node['children'] = sorted;
+  }
+
+  visit(copy['document']);
+  return copy;
+}
+
+bool _isChecked(Map node) {
+  final data = node['data'];
+  return node['type'] == 'todo_list' && data is Map && data['checked'] == true;
+}
+
+Map<String, Object?> _deepCopy(Map<String, Object?> document) =>
+    (jsonDecode(jsonEncode(document)) as Map).cast<String, Object?>();
 
 List<String> extractTags(String text) =>
     _tagPattern.allMatches(text).map((m) => m.group(1)!.toLowerCase()).toSet().toList()..sort();
