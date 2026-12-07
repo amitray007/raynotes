@@ -578,8 +578,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                         canRedo: _history.value.redo,
                         editor: editor,
                         onBack: () => Navigator.of(context).maybePop(),
-                        moreEntries: () =>
-                            (actions: _menuActions(note), header: _headerActions(note)),
+                        menuActions: _menuActions(note),
+                        headerActions: _headerActions(note),
                         onMenuChoice: (choice) => _onMenuChoice(choice, _note!),
                         onDone: _done,
                       ),
@@ -1013,9 +1013,6 @@ const _shareActions = <MenuAction<String>>[
   ),
 ];
 
-({List<MenuAction<String>> actions, List<MenuAction<String>> header}) _shareEntries() =>
-    (actions: _shareActions, header: const []);
-
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.editing,
@@ -1023,7 +1020,8 @@ class _TopBar extends StatelessWidget {
     required this.canUndo,
     required this.canRedo,
     required this.onBack,
-    required this.moreEntries,
+    required this.menuActions,
+    required this.headerActions,
     required this.onMenuChoice,
     required this.onDone,
   });
@@ -1033,8 +1031,8 @@ class _TopBar extends StatelessWidget {
   final bool canUndo;
   final bool canRedo;
   final VoidCallback onBack;
-  final ({List<MenuAction<String>> actions, List<MenuAction<String>> header}) Function()
-  moreEntries;
+  final List<MenuAction<String>> menuActions;
+  final List<MenuAction<String>> headerActions;
   final ValueChanged<String> onMenuChoice;
   final VoidCallback onDone;
 
@@ -1068,18 +1066,19 @@ class _TopBar extends StatelessWidget {
                 ),
               ],
               // Share As grows out of the share button, like the More menu.
-              ActionMenu<String>.lazy(
+              ActionMenu<String>(
                 border: editorOverlayBorder(context),
                 surfaceColor: editorOverlayColor(context),
-                entriesBuilder: _shareEntries,
+                actions: _shareActions,
                 onSelected: onMenuChoice,
                 builder: (context, open) =>
                     BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
               ),
-              ActionMenu<String>.lazy(
+              ActionMenu<String>(
                 border: editorOverlayBorder(context),
                 surfaceColor: editorOverlayColor(context),
-                entriesBuilder: moreEntries,
+                actions: menuActions,
+                header: headerActions,
                 onSelected: onMenuChoice,
                 builder: (context, open) =>
                     BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),

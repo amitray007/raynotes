@@ -141,6 +141,7 @@ class NoteRow extends StatefulWidget {
 class _NoteRowState extends State<NoteRow> {
   final _pressed = ValueNotifier(false);
   late String? _image = _imageOf(widget.note);
+  bool _menuOpen = false;
 
   @override
   void didUpdateWidget(NoteRow oldWidget) {
@@ -149,6 +150,7 @@ class _NoteRowState extends State<NoteRow> {
         oldWidget.note.locked != widget.note.locked) {
       _image = _imageOf(widget.note);
     }
+    if (widget.selected != null || widget.menuActions.isEmpty) _menuOpen = false;
   }
 
   String? _imageOf(Note note) => note.locked ? null : firstImage(note.document);
@@ -192,14 +194,19 @@ class _NoteRowState extends State<NoteRow> {
     );
     final menu = widget.menuActions.isEmpty || selecting
         ? content
-        : lg.GlassContextMenu(
-            longPressDuration: const Duration(milliseconds: 450),
-            originSlotColor: colors.groupedBackground,
-            previewBorderRadius: NotesMetrics.groupRadius,
-            previewBuilder: (context) =>
-                _NotePreview(note: widget.note, actions: widget.menuActions),
-            actions: widget.menuActions,
-            child: content,
+        : HideChromeBar(
+            active: _menuOpen,
+            child: lg.GlassContextMenu(
+              longPressDuration: const Duration(milliseconds: 450),
+              originSlotColor: colors.groupedBackground,
+              previewBorderRadius: NotesMetrics.groupRadius,
+              onOpened: () => setState(() => _menuOpen = true),
+              onDismissed: () => setState(() => _menuOpen = false),
+              previewBuilder: (context) =>
+                  _NotePreview(note: widget.note, actions: widget.menuActions),
+              actions: widget.menuActions,
+              child: content,
+            ),
           );
     if (selecting || (widget.leadingActions.isEmpty && widget.trailingActions.isEmpty)) {
       return menu;
@@ -456,26 +463,23 @@ class _NotePreview extends StatelessWidget {
           };
     });
     final blocks = note.locked ? const <Widget>[] : _blocks(colors);
-    return HideChromeBar(
-      active: true,
-      child: Container(
-        width: media.size.width - 2 * NotesMetrics.gutter,
-        constraints: BoxConstraints(maxHeight: min(height * 0.55, max(0, height - menuHeight))),
-        child: Material(
-          color: colors.editorBackground,
-          child: SingleChildScrollView(
-            primary: false,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-            child: blocks.isEmpty
-                ? Text(
-                    note.title.isNotEmpty ? note.title : (note.locked ? 'Locked Note' : 'New Note'),
-                    style: NotesText.title3.copyWith(color: colors.label),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: blocks),
-          ),
+    return Container(
+      width: media.size.width - 2 * NotesMetrics.gutter,
+      constraints: BoxConstraints(maxHeight: min(height * 0.55, max(0, height - menuHeight))),
+      child: Material(
+        color: colors.editorBackground,
+        child: SingleChildScrollView(
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+          child: blocks.isEmpty
+              ? Text(
+                  note.title.isNotEmpty ? note.title : (note.locked ? 'Locked Note' : 'New Note'),
+                  style: NotesText.title3.copyWith(color: colors.label),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                )
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: blocks),
         ),
       ),
     );

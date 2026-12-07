@@ -20,27 +20,12 @@ class ActionMenu<T> extends StatefulWidget {
     this.border,
     this.surfaceColor,
     this.itemInset = 8,
-  }) : entriesBuilder = null;
-
-  const ActionMenu.lazy({
-    super.key,
-    required this.entriesBuilder,
-    required this.onSelected,
-    required this.builder,
-    this.onOpen,
-    this.onClose,
-    this.alignment,
-    this.border,
-    this.surfaceColor,
-    this.itemInset = 8,
-  }) : actions = const [],
-       header = const [];
+  });
 
   final List<MenuAction<T>> actions;
 
   /// Choices drawn as one row of icons with captions above [actions].
   final List<MenuAction<T>> header;
-  final ({List<MenuAction<T>> actions, List<MenuAction<T>> header}) Function()? entriesBuilder;
   final ValueChanged<T> onSelected;
   final Widget Function(BuildContext context, VoidCallback open) builder;
 
@@ -67,28 +52,9 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
   static const _menuRadius = 30.0;
   static const _headerHeight = 64.0;
   final _controller = lg.GlassMenuController();
-  bool _prepared = false;
-  bool _opening = false;
-
-  @override
-  void didUpdateWidget(ActionMenu<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_opening && !_controller.isOpen && oldWidget.entriesBuilder != widget.entriesBuilder) {
-      _prepared = false;
-    }
-  }
-
-  void _prepare() {
-    if (!_prepared) setState(() => _prepared = true);
-  }
 
   @override
   Widget build(BuildContext context) {
-    final buildEntries = widget.entriesBuilder;
-    final ready = buildEntries == null || _prepared;
-    final entries = _prepared ? buildEntries?.call() : null;
-    final header = entries?.header ?? widget.header;
-    final actions = entries?.actions ?? widget.actions;
     return lg.GlassMenu(
       autoAdjustToScreen: true,
       useRootOverlay: true,
@@ -106,34 +72,17 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       controller: _controller,
       onClose: widget.onClose,
       items: [
-        if (header.isNotEmpty) ...[_headerRow(context, header), const lg.GlassMenuDivider()],
-        ..._items(actions),
+        if (widget.header.isNotEmpty) ...[_headerRow(context), const lg.GlassMenuDivider()],
+        ..._items(widget.actions),
       ],
-      triggerBuilder: (context, toggle) {
-        final trigger = widget.builder(context, () {
-          if (_opening) return;
-          widget.onOpen?.call();
-          if (ready) {
-            toggle();
-            return;
-          }
-          // A keyboard activation or a very short tap can arrive before the
-          // menu has laid out its newly prepared items.
-          _opening = true;
-          _prepare();
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _opening = false;
-            if (mounted && !_controller.isOpen) _controller.open();
-          });
-        });
-        return buildEntries == null
-            ? trigger
-            : Listener(onPointerDown: ready ? null : (_) => _prepare(), child: trigger);
-      },
+      triggerBuilder: (context, toggle) => widget.builder(context, () {
+        widget.onOpen?.call();
+        toggle();
+      }),
     );
   }
 
-  Widget _headerRow(BuildContext context, List<MenuAction<T>> header) {
+  Widget _headerRow(BuildContext context) {
     final colors = NotesColors.of(context);
     return PreferredSize(
       preferredSize: const Size.fromHeight(_headerHeight),
@@ -142,7 +91,7 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
           height: _headerHeight,
           child: Row(
             children: [
-              for (final action in header)
+              for (final action in widget.header)
                 Expanded(
                   child: Semantics(
                     button: true,
