@@ -112,7 +112,7 @@ class BrowserColorSurface extends StatelessWidget {
           values[i] = int.parse(range.value);
           update(Color.fromARGB(255, values[0], values[1], values[2]));
           hex.value = _css(rgb).substring(1);
-          refresh();
+          number.textContent = range.value;
           onValid(true);
         }).toJS;
         row
