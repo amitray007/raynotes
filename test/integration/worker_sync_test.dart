@@ -86,8 +86,13 @@ void main() {
     await phone.removeFolder(parent.id);
     await phoneSync.syncNow();
     await laptopSync.syncNow();
-    expect((await laptop.folder(parent.id))?.removed, isTrue);
-    expect((await laptop.folder(child.id))?.removed, isTrue);
+    expect((await laptop.folder(parent.id))?.inTrash, isTrue);
+    expect((await laptop.folder(child.id))?.inTrash, isTrue);
     expect((await laptop.note(note.id))?.inTrash, isTrue);
+    await laptop.restoreFolder(parent.id);
+    await laptopSync.syncNow();
+    await phoneSync.syncNow();
+    expect((await phone.folder(child.id))?.parentId, parent.id);
+    expect((await phone.watchNotes(folderId: child.id).first).single.id, note.id);
   }, skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a Worker' : false);
 }

@@ -16,6 +16,7 @@ import 'widgets/action_menu.dart';
 import 'widgets/chrome_bar.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
+import 'widgets/folder_glyph.dart';
 import 'widgets/inset_group.dart';
 import 'widgets/note_row.dart';
 import 'widgets/notes_page.dart';
@@ -35,7 +36,8 @@ class AllNotesScope extends NotesScope {
 }
 
 class TrashScope extends NotesScope {
-  const TrashScope();
+  const TrashScope([this.folder]);
+  final Folder? folder;
 }
 
 class PinnedScope extends NotesScope {
@@ -50,7 +52,9 @@ class TagScope extends NotesScope {
 /// The page for [scope]. New Note creates in the open folder.
 Route<void> notesRoute(NotesScope scope) => MaterialPageRoute<void>(
   settings: RouteSettings(
-    arguments: ChromeBarSpec(folderId: scope is FolderScope ? scope.folder.id : null),
+    arguments: scope is TrashScope && scope.folder != null
+        ? null
+        : ChromeBarSpec(folderId: scope is FolderScope ? scope.folder.id : null),
   ),
   builder: (_) => NotesScreen(scope: scope),
 );
@@ -68,6 +72,8 @@ class NotesScreen extends StatefulWidget {
   State<NotesScreen> createState() => _NotesScreenState();
 }
 
+typedef _FolderIndex = ({Map<String, String> names, List<Folder> trash});
+
 class _NotesScreenState extends State<NotesScreen> {
   final _collapsed = <String>{};
   final _selected = <String>{};
@@ -77,7 +83,8 @@ class _NotesScreenState extends State<NotesScreen> {
   late Stream<List<Note>> _notes;
   late Stream<NoteSort> _sort;
   late Stream<SortDirection> _order;
-  late Stream<Map<String, String>> _folderNames;
+  late Stream<_FolderIndex> _folders;
+  Map<String, int> _trashCounts = {};
   static const _rowCacheLimit = 32;
   final _rows = <String, _CachedRow>{};
   (List<Note>, NoteSort, SortDirection, DateTime)? _groupInputs;
@@ -92,7 +99,7 @@ class _NotesScreenState extends State<NotesScreen> {
     _store = store;
     _sort = store.watchSort();
     _order = store.watchSortOrder();
-    _folderNames = store.watchFolders().map((folders) => {for (final f in folders) f.id: f.name});
+
     _subscribeNotes(store);
   }
 
@@ -109,7 +116,29 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 
   void _subscribeNotes(NotesStore store) {
+    _folders = store.watchFolders(includeTrash: _isTrash).map((folders) {
+      final names = <String, String>{};
+      final trash = <Folder>[];
+      for (final folder in folders) {
+        names[folder.id] = folder.name;
+        if (folder.inTrash && folder.trashRootId == folder.id) trash.add(folder);
+      }
+      return (names: names, trash: trash);
+    });
     _notes = _watch(store).map((notes) {
+      if (scope case TrashScope(folder: null)) {
+        final standalone = <Note>[];
+        _trashCounts = {};
+        for (final note in notes) {
+          final root = note.trashRootId;
+          if (root == null) {
+            standalone.add(note);
+          } else {
+            _trashCounts[root] = (_trashCounts[root] ?? 0) + 1;
+          }
+        }
+        notes = standalone;
+      }
       if (_rows.isNotEmpty) {
         final ids = {for (final note in notes) note.id};
         _rows.removeWhere((id, _) => !ids.contains(id));
@@ -158,15 +187,23 @@ class _NotesScreenState extends State<NotesScreen> {
   String get _title => switch (scope) {
     FolderScope(:final folder) => folder.name,
     AllNotesScope() => 'All Notes',
-    TrashScope() => 'Recently Deleted',
+    TrashScope(:final folder) => folder?.name ?? 'Recently Deleted',
     PinnedScope() => 'Pinned',
     TagScope(:final tag) => '#$tag',
   };
 
+  String _subtitle(List<Folder> folders, int notes) {
+    if (scope case TrashScope(folder: null) when folders.isNotEmpty) {
+      final label = '${folders.length} ${folders.length == 1 ? 'Folder' : 'Folders'}';
+      return notes == 0 ? label : '$label, ${noteCountLabel(notes)}';
+    }
+    return _isTrash && notes == 0 ? 'No Notes' : noteCountLabel(notes);
+  }
+
   Stream<List<Note>> _watch(NotesStore store) => switch (scope) {
     FolderScope(:final folder) => store.watchNotes(folderId: folder.id),
     AllNotesScope() => store.watchNotes(),
-    TrashScope() => store.watchNotes(trash: true),
+    TrashScope(:final folder) => store.watchNotes(trash: true, trashRootId: folder?.id),
     PinnedScope() => store.watchNotes(pinned: true),
     TagScope(:final tag) => store.watchNotes(tag: tag),
   };
@@ -178,15 +215,16 @@ class _NotesScreenState extends State<NotesScreen> {
       stream: _sort,
       builder: (context, sortSnap) => StreamBuilder<SortDirection>(
         stream: _order,
-        builder: (context, orderSnap) => StreamBuilder<Map<String, String>>(
-          stream: _folderNames,
+        builder: (context, orderSnap) => StreamBuilder<_FolderIndex>(
+          stream: _folders,
           builder: (context, folderSnap) => StreamBuilder<List<Note>>(
             stream: _notes,
             builder: (context, snap) {
               final notes = snap.data ?? const <Note>[];
               final sort = sortSnap.data ?? NoteSort.dateEdited;
               final order = orderSnap.data ?? SortDirection.natural;
-              final folderNames = folderSnap.data ?? const <String, String>{};
+              final trashFolders = folderSnap.data?.trash ?? const <Folder>[];
+              final folderNames = folderSnap.data?.names ?? const <String, String>{};
               final picked = _selecting && _selected.isNotEmpty
                   ? notes.where((note) => _selected.contains(note.id)).toList()
                   : const <Note>[];
@@ -195,7 +233,7 @@ class _NotesScreenState extends State<NotesScreen> {
                 child: NotesPage(
                   scrollCacheExtent: const ScrollCacheExtent.pixels(120),
                   title: _selecting && picked.isNotEmpty ? '${picked.length} Selected' : _title,
-                  subtitle: _isTrash && notes.isEmpty ? 'No Notes' : noteCountLabel(notes.length),
+                  subtitle: _subtitle(trashFolders, notes.length),
                   trailing: [
                     if (_selecting)
                       GlassIconButton(
@@ -215,7 +253,7 @@ class _NotesScreenState extends State<NotesScreen> {
                               )
                             : const SizedBox.shrink(),
                       ),
-                      _menuButton(context, sort, order, notes),
+                      _menuButton(context, sort, order, notes, trashFolders),
                     ],
                   ],
                   bottomBar: _selecting
@@ -229,7 +267,33 @@ class _NotesScreenState extends State<NotesScreen> {
                         )
                       : null,
                   slivers: [
-                    if (_isTrash) const SliverToBoxAdapter(child: _TrashExplanation()),
+                    if (scope case TrashScope(folder: null)) ...[
+                      const SliverToBoxAdapter(child: _TrashExplanation()),
+                      if (trashFolders.isNotEmpty)
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+                          sliver: SliverList.builder(
+                            itemCount: trashFolders.length,
+                            itemBuilder: (context, i) {
+                              final folder = trashFolders[i];
+                              const radius = Radius.circular(NotesMetrics.groupRadius);
+                              return ClipRRect(
+                                borderRadius: BorderRadius.vertical(
+                                  top: i == 0 ? radius : Radius.zero,
+                                  bottom: i == trashFolders.length - 1 ? radius : Radius.zero,
+                                ),
+                                child: ListRow(
+                                  title: folder.name,
+                                  value: noteCountLabel(_trashCounts[folder.id] ?? 0),
+                                  leading: FolderGlyph(appearance: folder.appearance),
+                                  onTap: () =>
+                                      Navigator.of(context).push(notesRoute(TrashScope(folder))),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
                     if (notes.isEmpty) ...[
                       if (snap.hasData && !_isTrash)
                         const SliverFillRemaining(hasScrollBody: false, child: _EmptyState()),
@@ -347,6 +411,9 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 
   Widget _trashRow(BuildContext context, Note note, String? folderName) {
+    if (scope case TrashScope(folder: Folder())) {
+      return NoteRow(note: note, folderName: folderName, onTap: null);
+    }
     final scopeData = AppScope.of(context);
     final colors = NotesColors.of(context);
     Future<void> recover() async {
@@ -387,12 +454,43 @@ class _NotesScreenState extends State<NotesScreen> {
     );
   }
 
-  Widget _menuButton(BuildContext context, NoteSort sort, SortDirection order, List<Note> notes) {
+  Widget _menuButton(
+    BuildContext context,
+    NoteSort sort,
+    SortDirection order,
+    List<Note> notes,
+    List<Folder> trashFolders,
+  ) {
     final appScope = AppScope.of(context);
     Widget trigger(BuildContext context, VoidCallback open) =>
         GlassIconButton(icon: NotesIcons.more, label: 'More', onPressed: open);
+    if (scope case TrashScope(folder: final folder?)) {
+      return ActionMenu<bool>(
+        actions: const [
+          MenuAction(true, 'Recover', icon: NotesIcons.recover),
+          MenuAction(false, 'Delete Now', icon: NotesIcons.trash, destructive: true),
+        ],
+        builder: trigger,
+        onSelected: (recover) async {
+          if (recover) {
+            await appScope.store.restoreFolder(folder.id);
+          } else {
+            final ok = await confirmDestructive(
+              context,
+              title: 'Delete Folder Now?',
+              message: 'This permanently deletes “${folder.name}” and its contents.',
+              actionLabel: 'Delete Now',
+            );
+            if (!ok) return;
+            await appScope.store.purgeFolder(folder.id);
+          }
+          appScope.sync.noteLocalChange();
+          if (context.mounted) Navigator.of(context).pop();
+        },
+      );
+    }
     if (_isTrash) {
-      if (notes.isEmpty) {
+      if (notes.isEmpty && trashFolders.isEmpty) {
         return const _SelectionButton(label: 'Edit', height: NotesMetrics.iconButton);
       }
       return ActionMenu<bool>(
@@ -405,7 +503,7 @@ class _NotesScreenState extends State<NotesScreen> {
           final ok = await confirmDestructive(
             context,
             title: 'Delete All?',
-            message: 'This permanently deletes these notes.',
+            message: 'This permanently deletes all folders and notes in Recently Deleted.',
             actionLabel: 'Delete All',
           );
           if (ok) {
@@ -640,7 +738,7 @@ class _TrashExplanation extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 8),
     child: Text(
-      'Deleted notes are removed from your device after 30 days. '
+      'Deleted folders and notes are removed from your device after 30 days. '
       'You can recover or permanently delete them.',
       style: NotesText.footnote.copyWith(color: NotesColors.of(context).secondaryLabel),
     ),

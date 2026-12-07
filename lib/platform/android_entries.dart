@@ -131,7 +131,7 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
         if (id != null) unawaited(openNote(context, id));
       case 'folder':
         final folder = id == null ? null : await store.folder(id);
-        if (folder != null && !folder.removed && context.mounted) {
+        if (folder != null && folder.visible && context.mounted) {
           unawaited(Navigator.of(context).push(notesRoute(FolderScope(folder))));
         }
       case 'pickNote':

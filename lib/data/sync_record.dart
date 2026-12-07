@@ -38,3 +38,20 @@ class SyncRecord {
 
   Map<String, Object?> toJson() => {'key': key.toString(), 'updatedAt': updatedAt, 'data': data};
 }
+
+/// Ids to reconcile together after the last page of a sync pull.
+class ChangedFolders {
+  final parents = <String>{};
+  final trashRoots = <String>{};
+
+  void include(SyncRecord record) {
+    if (record.key.kind == SyncKind.folder) {
+      parents.add(record.key.id);
+      trashRoots.add(record.key.id);
+      if (record.data['parentId'] case final String parent) parents.add(parent);
+    } else if (record.data['folderId'] case final String folder) {
+      parents.add(folder);
+    }
+    if (record.data['trashRootId'] case final String root) trashRoots.add(root);
+  }
+}

@@ -25,7 +25,7 @@ String widgetSnapshot({
         if (latest.length > 3) latest.removeLast();
       }
     }
-    for (final folder in folders.where((f) => !f.removed && folderIds.contains(f.id))) {
+    for (final folder in folders.where((f) => f.visible && folderIds.contains(f.id))) {
       groups[folder.id] = {
         'title': folder.name,
         'notes': [for (final note in byFolder[folder.id] ?? <Note>[]) _summary(note)],

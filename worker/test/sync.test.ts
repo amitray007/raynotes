@@ -33,6 +33,16 @@ const note = (id: string, updatedAt: number, title = id) => ({
 });
 
 describe('push', () => {
+  it('preserves recoverable folders and their note membership through push and pull', async () => {
+    const store = new MemoryStore();
+    const records = [
+      { key: 'folder/child', updatedAt: 20, data: { id: 'child', parentId: 'root', name: 'Drafts', emoji: '🌱', deletedAt: 19, trashRootId: 'root' } },
+      { key: 'note/n', updatedAt: 20, data: { id: 'n', folderId: 'child', deletedAt: 19, trashRootId: 'root' } },
+    ];
+    await push(store, parsePush({ records }), () => 1);
+    expect((await pull(store, '', false)).records).toEqual(records);
+  });
+
   it('stores new records and keeps the newer updatedAt', async () => {
     const store = new MemoryStore();
     await push(store, [note('a', 100, 'first')], () => 1);

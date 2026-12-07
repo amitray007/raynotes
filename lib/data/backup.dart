@@ -100,13 +100,14 @@ Future<StorageUsage> measureStorage(NotesStore store) async {
     noteBytes += size;
     if (!note.purged) sizes.add((title: note.title, bytes: size + mediaBytes));
   }
-  final folders = (await store.allFolders()).where((f) => !f.removed).length;
+  final folders = await store.allFolders();
+  deleted += folders.where((f) => f.inTrash).length;
   return StorageUsage(
     notes: notes,
     noteBytes: noteBytes,
     photos: photos,
     photoBytes: photoBytes,
-    folders: folders,
+    folders: folders.where((f) => f.visible).length,
     deleted: deleted,
     noteSizes: sizes..sort((a, b) => b.bytes.compareTo(a.bytes)),
   );

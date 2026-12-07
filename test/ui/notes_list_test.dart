@@ -178,6 +178,34 @@ void main() {
     expect(after['Groceries'], same(before['Groceries']));
   });
 
+  testWidgets('a deleted folder opens read-only and Delete Now needs confirmation', (tester) async {
+    final store = await _launch(tester);
+    final folder = (await tester.runAsync(() async {
+      final folder = await store.createFolder('Drafts');
+      await store.createNote(folderId: folder.id, document: noteDocumentFromLines(['First draft']));
+      await store.removeFolder(folder.id);
+      return folder;
+    }))!;
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Recently Deleted').first);
+    expect(find.text('First draft'), findsNothing);
+    await _tap(tester, find.text('Drafts').hitTestable());
+    final row = tester.widget<NoteRow>(find.byType(NoteRow));
+    expect(row.note.title, 'First draft');
+    expect(row.onTap, isNull);
+    expect(row.trailingActions, isEmpty);
+    await _tap(tester, _icon('More'));
+    await _tap(tester, find.text('Delete Now'));
+    await _tap(tester, find.text('Cancel'));
+    expect((await tester.runAsync(() => store.folder(folder.id)))!.inTrash, isTrue);
+    await _tap(tester, _icon('More'));
+    await _tap(tester, find.text('Delete Now'));
+    await _tap(tester, find.text('Delete Now').hitTestable());
+    expect((await tester.runAsync(() => store.folder(folder.id)))!.removed, isTrue);
+    expect(find.text('Drafts').hitTestable(), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
   testWidgets('empty Recently Deleted shows its retention and bottom bar', (tester) async {
     await _launch(tester);
     await _tap(tester, find.text('Recently Deleted').first);

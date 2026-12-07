@@ -7,7 +7,7 @@ class FolderTree {
   FolderTree(Iterable<Folder> folders)
     : _folders = {
         for (final folder in folders)
-          if (!folder.removed) folder.id: folder,
+          if (folder.visible) folder.id: folder,
       } {
     final parents = <String, String>{
       for (final folder in _folders.values)

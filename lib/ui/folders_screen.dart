@@ -37,7 +37,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
   bool _editing = false;
   final _collapsedFolders = <String>{};
   NotesStore? _store;
-  late Stream<List<_Branch>> _folders;
+  late Stream<({List<_Branch> roots, int deleted})> _folders;
   late Stream<NoteCounts> _notes;
 
   @override
@@ -46,7 +46,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
     final store = AppScope.of(context).store;
     if (identical(store, _store)) return;
     _store = store;
-    _folders = store.watchFolders().map(_outline);
+    _folders = store.watchFolders(includeTrash: true).map(_outline);
     _notes = store.watchNoteCounts();
   }
 
@@ -62,12 +62,12 @@ class _FoldersScreenState extends State<FoldersScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    return StreamBuilder<List<_Branch>>(
+    return StreamBuilder<({List<_Branch> roots, int deleted})>(
       stream: _folders,
       builder: (context, folderSnap) => StreamBuilder<NoteCounts>(
         stream: _notes,
         builder: (context, noteSnap) {
-          final roots = folderSnap.data ?? const <_Branch>[];
+          final roots = folderSnap.data?.roots ?? const <_Branch>[];
           final counts = noteSnap.data;
           final tags = counts?.tags ?? const <String>[];
           return NotesPage(
@@ -176,7 +176,9 @@ class _FoldersScreenState extends State<FoldersScreen> {
                               ListRow(
                                 title: 'Recently Deleted',
                                 icon: NotesIcons.trash,
-                                value: _editing ? null : '${counts?.trash ?? 0}',
+                                value: _editing
+                                    ? null
+                                    : '${(counts?.trash ?? 0) + (folderSnap.data?.deleted ?? 0)}',
                                 onTap: () => _push(context, const TrashScope()),
                               ),
                             ),
@@ -298,8 +300,8 @@ class _FoldersScreenState extends State<FoldersScreen> {
       context,
       title: 'Delete Folder?',
       message: hasChildren
-          ? 'This deletes the folder and its subfolders. All their notes will move to Recently Deleted.'
-          : 'Its notes will move to Recently Deleted.',
+          ? 'This folder, its subfolders, and their notes will move to Recently Deleted.'
+          : 'This folder and its notes will move to Recently Deleted.',
       actionLabel: 'Delete Folder',
     );
     if (!ok) return;
@@ -319,16 +321,18 @@ class _Branch {
   final children = <_Branch>[];
 }
 
-List<_Branch> _outline(List<Folder> folders) {
+({List<_Branch> roots, int deleted}) _outline(List<Folder> folders) {
   final roots = <_Branch>[];
   final path = <_Branch>[];
+  var liveCount = 0;
   for (final (:folder, :depth) in FolderTree(folders).rows()) {
+    liveCount++;
     path.length = depth;
     final node = _Branch(folder);
     (path.isEmpty ? roots : path.last.children).add(node);
     path.add(node);
   }
-  return roots;
+  return (roots: roots, deleted: folders.length - liveCount);
 }
 
 class _FolderBranch extends StatefulWidget {

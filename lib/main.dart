@@ -35,7 +35,14 @@ Future<void> _initialize() async {
 }
 
 void _launch(NotesStore store) {
-  final sync = SyncEngine(store);
+  final sync = SyncEngine(
+    store,
+    purgeExpiredTrash: () => SchedulerBinding.instance.scheduleTask<void>(
+      store.purgeExpiredTrash,
+      Priority.idle,
+      debugLabel: 'Raynotes trash retention',
+    ),
+  );
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
   runApp(

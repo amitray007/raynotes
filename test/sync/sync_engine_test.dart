@@ -134,6 +134,60 @@ void main() {
     expect((await laptop.store.note(note.id))!.purged, isTrue);
   });
 
+  test('folder delete and recovery travel across pages and include offline additions', () async {
+    server.pageSize = 1;
+    final phone = await device('phone');
+    final laptop = await device('laptop');
+    final parent = await phone.store.createFolder('Work');
+    final folder = await phone.store.createFolder('Drafts', parentId: parent.id);
+    final note = await phone.store.createNote(folderId: folder.id);
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    final offlineFolder = await laptop.store.createFolder('Offline', parentId: folder.id);
+    final extra = await laptop.store.createNote(folderId: offlineFolder.id);
+    clock = 2000;
+    await phone.store.removeFolder(parent.id);
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    expect((await laptop.store.folder(parent.id))!.inTrash, isTrue);
+    expect((await laptop.store.folder(folder.id))!.parentId, parent.id);
+    expect((await laptop.store.note(note.id))!.trashRootId, parent.id);
+    expect((await laptop.store.note(extra.id))!.trashRootId, parent.id);
+    clock = 3000;
+    await phone.store.restoreFolder(parent.id);
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    await phone.sync.syncNow();
+    expect((await phone.store.folder(parent.id))!.visible, isTrue);
+    expect((await phone.store.folder(folder.id))!.parentId, parent.id);
+    expect((await phone.store.watchNotes(folderId: folder.id).first).map((n) => n.id), [note.id]);
+    expect((await phone.store.folder(offlineFolder.id))!.parentId, folder.id);
+    expect((await phone.store.watchNotes(folderId: offlineFolder.id).first).single.id, extra.id);
+  });
+
+  test('retention runs once on startup, after pulling a remote recovery', () async {
+    final phone = await device('phone');
+    final laptop = await device('laptop');
+    final folder = await phone.store.createFolder('Saved');
+    await phone.store.removeFolder(folder.id);
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    await laptop.store.restoreFolder(folder.id);
+    await laptop.sync.syncNow();
+    clock += trashRetention.inMilliseconds;
+    await phone.sync.start();
+    addTearDown(phone.sync.dispose);
+    expect((await phone.store.folder(folder.id))!.visible, isTrue);
+    await phone.store.removeFolder(folder.id);
+    clock += trashRetention.inMilliseconds;
+    await phone.sync.syncNow();
+    expect((await phone.store.folder(folder.id))!.inTrash, isTrue);
+    final restarted = SyncEngine(phone.store, backendFactory: (_) => server);
+    addTearDown(restarted.dispose);
+    await restarted.start();
+    expect((await phone.store.folder(folder.id))!.removed, isTrue);
+  });
+
   test('switching servers sends every record to the new one', () async {
     final phone = await device('phone');
     await phone.store.createNote(document: noteDocumentFromLines(['Kept']));

@@ -9,6 +9,7 @@
 export interface SyncRecord {
   key: string;
   updatedAt: number;
+  /** Preserve model fields verbatim, including deletedAt and trashRootId on folders and notes. */
   data: Record<string, unknown>;
 }
 

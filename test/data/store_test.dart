@@ -113,7 +113,8 @@ void main() {
     await store.moveNote(note.id, folder.id);
     var stored = (await store.note(note.id))!;
     expect(stored.editedAt, 1000);
-    expect(stored.updatedAt, 2000);
+    // Pin and move share a clock tick but must be separate sync versions.
+    expect(stored.updatedAt, 2001);
 
     clock.now = 3000;
     await store.updateDocument(note.id, noteDocumentFromLines(['Edited']));
@@ -219,18 +220,25 @@ void main() {
     );
   });
 
-  test('removing a folder moves its notes to the trash in Notes', () async {
+  test('a deleted folder keeps its own notes until recovery', () async {
     final folder = await store.createFolder('Work');
     final note = await store.createNote(folderId: folder.id);
     await store.removeFolder(folder.id);
     final moved = await store.note(note.id);
     expect(moved!.inTrash, isTrue);
-    expect(moved.folderId, defaultFolderId);
+    expect(moved.folderId, folder.id);
+    expect((await store.folder(folder.id))!.inTrash, isTrue);
+    await store.restoreNote(note.id);
+    expect((await store.note(note.id))!.folderId, defaultFolderId);
     expect((await store.folders()).map((f) => f.name), ['Notes']);
   });
 
   test('removing a subtree trashes its notes, keeping existing trash dates and siblings', () async {
-    final parent = await store.createFolder('Work');
+    final parent = await store.createFolder(
+      'Work',
+      parentId: defaultFolderId,
+      appearance: const FolderAppearance(emoji: '🌱'),
+    );
     final child = await store.createFolder('Team', parentId: parent.id);
     final grandchild = await store.createFolder('Drafts', parentId: child.id);
     final sibling = await store.createFolder('Personal');
@@ -252,18 +260,29 @@ void main() {
       trash.map((note) => note.id),
       unorderedEquals([parentNote.id, childNote.id, oldTrash.id]),
     );
-    expect(trash.map((note) => note.folderId).toSet(), {defaultFolderId});
+    expect(trash.map((note) => note.folderId).toSet(), {parent.id, child.id, grandchild.id});
     expect((await store.note(oldTrash.id))!.deletedAt, 1000);
     expect(
-      (await store.pendingChanges()).where((r) => r.data['removed'] == true).map((r) => r.key.id),
+      (await store.pendingChanges())
+          .where((r) => r.key.kind == SyncKind.folder && r.data['deletedAt'] == 9000)
+          .map((r) => r.key.id),
       unorderedEquals([parent.id, child.id, grandchild.id]),
     );
+    await store.restoreFolder(parent.id);
+    expect((await store.folder(parent.id))!.appearance.emoji, '🌱');
+    expect((await store.folder(parent.id))!.parentId, defaultFolderId);
+    expect((await store.folder(child.id))!.parentId, parent.id);
+    expect((await store.folder(grandchild.id))!.parentId, child.id);
+    expect((await store.watchNotes(folderId: parent.id).first).single.id, parentNote.id);
+    expect((await store.watchNotes(folderId: child.id).first).single.id, childNote.id);
+    expect((await store.watchNotes(trash: true).first).single.id, oldTrash.id);
   });
 
   test('a synced note arriving after its folder tombstone also goes to the trash', () async {
     final folder = await store.createFolder('Work');
     final note = await store.createNote();
     await store.removeFolder(folder.id);
+    await store.purgeFolder(folder.id);
     final remoteNote = note.copyWith(folderId: folder.id, updatedAt: 4000);
     await store.applyRemote([
       SyncRecord(
@@ -276,6 +295,40 @@ void main() {
     expect(trashed.inTrash, isTrue);
     expect(trashed.folderId, defaultFolderId);
     expect(trashed.updatedAt, greaterThan(remoteNote.updatedAt));
+  });
+
+  test('independently deleted subfolder recovers at root after its parent is purged', () async {
+    final parent = await store.createFolder('Parent');
+    final child = await store.createFolder('Child', parentId: parent.id);
+    final note = await store.createNote(folderId: child.id);
+    await store.removeFolder(child.id);
+    await store.removeFolder(parent.id);
+    await store.purgeFolder(parent.id);
+    expect((await store.folder(parent.id))!.removed, isTrue);
+    expect((await store.folder(child.id))!.inTrash, isTrue);
+    await store.restoreFolder(child.id);
+    expect((await store.folder(child.id))!.parentId, isNull);
+    expect((await store.watchNotes(folderId: child.id).first).single.id, note.id);
+  });
+
+  test('the 30-day boundary purges a folder and its contents, including subfolders', () async {
+    final expired = await store.createFolder('Expired');
+    final child = await store.createFolder('Child', parentId: expired.id);
+    final note = await store.createNote(folderId: child.id);
+    await store.removeFolder(expired.id);
+    clock.now += trashRetention.inMilliseconds - 1;
+    await store.purgeExpiredTrash();
+    expect((await store.folder(expired.id))!.inTrash, isTrue);
+    final recent = await store.createFolder('Recent');
+    await store.removeFolder(recent.id);
+    clock.now++;
+    await store.purgeExpiredTrash();
+    expect((await store.folder(expired.id))!.removed, isTrue);
+    expect((await store.folder(child.id))!.removed, isTrue);
+    expect((await store.note(note.id))!.purged, isTrue);
+    expect((await store.folder(recent.id))!.inTrash, isTrue);
+    await store.emptyTrash();
+    expect((await store.folder(recent.id))!.removed, isTrue);
   });
 
   test('the default folder cannot be removed', () async {

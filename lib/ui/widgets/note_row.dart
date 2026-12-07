@@ -121,7 +121,7 @@ class NoteRow extends StatefulWidget {
   });
 
   final Note note;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   /// The long-press menu entries; none means no long-press menu.
   final List<Widget> menuActions;
@@ -159,9 +159,9 @@ class _NoteRowState extends State<NoteRow> {
     final selecting = widget.selected != null;
     final content = GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTapUp: (_) => setState(() => _pressed = false),
+      onTapDown: widget.onTap == null ? null : (_) => setState(() => _pressed = true),
+      onTapCancel: widget.onTap == null ? null : () => setState(() => _pressed = false),
+      onTapUp: widget.onTap == null ? null : (_) => setState(() => _pressed = false),
       onTap: widget.onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),

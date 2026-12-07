@@ -7,6 +7,8 @@ class Folder {
     required this.createdAt,
     required this.updatedAt,
     this.removed = false,
+    this.deletedAt,
+    this.trashRootId,
     this.parentId,
     this.appearance = const FolderAppearance(),
   });
@@ -16,6 +18,11 @@ class Folder {
   final int createdAt;
   final int updatedAt;
   final bool removed;
+  final int? deletedAt;
+  final String? trashRootId;
+
+  bool get visible => !removed && deletedAt == null;
+  bool get inTrash => !removed && deletedAt != null;
   final String? parentId;
   final FolderAppearance appearance;
 
@@ -23,6 +30,8 @@ class Folder {
     String? name,
     int? updatedAt,
     bool? removed,
+    int? Function()? deletedAt,
+    String? Function()? trashRootId,
     String? Function()? parentId,
     FolderAppearance? appearance,
   }) => Folder(
@@ -31,6 +40,8 @@ class Folder {
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     removed: removed ?? this.removed,
+    deletedAt: deletedAt == null ? this.deletedAt : deletedAt(),
+    trashRootId: trashRootId == null ? this.trashRootId : trashRootId(),
     parentId: parentId == null ? this.parentId : parentId(),
     appearance: appearance ?? this.appearance,
   );
@@ -41,6 +52,8 @@ class Folder {
     'createdAt': createdAt,
     'updatedAt': updatedAt,
     'removed': removed,
+    if (deletedAt != null) 'deletedAt': deletedAt,
+    if (trashRootId != null) 'trashRootId': trashRootId,
     if (parentId != null) 'parentId': parentId,
     if (appearance.icon != null) 'icon': appearance.icon,
     if (appearance.emoji != null) 'emoji': appearance.emoji,
@@ -54,6 +67,8 @@ class Folder {
     createdAt: json['createdAt'] as int,
     updatedAt: json['updatedAt'] as int,
     removed: json['removed'] as bool? ?? false,
+    deletedAt: json['deletedAt'] as int?,
+    trashRootId: json['trashRootId'] as String?,
     parentId: json['parentId'] is String ? json['parentId'] as String : null,
     appearance: FolderAppearance(
       icon: json['icon'] is String ? json['icon'] as String : null,
@@ -92,6 +107,7 @@ class Note {
     required this.editedAt,
     this.pinned = false,
     this.deletedAt,
+    this.trashRootId,
     this.purged = false,
     this.lock,
     this.readOnly = false,
@@ -118,6 +134,9 @@ class Note {
 
   /// Set while the note sits in Recently Deleted.
   final int? deletedAt;
+
+  /// Set only when the note entered trash with a folder.
+  final String? trashRootId;
 
   /// Permanently deleted. Kept only as a sync tombstone, with an empty document.
   final bool purged;
@@ -151,6 +170,7 @@ class Note {
     int? editedAt,
     bool? pinned,
     int? Function()? deletedAt,
+    String? Function()? trashRootId,
     bool? purged,
     Map<String, Object?>? Function()? lock,
     bool? readOnly,
@@ -171,6 +191,7 @@ class Note {
     editedAt: editedAt ?? this.editedAt,
     pinned: pinned ?? this.pinned,
     deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+    trashRootId: trashRootId == null ? this.trashRootId : trashRootId(),
     purged: purged ?? this.purged,
     lock: lock != null ? lock() : this.lock,
     readOnly: readOnly ?? this.readOnly,
@@ -183,6 +204,7 @@ class Note {
   Map<String, Object?> toJson() => {
     'id': id,
     'folderId': folderId,
+    if (trashRootId != null) 'trashRootId': trashRootId,
     'document': document,
     'title': title,
     'preview': preview,
@@ -205,6 +227,7 @@ class Note {
   factory Note.fromJson(Map<String, Object?> json) => Note(
     id: json['id'] as String,
     folderId: json['folderId'] as String,
+    trashRootId: json['trashRootId'] as String?,
     document: Map<String, Object?>.from(json['document'] as Map),
     title: json['title'] as String? ?? '',
     preview: json['preview'] as String? ?? '',

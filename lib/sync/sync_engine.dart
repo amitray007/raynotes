@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../data/store.dart';
+import '../data/sync_record.dart';
 import 'sync_backend.dart';
 import 'worker_backend.dart';
 
@@ -41,13 +42,16 @@ SyncBackend workerBackend(SyncSettings settings) =>
 /// local edits, and on request. One run at a time.
 class SyncEngine {
   SyncEngine(
-    this._store, {
+    NotesStore store, {
+    Future<void> Function()? purgeExpiredTrash,
     this.backendFactory = workerBackend,
     this.interval = const Duration(minutes: 1),
     this.editDelay = const Duration(seconds: 3),
-  });
+  }) : _store = store,
+       _purgeExpiredTrash = purgeExpiredTrash ?? store.purgeExpiredTrash;
 
   final NotesStore _store;
+  final Future<void> Function() _purgeExpiredTrash;
   final BackendFactory backendFactory;
   final Duration interval;
   final Duration editDelay;
@@ -56,6 +60,7 @@ class SyncEngine {
   Timer? _timer;
   Timer? _editTimer;
   Future<void>? _running;
+  bool _startupPurgePending = false;
 
   Future<SyncSettings> settings() async => SyncSettings(
     endpoint: await _store.readMeta<String>(_endpointKey) ?? '',
@@ -78,6 +83,7 @@ class SyncEngine {
 
   Future<void> start() async {
     _timer?.cancel();
+    _startupPurgePending = true;
     _timer = Timer.periodic(interval, (_) => syncNow());
     final last = await _store.readMeta<int>(_lastSyncedKey);
     final configured = (await settings()).complete;
@@ -102,16 +108,17 @@ class SyncEngine {
     final config = await settings();
     final last = await _store.readMeta<int>(_lastSyncedKey);
     if (!config.complete) {
-      await _store.purgeExpiredTrash();
+      await _purgeAtStartup();
       status.value = SyncStatus(SyncPhase.off, lastSyncedAt: last);
       return;
     }
     status.value = SyncStatus(SyncPhase.syncing, lastSyncedAt: last);
     try {
       final backend = backendFactory(config);
-      await _push(backend);
-      await _pull(backend);
-      await _store.purgeExpiredTrash();
+      final affected = ChangedFolders();
+      await _push(backend, affected);
+      await _pull(backend, affected);
+      await _purgeAtStartup();
       final now = DateTime.now().millisecondsSinceEpoch;
       await _store.writeMeta(_lastSyncedKey, now);
       status.value = SyncStatus(SyncPhase.idle, lastSyncedAt: now);
@@ -124,7 +131,13 @@ class SyncEngine {
     }
   }
 
-  Future<void> _push(SyncBackend backend) async {
+  Future<void> _purgeAtStartup() async {
+    if (!_startupPurgePending) return;
+    await _purgeExpiredTrash();
+    _startupPurgePending = false;
+  }
+
+  Future<void> _push(SyncBackend backend, ChangedFolders affected) async {
     final pending = await _store.pendingChanges();
     for (var i = 0; i < pending.length; i += _pushBatch) {
       final batch = pending.sublist(i, (i + _pushBatch).clamp(0, pending.length));
@@ -132,20 +145,22 @@ class SyncEngine {
       for (final accepted in result.accepted) {
         await _store.markSynced(accepted.key, accepted.updatedAt);
       }
-      await _store.applyRemote(result.newer);
+      await _store.applyRemote(result.newer, reconcileAfterPull: affected);
     }
   }
 
-  Future<void> _pull(SyncBackend backend) async {
+  Future<void> _pull(SyncBackend backend, ChangedFolders affected) async {
     var cursor = await _store.readMeta<String>(_cursorKey) ?? '';
     var first = true;
     PullPage page;
     do {
       page = await backend.pull(cursor, rewind: first);
       first = false;
-      await _store.applyRemote(page.records);
+      await _store.applyRemote(page.records, reconcileAfterPull: affected);
       cursor = page.cursor;
-      await _store.writeMeta(_cursorKey, cursor);
     } while (page.hasMore);
+    // A note and its recovered folder can arrive on different pages.
+    await _store.reconcileFolders(affected);
+    await _store.writeMeta(_cursorKey, cursor);
   }
 }
