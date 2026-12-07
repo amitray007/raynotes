@@ -107,9 +107,9 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors, {doubl
         placeholderText: (node) => node.path.equals([0]) ? 'Title' : ' ',
       ),
       textStyleBuilder: (level) => switch (level) {
-        1 => NotesText.title1.copyWith(color: colors.label),
-        2 => NotesText.title2.copyWith(color: colors.label),
-        _ => NotesText.headline.copyWith(color: colors.label, fontSize: 17),
+        1 => NotesText.title1,
+        2 => NotesText.title2,
+        _ => NotesText.headline.copyWith(fontSize: 17),
       },
     ),
     TodoListBlockKeys.type: TodoListBlockComponentBuilder(
@@ -119,7 +119,8 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors, {doubl
         onTap: onCheck,
         colors: colors,
       ),
-      textStyleBuilder: (checked) => TextStyle(color: colors.label),
+      // No color here: a block style color would hide text colors.
+      textStyleBuilder: (checked) => const TextStyle(),
     ),
     BulletedListBlockKeys.type: BulletedListBlockComponentBuilder(
       configuration: config,
