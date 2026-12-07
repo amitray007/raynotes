@@ -1,11 +1,9 @@
-import 'dart:ui';
-
 import 'package:flutter/cupertino.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../theme/tokens.dart';
 
-/// A blurred, translucent surface: the Liquid Glass material of iOS 26 and 27
-/// bars and buttons, without the lens refraction.
+/// A Liquid Glass surface for floating chrome: bars, panels and button wells.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
@@ -20,29 +18,10 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NotesColors.of(context);
-    final shape = BorderRadius.circular(radius);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: shape,
-        boxShadow: const [
-          BoxShadow(color: Color(0x14000000), blurRadius: 24, offset: Offset(0, 8)),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: shape,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.glass,
-              borderRadius: shape,
-              border: Border.all(color: colors.glassBorder, width: 0.5),
-            ),
-            child: Padding(padding: padding, child: child),
-          ),
-        ),
-      ),
+    return lg.GlassContainer(
+      shape: lg.LiquidRoundedSuperellipse(borderRadius: radius),
+      padding: padding,
+      child: child,
     );
   }
 }
@@ -55,6 +34,7 @@ class GlassIconButton extends StatelessWidget {
     required this.onPressed,
     required this.label,
     this.filled = false,
+    this.size = NotesMetrics.iconButton,
   });
 
   final IconData icon;
@@ -64,28 +44,17 @@ class GlassIconButton extends StatelessWidget {
   /// The yellow Done style used while editing.
   final bool filled;
 
+  final double size;
+
   @override
   Widget build(BuildContext context) {
-    final colors = NotesColors.of(context);
-    final glyph = Icon(icon, size: 22, color: filled ? const Color(0xFFFFFFFF) : colors.label);
-    return Semantics(
-      button: true,
-      label: label,
-      child: PressScale(
-        onPressed: onPressed,
-        child: SizedBox.square(
-          dimension: NotesMetrics.iconButton,
-          child: filled
-              ? DecoratedBox(
-                  decoration: BoxDecoration(color: colors.accent, shape: BoxShape.circle),
-                  child: Center(child: glyph),
-                )
-              : GlassSurface(
-                  radius: NotesMetrics.iconButton / 2,
-                  child: Center(child: glyph),
-                ),
-        ),
-      ),
+    return lg.GlassIconButton(
+      icon: Icon(icon),
+      iconSize: 22,
+      size: size,
+      onPressed: onPressed,
+      semanticLabel: label,
+      style: filled ? lg.GlassButtonStyle.prominent : lg.GlassButtonStyle.filled,
     );
   }
 }

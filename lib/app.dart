@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'data/note_lock.dart';
+import 'data/preferences.dart';
 import 'data/store.dart';
 import 'sync/sync_engine.dart';
 import 'theme/tokens.dart';
@@ -53,9 +55,42 @@ class RaynotesApp extends StatelessWidget {
         navigatorKey: _navigator,
         builder: (context, child) => AnnotatedRegion(
           value: _systemBars(Theme.of(context).brightness),
-          child: AppShortcuts(navigator: _navigator, child: child!),
+          child: _GlassTheming(
+            store: store,
+            child: AppShortcuts(navigator: _navigator, child: child!),
+          ),
         ),
         home: const FoldersScreen(),
+      ),
+    );
+  }
+}
+
+/// Applies the glass look and Reduce Transparency preferences to every glass widget below.
+class _GlassTheming extends StatelessWidget {
+  const _GlassTheming({required this.store, required this.child});
+
+  final NotesStore store;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<GlassStylePref>(
+      stream: store.watchGlassStyle(),
+      builder: (context, style) => StreamBuilder<bool>(
+        stream: store.watchReduceTransparency(),
+        builder: (context, reduce) => LiquidGlassWidgets.wrap(
+          adaptiveQuality: true,
+          respectSystemAccessibility: true,
+          brightnessResolver: Theme.maybeBrightnessOf,
+          theme: style.data == GlassStylePref.classic
+              ? const GlassThemeData.classic()
+              : const GlassThemeData.ios27(),
+          child: GlassAccessibilityScope(
+            reduceTransparency: reduce.data == true ? true : null,
+            child: child,
+          ),
+        ),
       ),
     );
   }

@@ -1,8 +1,11 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../theme/tokens.dart';
+import '../widgets/action_menu.dart';
 import '../widgets/glass.dart';
+import 'attachments.dart';
 import 'editor_commands.dart';
 import 'links.dart';
 
@@ -16,13 +19,15 @@ class KeyboardToolbar extends StatelessWidget {
     required this.onToggleFormat,
     required this.onDismiss,
     required this.onAttach,
+    this.onAttachOpen,
   });
 
   final EditorState editor;
   final bool formatOpen;
   final VoidCallback onToggleFormat;
   final VoidCallback onDismiss;
-  final VoidCallback onAttach;
+  final ValueChanged<ImageSource> onAttach;
+  final VoidCallback? onAttachOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -44,34 +49,54 @@ class KeyboardToolbar extends StatelessWidget {
           height: NotesMetrics.barHeight,
           child: GlassSurface(
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _ToolButton(
-                  label: 'Format',
-                  active: formatOpen,
-                  onPressed: onToggleFormat,
-                  child: Text(
-                    'Aa',
-                    style: NotesText.headline.copyWith(
-                      color: formatOpen ? const Color(0xFFFFFFFF) : colors.label,
+            child: ListenableBuilder(
+              listenable: editor.selectionNotifier,
+              builder: (context, _) => ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  _ToolButton(
+                    label: 'Format',
+                    active: formatOpen,
+                    onPressed: onToggleFormat,
+                    child: Text(
+                      'Aa',
+                      style: NotesText.headline.copyWith(
+                        color: formatOpen ? const Color(0xFFFFFFFF) : colors.label,
+                      ),
                     ),
                   ),
-                ),
-                _ToolButton.icon(
-                  CupertinoIcons.checkmark_circle,
-                  'Checklist',
-                  () => toggleChecklist(editor),
-                ),
-                _ToolButton.icon(CupertinoIcons.table, 'Table', () => insertTable(editor)),
-                _ToolButton.icon(CupertinoIcons.paperclip, 'Attach Photo', onAttach),
-                _ToolButton.icon(
-                  CupertinoIcons.list_bullet,
-                  'Bulleted List',
-                  () => toggleBulletedList(editor),
-                ),
-                _ToolButton.icon(NotesIcons.keyboardDown, 'Hide Keyboard', onDismiss),
-              ],
+                  _ToolButton.icon(
+                    CupertinoIcons.checkmark_circle,
+                    'Checklist',
+                    () => toggleChecklist(editor),
+                  ),
+                  _ToolButton.icon(CupertinoIcons.table, 'Table', () => insertTable(editor)),
+                  ActionMenu<ImageSource>(
+                    actions: photoSources,
+                    onSelected: onAttach,
+                    onOpen: onAttachOpen,
+                    builder: (context, open) =>
+                        _ToolButton.icon(CupertinoIcons.paperclip, 'Attach Photo', open),
+                  ),
+                  _ToolButton.icon(
+                    CupertinoIcons.list_bullet,
+                    'Bulleted List',
+                    () => toggleBulletedList(editor),
+                  ),
+                  for (final mark in TextMark.values) _MarkButton(editor: editor, mark: mark),
+                  _ToolButton.icon(
+                    CupertinoIcons.paintbrush,
+                    'Highlight',
+                    () => toggleHighlight(editor),
+                  ),
+                  _ToolButton.icon(
+                    CupertinoIcons.link,
+                    'Link',
+                    () => editLinkAtSelection(context, editor),
+                  ),
+                  _ToolButton.icon(NotesIcons.keyboardDown, 'Hide Keyboard', onDismiss),
+                ],
+              ),
             ),
           ),
         ),
@@ -117,17 +142,7 @@ class FormatPanel extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  for (final mark in TextMark.values)
-                    _ToolButton(
-                      label: mark.name,
-                      active: isMarkActive(editor, mark),
-                      onPressed: () => toggleMark(editor, mark),
-                      child: Icon(
-                        _markIcon(mark),
-                        size: 20,
-                        color: isMarkActive(editor, mark) ? const Color(0xFFFFFFFF) : colors.label,
-                      ),
-                    ),
+                  for (final mark in TextMark.values) _MarkButton(editor: editor, mark: mark),
                   _ToolButton.icon(
                     CupertinoIcons.paintbrush,
                     'Highlight',
@@ -178,13 +193,6 @@ class FormatPanel extends StatelessWidget {
       },
     );
   }
-
-  IconData _markIcon(TextMark mark) => switch (mark) {
-    TextMark.bold => CupertinoIcons.bold,
-    TextMark.italic => CupertinoIcons.italic,
-    TextMark.underline => CupertinoIcons.underline,
-    TextMark.strikethrough => CupertinoIcons.strikethrough,
-  };
 }
 
 /// The floating bar shown in a note when the keyboard is down.
@@ -194,12 +202,14 @@ class IdleToolbar extends StatelessWidget {
     required this.onChecklist,
     required this.onTable,
     required this.onAttach,
+    this.onAttachOpen,
     required this.onCompose,
   });
 
   final VoidCallback onChecklist;
   final VoidCallback onTable;
-  final VoidCallback onAttach;
+  final ValueChanged<ImageSource> onAttach;
+  final VoidCallback? onAttachOpen;
   final VoidCallback onCompose;
 
   @override
@@ -216,24 +226,58 @@ class IdleToolbar extends StatelessWidget {
                 children: [
                   _ToolButton.icon(CupertinoIcons.checkmark_circle, 'Checklist', onChecklist),
                   _ToolButton.icon(CupertinoIcons.table, 'Table', onTable),
-                  _ToolButton.icon(CupertinoIcons.paperclip, 'Attach Photo', onAttach),
+                  ActionMenu<ImageSource>(
+                    actions: photoSources,
+                    onSelected: onAttach,
+                    onOpen: onAttachOpen,
+                    builder: (context, open) =>
+                        _ToolButton.icon(CupertinoIcons.paperclip, 'Attach Photo', open),
+                  ),
                 ],
               ),
             ),
           ),
           const Spacer(),
-          SizedBox.square(
-            dimension: NotesMetrics.barHeight,
-            child: GlassIconButton(
-              icon: NotesIcons.compose,
-              label: 'New Note',
-              onPressed: onCompose,
-            ),
+          GlassIconButton(
+            icon: NotesIcons.compose,
+            label: 'New Note',
+            size: NotesMetrics.barHeight,
+            onPressed: onCompose,
           ),
         ],
       ),
     );
   }
+}
+
+/// A bold, italic, underline or strikethrough toggle that shows whether the mark is on.
+class _MarkButton extends StatelessWidget {
+  const _MarkButton({required this.editor, required this.mark});
+
+  final EditorState editor;
+  final TextMark mark;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = isMarkActive(editor, mark);
+    return _ToolButton(
+      label: mark.name,
+      active: active,
+      onPressed: () => toggleMark(editor, mark),
+      child: Icon(
+        _icon,
+        size: 20,
+        color: active ? const Color(0xFFFFFFFF) : NotesColors.of(context).label,
+      ),
+    );
+  }
+
+  IconData get _icon => switch (mark) {
+    TextMark.bold => CupertinoIcons.bold,
+    TextMark.italic => CupertinoIcons.italic,
+    TextMark.underline => CupertinoIcons.underline,
+    TextMark.strikethrough => CupertinoIcons.strikethrough,
+  };
 }
 
 class _ToolButton extends StatelessWidget {
@@ -262,12 +306,12 @@ class _ToolButton extends StatelessWidget {
       child: PressScale(
         onPressed: onPressed,
         child: Container(
-          width: 44,
-          height: 36,
+          width: 48,
+          height: 38,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: active ? colors.accent : null,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(19),
           ),
           child: child,
         ),

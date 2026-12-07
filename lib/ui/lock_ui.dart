@@ -18,10 +18,7 @@ Future<bool> ensureNotesPassword(BuildContext context) async {
     if (context.mounted) await showWrongPassword(context);
     return false;
   }
-  final password = await showCupertinoDialog<String>(
-    context: context,
-    builder: (_) => const _SetPasswordDialog(),
-  );
+  final password = await _setNotesPassword(context);
   if (password == null) return false;
   scope.locker.setPassword(password);
   return true;
@@ -36,84 +33,22 @@ Future<String?> askNotesPassword(BuildContext context) => promptForText(
   secure: true,
 );
 
-Future<void> showWrongPassword(BuildContext context) => showCupertinoDialog<void>(
-  context: context,
-  builder: (context) => CupertinoAlertDialog(
-    title: const Text('Wrong Password'),
-    content: const Text('That password does not open this note.'),
-    actions: [
-      CupertinoDialogAction(
-        isDefaultAction: true,
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('OK'),
-      ),
+Future<void> showWrongPassword(BuildContext context) =>
+    showNotice(context, title: 'Wrong Password', message: 'That password does not open this note.');
+
+Future<String?> _setNotesPassword(BuildContext context) async {
+  final values = await showFieldsDialog(
+    context,
+    title: 'Set Password',
+    message:
+        'Locked notes use this password on all your devices. If you forget it, '
+        'locked notes cannot be opened.',
+    fields: const [
+      DialogField(placeholder: 'Password', secure: true),
+      DialogField(placeholder: 'Verify', secure: true),
     ],
-  ),
-);
-
-class _SetPasswordDialog extends StatefulWidget {
-  const _SetPasswordDialog();
-
-  @override
-  State<_SetPasswordDialog> createState() => _SetPasswordDialogState();
-}
-
-class _SetPasswordDialogState extends State<_SetPasswordDialog> {
-  final _password = TextEditingController();
-  final _verify = TextEditingController();
-
-  @override
-  void dispose() {
-    _password.dispose();
-    _verify.dispose();
-    super.dispose();
-  }
-
-  bool get _valid => _password.text.isNotEmpty && _password.text == _verify.text;
-
-  @override
-  Widget build(BuildContext context) {
-    return CupertinoAlertDialog(
-      title: const Text('Set Password'),
-      content: Column(
-        children: [
-          const Text(
-            'Locked notes use this password on all your devices. If you forget it, '
-            'locked notes cannot be opened.',
-          ),
-          const SizedBox(height: 12),
-          CupertinoTextField(
-            controller: _password,
-            placeholder: 'Password',
-            obscureText: true,
-            autocorrect: false,
-            autofocus: true,
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 8),
-          CupertinoTextField(
-            controller: _verify,
-            placeholder: 'Verify',
-            obscureText: true,
-            autocorrect: false,
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) {
-              if (_valid) Navigator.of(context).pop(_password.text);
-            },
-          ),
-        ],
-      ),
-      actions: [
-        CupertinoDialogAction(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        CupertinoDialogAction(
-          isDefaultAction: true,
-          onPressed: _valid ? () => Navigator.of(context).pop(_password.text) : null,
-          child: const Text('Done'),
-        ),
-      ],
-    );
-  }
+    confirmLabel: 'Done',
+    isValid: (v) => v[0].isNotEmpty && v[0] == v[1],
+  );
+  return values?.first;
 }

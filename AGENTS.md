@@ -12,3 +12,5 @@ Check command: `mise run check` for the app; `npm run check` in `worker/` for th
   change the editor or the screens.
 - Keep the sync protocol in step on both sides: `lib/sync/` (Dart client) and `worker/src/`
   (Worker). `test/integration/` runs one against the other; CI starts a local Worker for it.
+- UI code follows `.agents/skills/liquid-glass-widgets/SKILL.md` (vendored from liquid_glass_widgets
+  1.25.3; update it together with the package). `.claude/skills` links to the same folder.

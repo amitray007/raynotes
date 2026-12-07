@@ -14,8 +14,20 @@ enum NewNoteStyle {
   final int? headingLevel;
 }
 
+/// Which Liquid Glass look the app chrome uses.
+enum GlassStylePref {
+  glass('Glass'),
+  classic('Classic');
+
+  const GlassStylePref(this.label);
+
+  final String label;
+}
+
 const _sortKey = 'pref.sort';
 const _newNoteKey = 'pref.newNoteStyle';
+const _glassStyleKey = 'pref.glassStyle';
+const _reduceTransparencyKey = 'pref.reduceTransparency';
 
 extension Preferences on NotesStore {
   Stream<NoteSort> watchSort() => watchMeta<String>(_sortKey).map(_sortFrom);
@@ -34,6 +46,24 @@ extension Preferences on NotesStore {
           .map((name) => NewNoteStyle.values.asNameMap()[name] ?? NewNoteStyle.title);
 
   Future<void> setNewNoteStyle(NewNoteStyle style) => writeMeta(_newNoteKey, style.name);
+
+  Future<GlassStylePref> glassStyle() async =>
+      _glassStyleFrom(await readMeta<String>(_glassStyleKey));
+
+  Stream<GlassStylePref> watchGlassStyle() =>
+      watchMeta<String>(_glassStyleKey).map(_glassStyleFrom);
+
+  Future<void> setGlassStyle(GlassStylePref style) => writeMeta(_glassStyleKey, style.name);
+
+  Future<bool> reduceTransparency() async => await readMeta<bool>(_reduceTransparencyKey) ?? false;
+
+  Stream<bool> watchReduceTransparency() =>
+      watchMeta<bool>(_reduceTransparencyKey).map((value) => value ?? false);
+
+  Future<void> setReduceTransparency(bool value) => writeMeta(_reduceTransparencyKey, value);
 }
+
+GlassStylePref _glassStyleFrom(String? name) =>
+    GlassStylePref.values.asNameMap()[name] ?? GlassStylePref.glass;
 
 NoteSort _sortFrom(String? name) => NoteSort.values.asNameMap()[name] ?? NoteSort.dateEdited;

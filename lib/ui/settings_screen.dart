@@ -1,11 +1,14 @@
 import 'package:flutter/cupertino.dart';
 import 'package:intl/intl.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app.dart';
 import '../data/models.dart';
 import '../data/preferences.dart';
 import '../sync/sync_engine.dart';
 import '../theme/tokens.dart';
+import 'widgets/action_menu.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/inset_group.dart';
 import 'widgets/notes_page.dart';
@@ -88,6 +91,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         SliverToBoxAdapter(
+          child: StreamBuilder<GlassStylePref>(
+            stream: scope.store.watchGlassStyle(),
+            builder: (context, styleSnap) => StreamBuilder<bool>(
+              stream: scope.store.watchReduceTransparency(),
+              builder: (context, reduceSnap) => InsetGroup(
+                header: const SectionHeader(title: 'Appearance'),
+                separatorIndent: 16,
+                children: [
+                  _picker<GlassStylePref>(
+                    title: 'Style',
+                    current: styleSnap.data ?? GlassStylePref.glass,
+                    options: {for (final v in GlassStylePref.values) v: v.label},
+                    onSelected: scope.store.setGlassStyle,
+                  ),
+                  ListRow(
+                    title: 'Reduce Transparency',
+                    chevron: false,
+                    trailing: CupertinoSwitch(
+                      value: reduceSnap.data ?? false,
+                      activeTrackColor: colors.accent,
+                      onChanged: scope.store.setReduceTransparency,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
           child: StreamBuilder<NoteSort>(
             stream: scope.store.watchSort(),
             builder: (context, sortSnap) => StreamBuilder<NewNoteStyle>(
@@ -96,27 +128,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 header: const SectionHeader(title: 'Notes'),
                 separatorIndent: 16,
                 children: [
-                  ListRow(
+                  _picker<NoteSort>(
                     title: 'Sort Notes By',
-                    value: _sortLabels[sortSnap.data ?? NoteSort.dateEdited],
-                    onTap: () => _pickSort(sortSnap.data ?? NoteSort.dateEdited),
+                    current: sortSnap.data ?? NoteSort.dateEdited,
+                    options: _sortLabels,
+                    onSelected: scope.store.setSort,
                   ),
-                  ListRow(
+                  _picker<NewNoteStyle>(
                     title: 'New Notes Start With',
-                    value: (styleSnap.data ?? NewNoteStyle.title).label,
-                    onTap: () => _pickStyle(styleSnap.data ?? NewNoteStyle.title),
+                    current: styleSnap.data ?? NewNoteStyle.title,
+                    options: {for (final v in NewNoteStyle.values) v: v.label},
+                    onSelected: scope.store.setNewNoteStyle,
                   ),
                 ],
               ),
             ),
           ),
         ),
-        const SliverToBoxAdapter(
+        SliverToBoxAdapter(
           child: InsetGroup(
             header: SectionHeader(title: 'About'),
             footer: 'Raynotes stores notes on this device and syncs them through your own Cloudflare R2 bucket. Set in Inter (SIL Open Font License).',
             separatorIndent: 16,
-            children: [ListRow(title: 'Version', value: '0.1.0', chevron: false)],
+            children: [
+              FutureBuilder(
+                future: PackageInfo.fromPlatform(),
+                builder: (context, info) =>
+                    ListRow(title: 'Version', value: info.data?.version ?? '', chevron: false),
+              ),
+            ],
           ),
         ),
       ],
@@ -157,29 +197,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await sync.saveSettings(next);
   }
 
-  Future<void> _pickSort(NoteSort current) async {
-    final store = AppScope.of(context).store;
-    final choice = await showActionMenu<NoteSort>(
-      context,
-      title: 'Sort Notes By',
-      actions: [
-        for (final entry in _sortLabels.entries)
-          MenuAction(entry.key, entry.value, checked: entry.key == current),
-      ],
-    );
-    if (choice != null) await store.setSort(choice);
+  /// A row with a pop-up button: the value opens a menu, checking [current].
+  Widget _picker<T>({
+    required String title,
+    required T current,
+    required Map<T, String> options,
+    required ValueChanged<T> onSelected,
+  }) {
+    return _PickerRow<T>(title: title, current: current, options: options, onSelected: onSelected);
   }
+}
 
-  Future<void> _pickStyle(NewNoteStyle current) async {
-    final store = AppScope.of(context).store;
-    final choice = await showActionMenu<NewNoteStyle>(
-      context,
-      title: 'New Notes Start With',
-      actions: [
-        for (final style in NewNoteStyle.values)
-          MenuAction(style, style.label, checked: style == current),
-      ],
+/// A Settings row whose trailing value is a pop-up button. The menu morphs out
+/// of the value, and a tap anywhere on the row opens it too.
+class _PickerRow<T> extends StatefulWidget {
+  const _PickerRow({
+    required this.title,
+    required this.current,
+    required this.options,
+    required this.onSelected,
+  });
+
+  final String title;
+  final T current;
+  final Map<T, String> options;
+  final ValueChanged<T> onSelected;
+
+  @override
+  State<_PickerRow<T>> createState() => _PickerRowState<T>();
+}
+
+class _PickerRowState<T> extends State<_PickerRow<T>> {
+  VoidCallback? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return ListRow(
+      title: widget.title,
+      chevron: false,
+      onTap: () => _open?.call(),
+      trailing: ActionMenu<T>(
+        alignment: lg.GlassMenuAlignment.topRight,
+        actions: [
+          for (final entry in widget.options.entries)
+            MenuAction(entry.key, entry.value, checked: entry.key == widget.current),
+        ],
+        onSelected: widget.onSelected,
+        builder: (context, open) {
+          _open = open;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: open,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.options[widget.current] ?? '',
+                    style: NotesText.body.copyWith(color: colors.secondaryLabel),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    CupertinoIcons.chevron_up_chevron_down,
+                    size: 14,
+                    color: colors.tertiaryLabel,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
-    if (choice != null) await store.setNewNoteStyle(choice);
   }
 }
