@@ -83,7 +83,11 @@ TextSpan _recolor(bool dark, TextInsert text, TextSpan span) {
   );
 }
 
-Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors, {double scale = 1}) {
+Map<String, BlockComponentBuilder> notesBlockBuilders(
+  NotesColors colors, {
+  double scale = 1,
+  bool readOnly = false,
+}) {
   final config = BlockComponentConfiguration(
     padding: (_) => const EdgeInsets.symmetric(vertical: 3),
     placeholderText: (_) => ' ',
@@ -116,7 +120,8 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors, {doubl
       configuration: config,
       iconBuilder: (context, node, onCheck) => _ChecklistCircle(
         checked: node.attributes[TodoListBlockKeys.checked] == true,
-        onTap: onCheck,
+        // A read-only note keeps its checklist as it is.
+        onTap: readOnly ? null : onCheck,
         colors: colors,
       ),
       // No color here: a block style color would hide text colors.
@@ -187,7 +192,7 @@ class _ChecklistCircle extends StatelessWidget {
   const _ChecklistCircle({required this.checked, required this.onTap, required this.colors});
 
   final bool checked;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final NotesColors colors;
 
   @override

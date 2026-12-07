@@ -331,7 +331,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       ),
                       ...standardCharacterShortcutEvents,
                     ],
-                    blockComponentBuilders: notesBlockBuilders(colors, scale: scale),
+                    blockComponentBuilders: notesBlockBuilders(
+                      colors,
+                      scale: scale,
+                      readOnly: note.readOnly,
+                    ),
                     autoScrollTopInset: media.padding.top + 64,
                     blockWrapper: collapsibleBlockWrapper(editor),
                     header: _DateLine(
