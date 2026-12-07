@@ -39,18 +39,24 @@ class BenchScenarios {
     });
 
     await _openList();
-    final list = await _scrollable((widget) => widget is NotesScreen);
+    final list = await _scrollable(_notesPage);
     await metrics.measure('note_list_fling', () => _fling(list));
-    list.jumpTo(0);
+    await _restoreListTop();
     await driver.pause(380);
     await metrics.measure('note_list_more', () => _menu('More', _button('More'), 'Select Notes'));
+    await _restoreListTop();
     await metrics.measure('note_context_menu', () async {
-      await driver.tap('long note', _longNote, hold: const Duration(milliseconds: 580));
+      await driver.tap(
+        'long note for context menu',
+        _longNote,
+        hold: const Duration(milliseconds: 580),
+      );
       await _dismissOverlay('Unpin Note');
     });
 
+    await _restoreListTop();
     await metrics.measure('open_long_note', () async {
-      await driver.tap('long note', _longNote);
+      await driver.tap('long note for editor', _longNote);
       await driver.widget(
         'note editor',
         (widget) => widget is NoteEditorScreen && widget.noteId == benchLongNoteId,
@@ -66,7 +72,7 @@ class BenchScenarios {
     await metrics.measure('editor_more', () => _menu('More', _button('More'), 'Find in Note'));
     await metrics.measure('editor_share', () => _menu('Share', _button('Share'), 'Markdown'));
 
-    await _backTo((widget) => widget is NotesScreen);
+    await _backTo(_notesPage);
     await store.updateDocument(benchLongNoteId, original);
     await driver.tap(
       'Search',
@@ -116,9 +122,17 @@ class BenchScenarios {
 
   Future<void> _openList() async {
     await driver.tap('All Notes', _row('All Notes'));
-    await driver.widget('notes list', (widget) => widget is NotesScreen);
+    await driver.widget('notes list', _notesPage);
     await driver.widget('first note', _longNote, hittable: true);
     await driver.pause(380);
+  }
+
+  Future<void> _restoreListTop() async {
+    final page = await driver.widget('notes list', _notesPage);
+    final scroll = await _scrollable(_notesPage);
+    if (scroll.pixels != scroll.minScrollExtent) scroll.jumpTo(scroll.minScrollExtent);
+    await driver.binding.endOfFrame;
+    await driver.widget('pinned fixture note at the top', _longNote, hittable: true, below: page);
   }
 
   Future<void> _revealRow(String title, WidgetMatch page) async {
@@ -234,6 +248,7 @@ class BenchScenarios {
   }
 }
 
+bool _notesPage(Widget widget) => widget is NotesScreen;
 bool _longNote(Widget widget) => widget is NoteRow && widget.note.id == benchLongNoteId;
 
 WidgetMatch _row(String title) =>
