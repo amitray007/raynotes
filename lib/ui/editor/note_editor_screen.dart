@@ -944,6 +944,7 @@ class _TopBar extends StatelessWidget {
             // Share As grows out of the share button, like the More menu.
             ActionMenu<String>(
               border: editorOverlayBorder(context),
+              surfaceColor: editorOverlayColor(context),
               actions: _shareActions,
               onSelected: onMenuChoice,
               builder: (context, open) =>
@@ -951,6 +952,7 @@ class _TopBar extends StatelessWidget {
             ),
             ActionMenu<String>(
               border: editorOverlayBorder(context),
+              surfaceColor: editorOverlayColor(context),
               actions: menuActions,
               header: headerActions,
               onSelected: onMenuChoice,

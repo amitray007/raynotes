@@ -154,6 +154,7 @@ class _TableEdgesState extends State<TableEdges> {
 
   Widget _handle(TableSpot cell, NotesColors colors, {required bool row}) => ActionMenu<TableEdit>(
     border: editorOverlayBorder(context),
+    surfaceColor: editorOverlayColor(context),
     actions: row
         ? const [
             MenuAction(TableEdit.rowAbove, 'Add Row Above'),

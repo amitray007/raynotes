@@ -166,6 +166,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
         builder: (context, inChecklist, child) => inChecklist
             ? ActionMenu<ChecklistAction>(
                 border: editorOverlayBorder(context),
+                surfaceColor: editorOverlayColor(context),
                 actions: const [
                   MenuAction(ChecklistAction.changeStyle, 'Remove Checklist Style'),
                   MenuAction(ChecklistAction.uncheckAll, 'Uncheck All'),
@@ -189,6 +190,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
       ),
       ActionMenu<AttachSource>(
         border: editorOverlayBorder(context),
+        surfaceColor: editorOverlayColor(context),
         actions: attachmentSources,
         onSelected: widget.onAttach,
         onOpen: widget.onAttachOpen,
@@ -256,6 +258,7 @@ class _SelectionTools extends StatelessWidget {
         valueListenable: colors,
         builder: (context, checked, _) => ActionMenu<TextColorOption>(
           border: editorOverlayBorder(context),
+          surfaceColor: editorOverlayColor(context),
           actions: [
             for (final (i, option) in textColors.indexed)
               MenuAction(option, option.label, checked: checked[i]),
@@ -285,6 +288,7 @@ class _ListStyleButton extends StatefulWidget {
 class _ListStyleButtonState extends State<_ListStyleButton> {
   /// The caret when the menu opened; the menu may clear the selection.
   Selection? _caret;
+  bool _keepsEditorFocus = false;
 
   static const _icons = {
     ListStyle.bulleted: CupertinoIcons.list_bullet,
@@ -295,11 +299,31 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
     ListStyle.divider: CupertinoIcons.minus,
   };
 
+  void _onOpen() {
+    _caret = widget.editor.selection;
+    if (_keepsEditorFocus) return;
+    _keepsEditorFocus = true;
+    keepEditorFocusNotifier.increase();
+  }
+
+  void _onClose() {
+    if (!_keepsEditorFocus) return;
+    _keepsEditorFocus = false;
+    keepEditorFocusNotifier.decrease();
+  }
+
+  @override
+  void dispose() {
+    _onClose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final editor = widget.editor;
     return ActionMenu<Object>(
       border: editorOverlayBorder(context),
+      surfaceColor: editorOverlayColor(context),
       actions: [
         for (final style in ListStyle.values)
           MenuAction(style, style.label, icon: _icons[style], checked: style == widget.current),
@@ -307,7 +331,8 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
         const MenuAction('outdent', 'Decrease Indent', icon: CupertinoIcons.decrease_indent),
         const MenuAction('indent', 'Increase Indent', icon: CupertinoIcons.increase_indent),
       ],
-      onOpen: () => _caret = editor.selection,
+      onOpen: _onOpen,
+      onClose: _onClose,
       onSelected: (style) {
         editor.selection ??= _caret;
         switch (style) {
@@ -359,6 +384,7 @@ class IdleToolbar extends StatelessWidget {
                     _ToolButton.icon(CupertinoIcons.checkmark_circle, 'Checklist', onChecklist),
                     ActionMenu<AttachSource>(
                       border: editorOverlayBorder(context),
+                      surfaceColor: editorOverlayColor(context),
                       actions: attachmentSources,
                       onSelected: onAttach,
                       onOpen: onAttachOpen,
@@ -523,6 +549,7 @@ class _TableToolsButtonState extends State<_TableToolsButton> {
   @override
   Widget build(BuildContext context) => ActionMenu<TableEdit>(
     border: editorOverlayBorder(context),
+    surfaceColor: editorOverlayColor(context),
     actions: tableMenuActions,
     onOpen: () => _cell = tableCellAt(widget.editor),
     onSelected: (edit) {

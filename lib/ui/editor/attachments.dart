@@ -216,6 +216,7 @@ class AttachmentTile extends StatelessWidget {
     final colors = NotesColors.of(context);
     return ActionMenu<_FileAction>(
       border: editorOverlayBorder(context),
+      surfaceColor: editorOverlayColor(context),
       actions: [
         MenuAction(
           _FileAction.open,

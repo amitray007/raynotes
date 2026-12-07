@@ -15,8 +15,10 @@ class ActionMenu<T> extends StatefulWidget {
     required this.onSelected,
     required this.builder,
     this.onOpen,
+    this.onClose,
     this.alignment,
     this.border,
+    this.surfaceColor,
   });
 
   final List<MenuAction<T>> actions;
@@ -29,10 +31,16 @@ class ActionMenu<T> extends StatefulWidget {
   /// Runs just before the menu opens, for state the menu would disturb.
   final VoidCallback? onOpen;
 
+  /// Runs when an open menu begins to close.
+  final VoidCallback? onClose;
+
   /// Where the menu sits against a wide trigger. Null lets the package choose.
   final lg.GlassMenuAlignment? alignment;
 
   final BorderSide? border;
+
+  /// Optional solid fill for menus that cover readable content.
+  final Color? surfaceColor;
 
   @override
   State<ActionMenu<T>> createState() => _ActionMenuState<T>();
@@ -54,13 +62,14 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       itemInset: _itemInset,
       itemBorderRadius: _menuRadius - _itemInset,
       quality: overlayGlassQuality,
-      opaqueColor: opaqueOverlayColor(context),
+      opaqueColor: opaqueOverlayColor(context) ?? widget.surfaceColor,
       border: widget.border,
       morphSpeed: lg.MorphSpeed.fast,
       stretch: 0,
       interactionScale: 1,
       enableInteractionGlow: false,
       controller: _controller,
+      onClose: widget.onClose,
       items: [
         if (widget.header.isNotEmpty) ...[_headerRow(context), const lg.GlassMenuDivider()],
         ..._items(widget.actions),

@@ -6,6 +6,11 @@ import '../../theme/tokens.dart';
 BorderSide editorOverlayBorder(BuildContext context) =>
     BorderSide(color: NotesColors.of(context).separator, width: 0.7);
 
+Color editorOverlayColor(BuildContext context) {
+  final colors = NotesColors.of(context);
+  return Color.alphaBlend(colors.fill, colors.cell);
+}
+
 /// A reading surface for controls that float directly over note text.
 class EditorSurface extends StatelessWidget {
   const EditorSurface({
@@ -21,16 +26,12 @@ class EditorSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = NotesColors.of(context);
     final shape = lg.LiquidRoundedSuperellipse(borderRadius: radius);
     final outline = shape.toOutlinedBorder();
     final reduced = lg.GlassAccessibilityData.of(context).reduceTransparency;
 
     return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: Color.alphaBlend(colors.fill, colors.cell),
-        shape: outline,
-      ),
+      decoration: ShapeDecoration(color: editorOverlayColor(context), shape: outline),
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: ShapeDecoration(shape: outline.copyWith(side: editorOverlayBorder(context))),

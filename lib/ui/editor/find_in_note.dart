@@ -291,6 +291,7 @@ class _FindBarState extends State<FindBar> {
     children: [
       ActionMenu<_FindOption>(
         border: editorOverlayBorder(context),
+        surfaceColor: editorOverlayColor(context),
         actions: [
           MenuAction(_FindOption.matchCase, 'Match Case', checked: controller.matchCase),
           MenuAction(_FindOption.wholeWords, 'Whole Words', checked: controller.wholeWords),
