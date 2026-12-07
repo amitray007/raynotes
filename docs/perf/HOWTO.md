@@ -13,9 +13,7 @@ mise exec -- bash tool/bench/android.sh --output build/bench/android.json
 Web builds in profile mode and opens a fresh headless Chrome session for each trial. The default
 runs two trials at normal speed and two at 6x CDP CPU throttle. Android builds a profile APK for
 x86_64, starts a temporary read-only AVD with two cores, 2 GiB of RAM, and Vulkan disabled, and
-shuts it down on exit. It sets the guest display to 720 × 1600 at 280 dpi. The command above uses
-Mesa's llvmpipe software renderer through the box's X11 display. SwiftShader crashed in the
-emulator process during the benchmark.
+shuts it down on exit. It sets the guest display to 720 × 1600 at 280 dpi and uses SwiftShader.
 The runner clears only the Raynotes package on that emulator. It records `am start -W` at launch
 and `dumpsys meminfo` PSS after the suite.
 
@@ -26,8 +24,9 @@ Use `--runs N` to set the number of trials. Web also accepts `--rates 1,6`. Both
 `--skip-build` to reuse a build from the same mode with `RAYNOTES_BENCH=true` and an unchanged
 checkout. Set `CHROME` and `PLAYWRIGHT_MODULE` to point at other Chrome and Playwright
 installations. Set `RAYNOTES_BENCH_AVD` and `RAYNOTES_BENCH_ADB_PORT` to select another compatible
-AVD or emulator port. Set `RAYNOTES_BENCH_EMULATOR` for an alternate emulator executable. The
-Android runner requires the box to have no other emulator running.
+AVD or emulator port. Set `RAYNOTES_BENCH_EMULATOR` for an alternate emulator executable or
+`RAYNOTES_BENCH_GPU` for another GPU mode. The baseline used `host` with Mesa llvmpipe.
+The Android runner requires the box to have no other emulator running.
 
 ## Rebuild counts, traces and sizes
 

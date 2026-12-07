@@ -25,7 +25,7 @@ export LIBGL_ALWAYS_SOFTWARE=1
 avd="${RAYNOTES_BENCH_AVD:-rn}"
 port="${RAYNOTES_BENCH_ADB_PORT:-5580}"
 emulator="${RAYNOTES_BENCH_EMULATOR:-$ANDROID_HOME/emulator/emulator}"
-gpu=host
+gpu="${RAYNOTES_BENCH_GPU:-swiftshader}"
 adb_bin="$ANDROID_HOME/platform-tools/adb"
 adb() { "$adb_bin" -s "emulator-$port" "$@"; }
 package=com.amitray007.raynotes
@@ -39,6 +39,12 @@ cleanup() {
   if [[ -n "$emulator_pid" ]]; then
     adb emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true
     wait "$emulator_pid" 2>/dev/null || true
+    # ADB can still list the serial briefly after the emulator process exits.
+    local deadline=$((SECONDS + 15))
+    while "$adb_bin" devices | grep -q "^emulator-$port[[:space:]]"; do
+      if (( SECONDS >= deadline )); then break; fi
+      sleep 0.25
+    done
   fi
   rm -rf "$work"
 }
