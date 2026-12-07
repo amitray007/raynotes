@@ -167,6 +167,19 @@ Future<void> removeLink(EditorState state, Selection selection) =>
 Future<void> toggleChecklist(EditorState state) =>
     _toggleType(state, TodoListBlockKeys.type, extra: const {TodoListBlockKeys.checked: false});
 
+/// Ticks the selected checklist items, or unticks them when all are ticked.
+Future<void> toggleChecked(EditorState state) async {
+  final items = _selectedNodes(state).where((n) => n.type == TodoListBlockKeys.type).toList();
+  if (items.isEmpty) return;
+  final allChecked = items.every((n) => n.attributes[TodoListBlockKeys.checked] == true);
+  final transaction = state.transaction;
+  for (final item in items) {
+    transaction.updateNode(item, {TodoListBlockKeys.checked: !allChecked});
+  }
+  transaction.afterSelection = state.selection;
+  await state.apply(transaction);
+}
+
 Future<void> toggleBulletedList(EditorState state) =>
     _toggleType(state, BulletedListBlockKeys.type);
 

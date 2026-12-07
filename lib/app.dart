@@ -5,6 +5,9 @@ import 'data/store.dart';
 import 'sync/sync_engine.dart';
 import 'theme/tokens.dart';
 import 'ui/folders_screen.dart';
+import 'ui/shortcuts.dart';
+
+final _navigator = GlobalKey<NavigatorState>();
 
 /// Gives every screen the store and the sync engine.
 class AppScope extends InheritedWidget {
@@ -36,8 +39,11 @@ class RaynotesApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: notesTheme(Brightness.light),
         darkTheme: notesTheme(Brightness.dark),
-        builder: (context, child) =>
-            AnnotatedRegion(value: _systemBars(Theme.of(context).brightness), child: child!),
+        navigatorKey: _navigator,
+        builder: (context, child) => AnnotatedRegion(
+          value: _systemBars(Theme.of(context).brightness),
+          child: AppShortcuts(navigator: _navigator, child: child!),
+        ),
         home: const FoldersScreen(),
       ),
     );
