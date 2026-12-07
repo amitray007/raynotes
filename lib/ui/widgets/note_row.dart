@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show Material, MaterialType;
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -299,33 +300,36 @@ class _NotePreview extends StatelessWidget {
     final colors = NotesColors.of(context);
     final lines = note.plainText.split('\n');
     final body = note.locked ? 'This note is locked.' : lines.skip(1).join('\n').trim();
-    return Container(
-      width: min(MediaQuery.sizeOf(context).width - 48, 340),
-      constraints: const BoxConstraints(maxHeight: 300),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: colors.cell, borderRadius: BorderRadius.circular(20)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            note.title.isEmpty ? 'New Note' : note.title,
-            style: NotesText.title3.copyWith(color: colors.label),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (body.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Flexible(
-              child: Text(
-                body,
-                style: NotesText.body.copyWith(color: colors.label),
-                maxLines: 10,
-                overflow: TextOverflow.fade,
-              ),
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
+        width: min(MediaQuery.sizeOf(context).width - 48, 340),
+        constraints: const BoxConstraints(maxHeight: 300),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(color: colors.cell, borderRadius: BorderRadius.circular(20)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              note.title.isEmpty ? 'New Note' : note.title,
+              style: NotesText.title3.copyWith(color: colors.label),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
+            if (body.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Flexible(
+                child: Text(
+                  body,
+                  style: NotesText.body.copyWith(color: colors.label),
+                  maxLines: 10,
+                  overflow: TextOverflow.fade,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

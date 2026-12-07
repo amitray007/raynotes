@@ -160,42 +160,45 @@ class _IconActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    return SizedBox(
-      height: 64,
-      child: Row(
-        children: [
-          for (final item in items)
-            Expanded(
-              child: Semantics(
-                button: true,
-                label: item.label,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    Navigator.of(context, rootNavigator: true).pop();
-                    item.onTap();
-                  },
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        item.icon,
-                        size: 22,
-                        color: item.label == 'Delete' ? colors.destructive : colors.label,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.label,
-                        style: NotesText.caption.copyWith(
+    return Material(
+      type: MaterialType.transparency,
+      child: SizedBox(
+        height: 64,
+        child: Row(
+          children: [
+            for (final item in items)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: item.label,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      Navigator.of(context, rootNavigator: true).pop();
+                      item.onTap();
+                    },
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          item.icon,
+                          size: 22,
                           color: item.label == 'Delete' ? colors.destructive : colors.label,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          item.label,
+                          style: NotesText.caption.copyWith(
+                            color: item.label == 'Delete' ? colors.destructive : colors.label,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
