@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 
 import '../app.dart';
 import '../data/models.dart';
@@ -69,7 +69,8 @@ class _NotesScreenState extends State<NotesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final store = AppScope.of(context).store;
+    final appScope = AppScope.of(context);
+    final store = appScope.store;
     return StreamBuilder<NoteSort>(
       stream: store.watchSort(),
       builder: (context, sortSnap) => StreamBuilder<List<Folder>>(
@@ -83,7 +84,20 @@ class _NotesScreenState extends State<NotesScreen> {
             return NotesPage(
               title: _title,
               subtitle: noteCountLabel(notes.length),
-              trailing: [_menuButton(context, sort, notes)],
+              trailing: [
+                // Lock Now shows while locked notes are open, as in Notes.
+                ListenableBuilder(
+                  listenable: appScope.locker,
+                  builder: (context, _) => appScope.locker.isUnlocked
+                      ? GlassIconButton(
+                          icon: CupertinoIcons.lock_open,
+                          label: 'Lock Now',
+                          onPressed: appScope.locker.lockAll,
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                _menuButton(context, sort, notes),
+              ],
               bottomBar: _isTrash
                   ? null
                   : SearchComposeBar(

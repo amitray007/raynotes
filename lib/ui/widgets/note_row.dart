@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../data/models.dart';
@@ -92,7 +92,18 @@ class _NoteRowState extends State<NoteRow> {
                           text: '${rowDate(note.updatedAt, now)}  ',
                           style: TextStyle(color: colors.label.withValues(alpha: 0.75)),
                         ),
-                        TextSpan(text: preview),
+                        if (note.locked) ...[
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Icon(
+                              CupertinoIcons.lock_fill,
+                              size: 13,
+                              color: colors.secondaryLabel,
+                            ),
+                          ),
+                          const TextSpan(text: ' Locked'),
+                        ] else
+                          TextSpan(text: preview),
                       ],
                     ),
                     style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../app.dart';
@@ -8,6 +9,8 @@ import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
 import '../../theme/tokens.dart';
+import '../../data/note_lock.dart';
+import '../lock_ui.dart';
 import '../note_actions.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
@@ -41,6 +44,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   bool _saving = false;
   bool _formatOpen = false;
   bool _loadStarted = false;
+
+  /// The key of a locked note while it is open. Saves seal the note with it.
+  NoteKey? _key;
   final _scroll = ScrollController();
   late AppScope _scope;
 
@@ -56,6 +62,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _scope = AppScope.of(context);
     if (!_loadStarted) {
       _loadStarted = true;
+      _scope.locker.addListener(_onLockChanged);
       _load();
     }
   }
@@ -67,7 +74,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       Navigator.of(context).maybePop();
       return;
     }
-    _attach(note);
+    if (note.locked) {
+      await _openLocked(note);
+    } else {
+      _attach(note);
+    }
+    if (!mounted) return;
     _stored = _scope.store.watchNote(widget.noteId).listen(_onStoredNote);
     if (widget.isNew) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -76,10 +88,54 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     }
   }
 
-  void _attach(Note note) {
+  /// Opens a locked note with the session key, or asks for the password
+  /// when [ask] is set. Without a key the note shows as locked.
+  Future<void> _openLocked(Note note, {bool ask = false}) async {
+    final locker = _scope.locker;
+    var key = await locker.keyFor(note.lock!);
+    if (key == null && ask && mounted) {
+      final password = await askNotesPassword(context);
+      if (password == null || !mounted) return;
+      key = await locker.unlock(note.lock!, password);
+      if (key == null) {
+        if (mounted) await showWrongPassword(context);
+        return;
+      }
+    }
+    final document = key == null ? null : await locker.open(note.lock!, key);
+    if (!mounted) return;
+    if (document == null) {
+      _detach();
+      setState(() {
+        _note = note;
+        _key = null;
+      });
+      return;
+    }
+    _key = key;
+    _attach(note, document: document);
+  }
+
+  /// Hides an open locked note when the session locks, after saving it.
+  void _onLockChanged() {
+    final note = _note;
+    if (!mounted || note == null || !note.locked || _editor == null) return;
+    if (_scope.locker.isUnlocked) return;
+    _save().whenComplete(() {
+      if (!mounted) return;
+      _detach();
+      setState(() {
+        _key = null;
+        _formatOpen = false;
+      });
+    });
+  }
+
+  /// [document] is the decrypted text of a locked note.
+  void _attach(Note note, {Map<String, Object?>? document}) {
     _detach();
     final editor = EditorState(
-      document: Document.fromJson(Map<String, dynamic>.from(note.document)),
+      document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
     );
     _changes = editor.transactionStream.listen((_) => _scheduleSave());
     editor.selectionNotifier.addListener(_onSelection);
@@ -93,6 +149,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _changes?.cancel();
     _editor?.selectionNotifier.removeListener(_onSelection);
     _editor?.dispose();
+    _editor = null;
   }
 
   /// Shows an edit that sync brought in from another device. Unsaved local
@@ -105,7 +162,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       return;
     }
     final remoteIsNewer = stored.updatedAt > current.updatedAt;
-    if (remoteIsNewer && !_dirty) _attach(stored);
+    if (!remoteIsNewer || _dirty) return;
+    if (stored.locked) {
+      _openLocked(stored);
+    } else {
+      _key = null;
+      _attach(stored);
+    }
   }
 
   @override
@@ -136,15 +199,21 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _dirty = false;
     _saving = true;
     try {
-      final updated = await _scope.store.updateDocument(
-        widget.noteId,
-        Map<String, Object?>.from(editor.document.toJson()),
-      );
+      final updated = await _writeDocument(Map<String, Object?>.from(editor.document.toJson()));
       _scope.sync.noteLocalChange();
       if (mounted && updated != null) setState(() => _note = updated);
     } finally {
       _saving = false;
     }
+  }
+
+  /// Stores the note: sealed with its key when locked, in the clear otherwise.
+  Future<Note?> _writeDocument(Map<String, Object?> document) async {
+    if (!(_note?.locked ?? false)) return _scope.store.updateDocument(widget.noteId, document);
+    final key = _key;
+    if (key == null) return null;
+    final envelope = await _scope.locker.seal(document, key);
+    return _scope.store.saveLocked(widget.noteId, envelope, readNoteText(document).title);
   }
 
   /// Saves pending edits; an empty note is discarded, as Notes does.
@@ -158,10 +227,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         readNoteText(document).plainText.trim().isEmpty &&
         !hasChecklist(document) &&
         !_hasBlock(document, const {'divider', 'table', 'image'});
-    if (empty) {
+    if (empty && !(_note?.locked ?? false)) {
       await scope.store.purgeNote(widget.noteId);
     } else if (_dirty) {
-      await scope.store.updateDocument(widget.noteId, document);
+      await _writeDocument(document);
     }
     scope.sync.noteLocalChange();
   }
@@ -169,6 +238,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _scope.locker.removeListener(_onLockChanged);
     _flushOnExit();
     _stored?.cancel();
     _detach();
@@ -193,8 +263,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     return Scaffold(
       backgroundColor: colors.editorBackground,
       resizeToAvoidBottomInset: false,
-      body: editor == null || note == null
+      body: note == null
           ? const SizedBox.shrink()
+          : editor == null
+          ? (note.locked
+                ? _LockedView(
+                    onBack: () => Navigator.of(context).maybePop(),
+                    onView: () => _openLocked(note, ask: true),
+                  )
+                : const SizedBox.shrink())
           : Stack(
               children: [
                 Positioned.fill(
@@ -308,9 +385,46 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _saveTimer?.cancel();
     _dirty = false;
     final next = change(Map<String, Object?>.from(editor.document.toJson()));
-    final updated = await _scope.store.updateDocument(widget.noteId, next);
+    final updated = await _writeDocument(next);
     _scope.sync.noteLocalChange();
-    if (mounted && updated != null) _attach(updated);
+    if (mounted && updated != null) _attach(updated, document: next);
+  }
+
+  Future<void> _lockNote() async {
+    if (!await ensureNotesPassword(context) || !mounted || _editor == null) return;
+    final key = await _scope.locker.newKey();
+    _saveTimer?.cancel();
+    _dirty = false;
+    final document = Map<String, Object?>.from(_editor!.document.toJson());
+    final envelope = await _scope.locker.seal(document, key);
+    final updated = await _scope.store.saveLocked(
+      widget.noteId,
+      envelope,
+      readNoteText(document).title,
+    );
+    _scope.sync.noteLocalChange();
+    if (mounted && updated != null) {
+      setState(() {
+        _key = key;
+        _note = updated;
+      });
+      showToast(context, 'Note Locked');
+    }
+  }
+
+  Future<void> _removeLock() async {
+    if (_editor == null) return;
+    _saveTimer?.cancel();
+    _dirty = false;
+    final document = Map<String, Object?>.from(_editor!.document.toJson());
+    final updated = await _scope.store.removeLock(widget.noteId, document);
+    _scope.sync.noteLocalChange();
+    if (mounted && updated != null) {
+      setState(() {
+        _key = null;
+        _note = updated;
+      });
+    }
   }
 
   Future<void> _showMenu(Note note) async {
@@ -319,6 +433,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       context,
       actions: [
         MenuAction('pin', note.pinned ? 'Unpin Note' : 'Pin Note'),
+        MenuAction('lock', note.locked ? 'Remove Lock' : 'Lock Note'),
         if (checked) const MenuAction('uncheck', 'Uncheck All'),
         if (checked) const MenuAction('sortChecked', 'Move Checked to Bottom'),
         const MenuAction('move', 'Move'),
@@ -332,6 +447,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         await togglePin(context, note);
         final updated = await _scope.store.note(note.id);
         if (mounted && updated != null) setState(() => _note = updated);
+      case 'lock':
+        await (note.locked ? _removeLock() : _lockNote());
       case 'uncheck':
         await _rewriteDocument(uncheckAll);
       case 'sortChecked':
@@ -454,6 +571,44 @@ class _TopFade extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// What a locked note shows until the password is entered.
+class _LockedView extends StatelessWidget {
+  const _LockedView({required this.onBack, required this.onView});
+
+  final VoidCallback onBack;
+  final VoidCallback onView;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final media = MediaQuery.of(context);
+    return Stack(
+      children: [
+        Positioned(
+          top: media.padding.top + 8,
+          left: NotesMetrics.gutter,
+          child: GlassIconButton(icon: NotesIcons.back, label: 'Back', onPressed: onBack),
+        ),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(CupertinoIcons.lock_fill, size: 44, color: colors.secondaryLabel),
+              const SizedBox(height: 14),
+              Text('This note is locked.', style: NotesText.headline.copyWith(color: colors.label)),
+              const SizedBox(height: 4),
+              CupertinoButton(
+                onPressed: onView,
+                child: Text('View Note', style: NotesText.body.copyWith(color: colors.accent)),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

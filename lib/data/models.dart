@@ -56,6 +56,7 @@ class Note {
     this.pinned = false,
     this.deletedAt,
     this.purged = false,
+    this.lock,
   });
 
   final String id;
@@ -75,6 +76,12 @@ class Note {
   /// Permanently deleted. Kept only as a sync tombstone, with an empty document.
   final bool purged;
 
+  /// The encrypted document of a locked note (see NoteLocker). While set,
+  /// [document] holds only the title, and the text fields hold no body.
+  final Map<String, Object?>? lock;
+
+  bool get locked => lock != null;
+
   bool get inTrash => deletedAt != null && !purged;
   bool get visible => deletedAt == null && !purged;
 
@@ -89,6 +96,7 @@ class Note {
     bool? pinned,
     int? Function()? deletedAt,
     bool? purged,
+    Map<String, Object?>? Function()? lock,
   }) => Note(
     id: id,
     folderId: folderId ?? this.folderId,
@@ -102,6 +110,7 @@ class Note {
     pinned: pinned ?? this.pinned,
     deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
     purged: purged ?? this.purged,
+    lock: lock != null ? lock() : this.lock,
   );
 
   Map<String, Object?> toJson() => {
@@ -117,6 +126,7 @@ class Note {
     'pinned': pinned,
     'deletedAt': deletedAt,
     'purged': purged,
+    if (lock != null) 'lock': lock,
   };
 
   factory Note.fromJson(Map<String, Object?> json) => Note(
@@ -132,6 +142,7 @@ class Note {
     pinned: json['pinned'] as bool? ?? false,
     deletedAt: json['deletedAt'] as int?,
     purged: json['purged'] as bool? ?? false,
+    lock: (json['lock'] as Map?)?.cast<String, Object?>(),
   );
 }
 

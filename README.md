@@ -13,6 +13,9 @@ Notes live on the device and sync through your own Cloudflare R2 bucket.
   strikethrough, highlight, links, lists, checklists, quotes, dividers and tables
 - Links between notes: type `>>` or search for a note in the link sheet
 - Collapsible sections: tap the chevron beside a heading to fold the lines under it
+- Locked notes: one notes password encrypts a note's text on the device (AES-256-GCM, key from
+  PBKDF2). Sync carries only the encrypted text and the title. Notes stay open until Lock Now or
+  a minute in the background. A forgotten password cannot be recovered
 - Photos from the camera or gallery, with thumbnails in the note list
 - Uncheck All and Move Checked to Bottom for checklists
 - Copy a note as Markdown
