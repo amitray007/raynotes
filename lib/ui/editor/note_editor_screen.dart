@@ -12,6 +12,7 @@ import '../../theme/tokens.dart';
 import '../../data/note_lock.dart';
 import '../lock_ui.dart';
 import '../note_actions.dart';
+import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
 import 'attachments.dart';
@@ -323,7 +324,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                     editing: editing,
                     editor: editor,
                     onBack: () => Navigator.of(context).maybePop(),
-                    onMore: () => _showMenu(note),
+                    menuActions: _menuActions(note),
+                    onMenuChoice: (choice) => _onMenuChoice(choice, note),
                     onShare: () => shareNote(context, _currentNote()),
                     onDone: _done,
                   ),
@@ -338,15 +340,18 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           formatOpen: _formatOpen,
                           onToggleFormat: () => setState(() => _formatOpen = !_formatOpen),
                           onDismiss: _done,
-                          onAttach: () => attachPhoto(context, editor),
+                          onAttachOpen: () => _attachCaret = editor.selection,
+                          onAttach: (source) => attachPhoto(
+                            context,
+                            editor,
+                            source,
+                            () => editor.selection = _attachCaret,
+                          ),
                         )
                       : IdleToolbar(
                           onChecklist: () => _startEditingThen(toggleChecklist),
                           onTable: () => _startEditingThen(insertTable),
-                          onAttach: () {
-                            _editAtEnd();
-                            attachPhoto(context, editor);
-                          },
+                          onAttach: (source) => attachPhoto(context, editor, source, _editAtEnd),
                           onCompose: () => createAndOpenNote(context, folderId: note.folderId),
                         ),
                 ),
@@ -354,6 +359,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
             ),
     );
   }
+
+  /// The caret when the attach menu opened; the menu may clear the selection.
+  Selection? _attachCaret;
 
   Note _currentNote() {
     final document = Map<String, Object?>.from(_editor!.document.toJson());
@@ -427,21 +435,41 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     }
   }
 
-  Future<void> _showMenu(Note note) async {
+  List<MenuAction<String>> _menuActions(Note note) {
     final checked = hasCheckedItems(_currentNote().document);
-    final choice = await showActionMenu<String>(
-      context,
-      actions: [
-        MenuAction('pin', note.pinned ? 'Unpin Note' : 'Pin Note'),
-        MenuAction('lock', note.locked ? 'Remove Lock' : 'Lock Note'),
-        if (checked) const MenuAction('uncheck', 'Uncheck All'),
-        if (checked) const MenuAction('sortChecked', 'Move Checked to Bottom'),
-        const MenuAction('move', 'Move'),
-        const MenuAction('markdown', 'Copy as Markdown'),
-        const MenuAction('delete', 'Delete', destructive: true),
-      ],
-    );
-    if (!mounted || choice == null) return;
+    return [
+      MenuAction(
+        'pin',
+        note.pinned ? 'Unpin Note' : 'Pin Note',
+        icon: note.pinned ? NotesIcons.pinSlash : NotesIcons.pin,
+      ),
+      MenuAction(
+        'lock',
+        note.locked ? 'Remove Lock' : 'Lock Note',
+        icon: note.locked ? CupertinoIcons.lock_open : CupertinoIcons.lock,
+      ),
+      if (checked)
+        const MenuAction('uncheck', 'Uncheck All', icon: CupertinoIcons.checkmark_circle),
+      if (checked)
+        const MenuAction(
+          'sortChecked',
+          'Move Checked to Bottom',
+          icon: CupertinoIcons.arrow_down_to_line,
+        ),
+      const MenuAction('move', 'Move', icon: NotesIcons.move),
+      const MenuAction('markdown', 'Copy as Markdown', icon: CupertinoIcons.doc_on_doc),
+      const MenuAction(
+        'delete',
+        'Delete',
+        icon: NotesIcons.trash,
+        destructive: true,
+        dividerBefore: true,
+      ),
+    ];
+  }
+
+  Future<void> _onMenuChoice(String choice, Note note) async {
+    if (!mounted) return;
     switch (choice) {
       case 'pin':
         await togglePin(context, note);
@@ -482,7 +510,8 @@ class _TopBar extends StatelessWidget {
     required this.editing,
     required this.editor,
     required this.onBack,
-    required this.onMore,
+    required this.menuActions,
+    required this.onMenuChoice,
     required this.onShare,
     required this.onDone,
   });
@@ -490,7 +519,8 @@ class _TopBar extends StatelessWidget {
   final bool editing;
   final EditorState editor;
   final VoidCallback onBack;
-  final VoidCallback onMore;
+  final List<MenuAction<String>> menuActions;
+  final ValueChanged<String> onMenuChoice;
   final VoidCallback onShare;
   final VoidCallback onDone;
 
@@ -516,7 +546,12 @@ class _TopBar extends StatelessWidget {
               ),
             ],
             BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: onShare),
-            BarIcon(icon: NotesIcons.more, label: 'More', onPressed: onMore),
+            ActionMenu<String>(
+              actions: menuActions,
+              onSelected: onMenuChoice,
+              builder: (context, open) =>
+                  BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),
+            ),
           ],
         ),
         if (editing) ...[

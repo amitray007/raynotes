@@ -1,7 +1,40 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
-import '../../theme/tokens.dart';
+/// One choice in a menu: [showActionMenu] or an anchored `ActionMenu`.
+class MenuAction<T> {
+  const MenuAction(
+    this.value,
+    this.label, {
+    this.icon,
+    this.destructive = false,
+    this.checked = false,
+    this.submenu,
+    this.dividerBefore = false,
+  });
+
+  final T value;
+  final String label;
+  final IconData? icon;
+  final bool destructive;
+  final bool checked;
+
+  /// Choices that open as a card over the menu; only anchored menus show them.
+  final List<MenuAction<T>>? submenu;
+
+  /// Draws a separator above this row in an anchored menu.
+  final bool dividerBefore;
+}
+
+/// One text line in a [showFieldsDialog].
+class DialogField {
+  const DialogField({this.placeholder = 'Name', this.initial = '', this.secure = false});
+
+  final String placeholder;
+  final String initial;
+  final bool secure;
+}
 
 /// Asks for one line of text, like the Notes "New Folder" alert.
 Future<String?> promptForText(
@@ -12,45 +45,146 @@ Future<String?> promptForText(
   String placeholder = 'Name',
   String confirmLabel = 'Save',
   bool secure = false,
+}) async {
+  final values = await showFieldsDialog(
+    context,
+    title: title,
+    message: message,
+    fields: [DialogField(placeholder: placeholder, initial: initial, secure: secure)],
+    confirmLabel: confirmLabel,
+    isValid: (values) => values.first.trim().isNotEmpty,
+  );
+  return values?.first;
+}
+
+/// A glass alert with text fields. The confirm button stays disabled until
+/// [isValid] accepts the values; returns them, or null when cancelled.
+Future<List<String>?> showFieldsDialog(
+  BuildContext context, {
+  required String title,
+  String? message,
+  required List<DialogField> fields,
+  required bool Function(List<String> values) isValid,
+  String confirmLabel = 'Save',
 }) {
-  final controller = TextEditingController(text: initial);
-  return showCupertinoDialog<String>(
+  return showGeneralDialog<List<String>>(
     context: context,
-    builder: (context) => CupertinoAlertDialog(
-      title: Text(title),
-      content: Column(
-        children: [
-          if (message != null) Text(message),
-          const SizedBox(height: 12),
-          CupertinoTextField(
-            controller: controller,
-            placeholder: placeholder,
-            autofocus: true,
-            obscureText: secure,
-            autocorrect: !secure,
-            textCapitalization: secure ? TextCapitalization.none : TextCapitalization.sentences,
-            onSubmitted: (value) => Navigator.of(context).pop(value),
-          ),
-        ],
+    barrierDismissible: true,
+    barrierLabel: 'Dismiss',
+    barrierColor: const Color(0x66000000),
+    transitionDuration: const Duration(milliseconds: 200),
+    transitionBuilder: (context, animation, _, child) => FadeTransition(
+      opacity: animation,
+      child: ScaleTransition(
+        scale: Tween<double>(
+          begin: 1.06,
+          end: 1,
+        ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+        child: child,
       ),
-      actions: [
-        CupertinoDialogAction(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        ValueListenableBuilder(
-          valueListenable: controller,
-          builder: (context, value, _) => CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: value.text.trim().isEmpty
-                ? null
-                : () => Navigator.of(context).pop(controller.text),
-            child: Text(confirmLabel),
+    ),
+    pageBuilder: (context, _, _) => _FieldsDialog(
+      title: title,
+      message: message,
+      fields: fields,
+      isValid: isValid,
+      confirmLabel: confirmLabel,
+    ),
+  );
+}
+
+class _FieldsDialog extends StatefulWidget {
+  const _FieldsDialog({
+    required this.title,
+    required this.message,
+    required this.fields,
+    required this.isValid,
+    required this.confirmLabel,
+  });
+
+  final String title;
+  final String? message;
+  final List<DialogField> fields;
+  final bool Function(List<String>) isValid;
+  final String confirmLabel;
+
+  @override
+  State<_FieldsDialog> createState() => _FieldsDialogState();
+}
+
+class _FieldsDialogState extends State<_FieldsDialog> {
+  late final _controllers = [
+    for (final field in widget.fields) TextEditingController(text: field.initial),
+  ];
+
+  @override
+  void dispose() {
+    for (final controller in _controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  List<String> get _values => [for (final c in _controllers) c.text];
+
+  bool get _valid => widget.isValid(_values);
+
+  void _submit() {
+    if (_valid) Navigator.of(context).pop(_values);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final last = widget.fields.length - 1;
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 150),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Center(
+        child: SingleChildScrollView(
+          child: lg.GlassDialog(
+            title: widget.title,
+            message: widget.message,
+            content: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (index, field) in widget.fields.indexed) ...[
+                    if (index > 0) const SizedBox(height: 8),
+                    CupertinoTextField(
+                      controller: _controllers[index],
+                      placeholder: field.placeholder,
+                      autofocus: index == 0,
+                      obscureText: field.secure,
+                      autocorrect: !field.secure,
+                      enableSuggestions: !field.secure,
+                      textCapitalization: field.secure
+                          ? TextCapitalization.none
+                          : TextCapitalization.sentences,
+                      decoration: BoxDecoration(
+                        color: const Color(0x1F767680),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: index == last ? (_) => _submit() : null,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              lg.GlassDialogAction(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
+              lg.GlassDialogAction(
+                label: widget.confirmLabel,
+                isPrimary: true,
+                onPressed: _valid ? _submit : null,
+              ),
+            ],
           ),
         ),
-      ],
-    ),
-  ).whenComplete(controller.dispose);
+      ),
+    );
+  }
 }
 
 Future<bool> confirmDestructive(
@@ -59,79 +193,64 @@ Future<bool> confirmDestructive(
   required String message,
   required String actionLabel,
 }) async {
-  final result = await showCupertinoDialog<bool>(
+  final result = await lg.GlassDialog.show<bool>(
     context: context,
-    builder: (context) => CupertinoAlertDialog(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        CupertinoDialogAction(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
-        ),
-        CupertinoDialogAction(
-          isDestructiveAction: true,
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(actionLabel),
-        ),
-      ],
-    ),
+    title: title,
+    message: message,
+    barrierDismissible: true,
+    actions: [
+      lg.GlassDialogAction(
+        label: 'Cancel',
+        onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
+      ),
+      lg.GlassDialogAction(
+        label: actionLabel,
+        isDestructive: true,
+        onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
+      ),
+    ],
   );
   return result ?? false;
 }
 
-/// One choice in an [showActionMenu] sheet.
-class MenuAction<T> {
-  const MenuAction(
-    this.value,
-    this.label, {
-    this.icon,
-    this.destructive = false,
-    this.checked = false,
-  });
+/// A glass alert with one OK button.
+Future<void> showNotice(BuildContext context, {required String title, required String message}) =>
+    lg.GlassDialog.show<void>(
+      context: context,
+      title: title,
+      message: message,
+      barrierDismissible: true,
+      actions: [
+        lg.GlassDialogAction(
+          label: 'OK',
+          isPrimary: true,
+          onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
+        ),
+      ],
+    );
 
-  final T value;
-  final String label;
-  final IconData? icon;
-  final bool destructive;
-  final bool checked;
-}
-
-/// An iOS action sheet. Returns the chosen value, or null when dismissed.
+/// A glass confirmation dialog listing [actions]. Returns the chosen value,
+/// or null when dismissed. Menus that hang off a button use `ActionMenu`.
 Future<T?> showActionMenu<T>(
   BuildContext context, {
   required List<MenuAction<T>> actions,
   String? title,
-}) {
-  final colors = NotesColors.of(context);
-  // Sheets do not move above the keyboard, so it closes first.
+}) async {
+  // The dialog does not move above the keyboard, so it closes first.
   SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
-  return showCupertinoModalPopup<T>(
+  T? chosen;
+  await lg.showGlassConfirmationDialog<void>(
     context: context,
-    builder: (context) => CupertinoActionSheet(
-      title: title == null ? null : Text(title),
-      actions: [
-        for (final action in actions)
-          CupertinoActionSheetAction(
-            isDestructiveAction: action.destructive,
-            onPressed: () => Navigator.of(context).pop(action.value),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (action.checked)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Icon(CupertinoIcons.checkmark_alt, size: 18, color: colors.accent),
-                  ),
-                Text(action.label),
-              ],
-            ),
-          ),
-      ],
-      cancelButton: CupertinoActionSheetAction(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
-      ),
-    ),
+    title: title,
+    actions: [
+      for (final action in actions)
+        lg.GlassConfirmationDialogAction(
+          label: action.label,
+          isDestructive: action.destructive,
+          icon: action.checked ? const Icon(CupertinoIcons.checkmark_alt, size: 18) : null,
+          onPressed: () => chosen = action.value,
+        ),
+    ],
   );
+  return chosen;
 }

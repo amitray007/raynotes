@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../data/preferences.dart';
 import '../sync/sync_engine.dart';
 import '../theme/tokens.dart';
+import 'widgets/action_menu.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/inset_group.dart';
 import 'widgets/notes_page.dart';
@@ -96,10 +97,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 header: const SectionHeader(title: 'Appearance'),
                 separatorIndent: 16,
                 children: [
-                  ListRow(
+                  _picker<GlassStylePref>(
                     title: 'Style',
-                    value: (styleSnap.data ?? GlassStylePref.glass).label,
-                    onTap: () => _pickGlassStyle(styleSnap.data ?? GlassStylePref.glass),
+                    current: styleSnap.data ?? GlassStylePref.glass,
+                    options: {for (final v in GlassStylePref.values) v: v.label},
+                    onSelected: scope.store.setGlassStyle,
                   ),
                   ListRow(
                     title: 'Reduce Transparency',
@@ -124,15 +126,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 header: const SectionHeader(title: 'Notes'),
                 separatorIndent: 16,
                 children: [
-                  ListRow(
+                  _picker<NoteSort>(
                     title: 'Sort Notes By',
-                    value: _sortLabels[sortSnap.data ?? NoteSort.dateEdited],
-                    onTap: () => _pickSort(sortSnap.data ?? NoteSort.dateEdited),
+                    current: sortSnap.data ?? NoteSort.dateEdited,
+                    options: _sortLabels,
+                    onSelected: scope.store.setSort,
                   ),
-                  ListRow(
+                  _picker<NewNoteStyle>(
                     title: 'New Notes Start With',
-                    value: (styleSnap.data ?? NewNoteStyle.title).label,
-                    onTap: () => _pickStyle(styleSnap.data ?? NewNoteStyle.title),
+                    current: styleSnap.data ?? NewNoteStyle.title,
+                    options: {for (final v in NewNoteStyle.values) v: v.label},
+                    onSelected: scope.store.setNewNoteStyle,
                   ),
                 ],
               ),
@@ -185,42 +189,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await sync.saveSettings(next);
   }
 
-  Future<void> _pickSort(NoteSort current) async {
-    final store = AppScope.of(context).store;
-    final choice = await showActionMenu<NoteSort>(
-      context,
-      title: 'Sort Notes By',
+  /// A row that opens a pull-down menu anchored on it, checking [current].
+  Widget _picker<T>({
+    required String title,
+    required T current,
+    required Map<T, String> options,
+    required ValueChanged<T> onSelected,
+  }) {
+    return ActionMenu<T>(
       actions: [
-        for (final entry in _sortLabels.entries)
+        for (final entry in options.entries)
           MenuAction(entry.key, entry.value, checked: entry.key == current),
       ],
+      onSelected: onSelected,
+      builder: (context, open) => ListRow(title: title, value: options[current], onTap: open),
     );
-    if (choice != null) await store.setSort(choice);
-  }
-
-  Future<void> _pickGlassStyle(GlassStylePref current) async {
-    final store = AppScope.of(context).store;
-    final choice = await showActionMenu<GlassStylePref>(
-      context,
-      title: 'Style',
-      actions: [
-        for (final style in GlassStylePref.values)
-          MenuAction(style, style.label, checked: style == current),
-      ],
-    );
-    if (choice != null) await store.setGlassStyle(choice);
-  }
-
-  Future<void> _pickStyle(NewNoteStyle current) async {
-    final store = AppScope.of(context).store;
-    final choice = await showActionMenu<NewNoteStyle>(
-      context,
-      title: 'New Notes Start With',
-      actions: [
-        for (final style in NewNoteStyle.values)
-          MenuAction(style, style.label, checked: style == current),
-      ],
-    );
-    if (choice != null) await store.setNewNoteStyle(choice);
   }
 }

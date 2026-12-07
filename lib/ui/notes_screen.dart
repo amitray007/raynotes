@@ -8,6 +8,7 @@ import '../data/store.dart';
 import '../theme/tokens.dart';
 import 'note_actions.dart';
 import 'search_screen.dart';
+import 'widgets/action_menu.dart';
 import 'widgets/bottom_bar.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
@@ -245,11 +246,15 @@ class _NotesScreenState extends State<NotesScreen> {
 
   Widget _menuButton(BuildContext context, NoteSort sort, List<Note> notes) {
     final appScope = AppScope.of(context);
-    return GlassIconButton(
-      icon: NotesIcons.more,
-      label: 'More',
-      onPressed: () async {
-        if (_isTrash) {
+    Widget trigger(BuildContext context, VoidCallback open) =>
+        GlassIconButton(icon: NotesIcons.more, label: 'More', onPressed: open);
+    if (_isTrash) {
+      return ActionMenu<bool>(
+        actions: const [
+          MenuAction(true, 'Delete All', icon: CupertinoIcons.trash, destructive: true),
+        ],
+        builder: trigger,
+        onSelected: (_) async {
           if (notes.isEmpty) return;
           final ok = await confirmDestructive(
             context,
@@ -261,19 +266,24 @@ class _NotesScreenState extends State<NotesScreen> {
             await appScope.store.emptyTrash();
             appScope.sync.noteLocalChange();
           }
-          return;
-        }
-        final choice = await showActionMenu<NoteSort>(
-          context,
-          title: 'Sort By',
-          actions: [
+        },
+      );
+    }
+    return ActionMenu<NoteSort>(
+      actions: [
+        MenuAction(
+          sort,
+          'Sort By',
+          icon: CupertinoIcons.arrow_up_arrow_down,
+          submenu: [
             MenuAction(NoteSort.dateEdited, 'Date Edited', checked: sort == NoteSort.dateEdited),
             MenuAction(NoteSort.dateCreated, 'Date Created', checked: sort == NoteSort.dateCreated),
             MenuAction(NoteSort.title, 'Title', checked: sort == NoteSort.title),
           ],
-        );
-        if (choice != null) await appScope.store.setSort(choice);
-      },
+        ),
+      ],
+      builder: trigger,
+      onSelected: appScope.store.setSort,
     );
   }
 }
