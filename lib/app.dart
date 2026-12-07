@@ -45,10 +45,12 @@ class RaynotesApp extends StatefulWidget {
     required this.sync,
     required this.locker,
     this.androidEntries = false,
+    this.initialFrosted,
   });
 
   /// Share targets, the Quick Note tile and widgets route into the app.
   final bool androidEntries;
+  final bool? initialFrosted;
   final NotesStore store;
   final SyncEngine sync;
   final NoteLocker locker;
@@ -75,7 +77,6 @@ class _RaynotesAppState extends State<RaynotesApp> {
       locker: widget.locker,
       child: StreamBuilder<DisplayPreferences>(
         stream: _display,
-        initialData: defaultDisplayPreferences,
         builder: (context, snapshot) {
           final settings = snapshot.data ?? defaultDisplayPreferences;
           final glass = settings.glass != GlassStylePref.classic;
@@ -101,6 +102,10 @@ class _RaynotesAppState extends State<RaynotesApp> {
                   reduceTransparency: settings.reduceTransparency ? true : null,
                   child: GlassGate(
                     adaptive: glass,
+                    frosted: snapshot.hasData
+                        ? settings.adaptiveGlassFrosted
+                        : widget.initialFrosted,
+                    onDecision: store.setAdaptiveGlassFrosted,
                     child: AppLockGate(
                       store: store,
                       wrapChild: widget.androidEntries

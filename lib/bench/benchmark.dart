@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
-import '../data/preferences.dart';
 import '../data/store.dart';
 import 'driver.dart';
 import 'fixture.dart';
@@ -15,7 +14,7 @@ const _buildMode = kDebugMode ? 'debug' : (kProfileMode ? 'profile' : 'release')
 
 Future<void> runBench({
   required Future<void> Function() initialize,
-  required void Function(NotesStore store) launch,
+  required Future<void> Function(NotesStore store) launch,
 }) async {
   final clock = Stopwatch()..start();
   mark('$_startup:start');
@@ -34,8 +33,8 @@ Future<void> runBench({
 
     final binding = WidgetsBinding.instance;
     final driver = BenchDriver(binding);
-    metrics = BenchMetrics(binding, store.reduceTransparency)..start();
-    launch(store);
+    metrics = BenchMetrics(binding, store)..start();
+    await launch(store);
     await binding.waitUntilFirstFrameRasterized.timeout(const Duration(seconds: 15));
     final firstUs = clock.elapsedMicroseconds;
     mark('$_startup:first_frame');

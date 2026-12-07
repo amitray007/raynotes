@@ -7,8 +7,7 @@ Run one runner at a time so its measurements have the box to themselves.
 
 ```sh
 mise exec -- node tool/bench/web.mjs --output build/bench/web.json
-RAYNOTES_BENCH_EMULATOR="$HOME/rn-bench-sdk/emulator-36.5.11/emulator" \
-  mise exec -- bash tool/bench/android.sh --output build/bench/android.json
+mise exec -- bash tool/bench/android.sh --output build/bench/android.json
 ```
 
 Web builds in profile mode and opens a fresh headless Chrome session for each trial. The default
@@ -20,19 +19,8 @@ emulator process during the benchmark.
 The runner clears only the Raynotes package on that emulator. It records `am start -W` at launch
 and `dumpsys meminfo` PSS after the suite.
 
-Install Android Emulator 36.5.11 once on the box if it is missing. The archive comes from
-[Google's emulator download list](https://github.com/google/android-emulator-container-scripts/blob/master/README.md).
-
-```sh
-rn_emu_archive=$(mktemp -d)
-curl -fL https://dl.google.com/android/repository/emulator-linux_x64-15261927.zip \
-  -o "$rn_emu_archive/emulator.zip"
-unzip -q "$rn_emu_archive/emulator.zip" -d "$rn_emu_archive"
-mkdir -p "$HOME/rn-bench-sdk"
-mv "$rn_emu_archive/emulator" "$HOME/rn-bench-sdk/emulator-36.5.11"
-rm "$rn_emu_archive/emulator.zip"
-rmdir "$rn_emu_archive"
-```
+The runner uses the emulator installed under `ANDROID_HOME` (by default `~/android-sdk`).
+The baseline used emulator 36.5.11. The JSON records the emulator version for each comparison.
 
 Use `--runs N` to set the number of trials. Web also accepts `--rates 1,6`. Both accept
 `--skip-build` to reuse a build from the same mode with `RAYNOTES_BENCH=true` and an unchanged

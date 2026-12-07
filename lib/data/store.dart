@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:sembast/sembast.dart';
@@ -176,7 +177,7 @@ class NotesStore {
   Future<void> _trashWithFolder(Note note, String root, int deletedAt, DatabaseClient txn) =>
       _putNote(
         note.copyWith(
-          deletedAt: () => deletedAt,
+          deletedAt: () => max(deletedAt, note.editedAt),
           trashRootId: () => root,
           updatedAt: _nextVersion(deletedAt, note.updatedAt),
         ),
@@ -385,17 +386,19 @@ class NotesStore {
     String title, {
     bool edited = true,
     Note? expected,
+    Map<String, Object?>? expectedLock,
   }) => _update(
     id,
     edited: edited,
-    where: expected == null
-        ? null
-        : (note) =>
-              note.visible &&
-              !note.locked &&
-              note.updatedAt == expected.updatedAt &&
-              note.title == expected.title &&
-              jsonEncode(note.document) == jsonEncode(expected.document),
+    where: (note) {
+      if (expectedLock != null && !sameNoteLockKey(expectedLock, note.lock)) return false;
+      if (expected == null) return true;
+      return note.visible &&
+          !note.locked &&
+          note.updatedAt == expected.updatedAt &&
+          note.title == expected.title &&
+          jsonEncode(note.document) == jsonEncode(expected.document);
+    },
     (note) => note.copyWith(
       lock: () => lock,
       document: noteDocumentFromLines([title]),
@@ -524,17 +527,34 @@ class NotesStore {
     (txn) => _purgeTrash(
       txn,
       Filter.lessThanOrEquals('deletedAt', _now() - trashRetention.inMilliseconds),
+      keepEditsAfter: _now() - trashRetention.inMilliseconds,
     ),
   );
 
-  Future<void> _purgeTrash(DatabaseClient txn, Filter match) async {
-    final now = _now();
+  Future<void> _purgeTrash(DatabaseClient txn, Filter match, {int? keepEditsAfter}) async {
     final filter = Filter.and([Filter.notNull('deletedAt'), match]);
+    final removed = await _purgeFolders(txn, filter);
+    final now = _now();
+    for (final row in await _notes.find(
+      txn,
+      finder: Finder(filter: Filter.and([filter, Filter.notEquals('purged', true)])),
+    )) {
+      final note = Note.fromJson(row.value);
+      if (keepEditsAfter != null && note.editedAt > keepEditsAfter) continue;
+      await _putNote(_purgedNote(note).copyWith(updatedAt: _nextVersion(now, note.updatedAt)), txn);
+    }
+    await _separateTrashNotes(txn, removed);
+  }
+
+  Future<List<String>> _purgeFolders(DatabaseClient txn, Filter filter) async {
+    final now = _now();
+    final removed = <String>[];
     for (final row in await _folders.find(
       txn,
       finder: Finder(filter: Filter.and([filter, Filter.notEquals('removed', true)])),
     )) {
       final folder = Folder.fromJson(row.value);
+      removed.add(folder.id);
       await _putFolder(
         folder.copyWith(
           removed: true,
@@ -545,13 +565,32 @@ class NotesStore {
         txn,
       );
     }
+    return removed;
+  }
+
+  Future<void> _separateTrashNotes(DatabaseClient txn, List<String> roots) async {
+    if (roots.isEmpty) return;
     for (final row in await _notes.find(
       txn,
-      finder: Finder(filter: Filter.and([filter, Filter.notEquals('purged', true)])),
+      finder: Finder(
+        filter: Filter.and([Filter.inList('trashRootId', roots), Filter.notEquals('purged', true)]),
+      ),
     )) {
       final note = Note.fromJson(row.value);
-      await _putNote(_purgedNote(note).copyWith(updatedAt: _nextVersion(now, note.updatedAt)), txn);
+      // The folder tombstone already syncs this change. Keep the note version
+      // so an explicit note tombstone can still apply when it arrives.
+      await _notes.record(note.id).put(txn, _standaloneTrashNote(note).toJson());
     }
+  }
+
+  Note _standaloneTrashNote(Note note) {
+    final now = _now();
+    return note.copyWith(
+      folderId: defaultFolderId,
+      trashRootId: () => null,
+      deletedAt: () => max(note.deletedAt ?? now, note.editedAt),
+      pinned: false,
+    );
   }
 
   /// The most recently edited notes, for the note link picker.
@@ -625,6 +664,8 @@ class NotesStore {
       .map((rows) => {for (final row in rows) row.key: row.value});
 
   Future<void> writeMeta(String key, Object? value) => _meta.record(key).put(_db, value);
+
+  Future<void> deleteMeta(String key) => _meta.record(key).delete(_db);
 
   Stream<T?> watchMeta<T>(String key) =>
       _meta.record(key).onSnapshot(_db).map((r) => r?.value as T?);
@@ -709,7 +750,11 @@ class NotesStore {
       if (folder.visible) recovered.add(root);
       if (folder.removed) purged.add(root);
     }
-    if (purged.isNotEmpty) await _purgeTrash(txn, Filter.inList('trashRootId', purged));
+    if (purged.isNotEmpty) {
+      await _purgeFolders(txn, Filter.inList('trashRootId', purged));
+      // Only note tombstones delete notes. Newer notes can outlive their folders.
+      await _separateTrashNotes(txn, purged);
+    }
     if (recovered.isNotEmpty) {
       await _recoverGroup(txn, Finder(filter: Filter.inList('trashRootId', recovered)));
     }
@@ -737,12 +782,14 @@ class NotesStore {
       final note = Note.fromJson(row.value);
       final folder = unavailable[note.folderId]!;
       if (folder.removed) {
-        final changed = note.trashRootId == null
-            ? note.copyWith(folderId: defaultFolderId, deletedAt: () => note.deletedAt ?? _now())
-            : _purgedNote(note);
-        await _putNote(changed.copyWith(updatedAt: _nextVersion(_now(), note.updatedAt)), txn);
+        if (note.visible) {
+          final moved = _standaloneTrashNote(note);
+          await _putNote(moved.copyWith(updatedAt: _nextVersion(_now(), note.updatedAt)), txn);
+        } else {
+          await _notes.record(note.id).put(txn, _standaloneTrashNote(note).toJson());
+        }
       } else if (note.visible) {
-        await _trashWithFolder(note, folder.trashRootId ?? folder.id, folder.deletedAt!, txn);
+        await _trashWithFolder(note, folder.trashRootId ?? folder.id, _now(), txn);
       }
     }
   }

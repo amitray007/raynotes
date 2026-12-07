@@ -91,6 +91,14 @@ class FolderAppearance {
   final bool background;
 }
 
+/// Compares the key derivation inputs, which stay fixed across edits.
+bool sameNoteLockKey(Map<String, Object?>? a, Map<String, Object?>? b) => a == null || b == null
+    ? a == b
+    : a['v'] == b['v'] &&
+          a['kdf'] == b['kdf'] &&
+          a['salt'] == b['salt'] &&
+          a['iterations'] == b['iterations'];
+
 /// A note. [document] holds the editor document as JSON; the other text fields
 /// are derived from it so lists and search never parse the document.
 class Note {

@@ -6,20 +6,21 @@ import 'dart:ui' show FramePhase, FrameTiming;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../data/preferences.dart';
+import '../data/store.dart';
 import 'platform_io.dart' if (dart.library.js_interop) 'platform_web.dart';
 
 void emitBench(Map<String, Object?> data) =>
     debugPrintSynchronously('RAYNOTES_BENCH ${jsonEncode(data)}');
 
 class BenchMetrics {
-  BenchMetrics(this.binding, this.reduceTransparency)
-    : _previousRebuildHook = debugOnRebuildDirtyWidget {
+  BenchMetrics(this.binding, this.store) : _previousRebuildHook = debugOnRebuildDirtyWidget {
     binding.addTimingsCallback(_recordTimings);
     if (kDebugMode) debugOnRebuildDirtyWidget = _recordRebuild;
   }
 
   final WidgetsBinding binding;
-  final Future<bool> Function() reduceTransparency;
+  final NotesStore store;
   final RebuildDirtyWidgetCallback? _previousRebuildHook;
   final _frames = <FrameTiming>[];
   final _rebuilds = <String, int>{};
@@ -132,7 +133,10 @@ class BenchMetrics {
       name,
       clock.elapsedMicroseconds,
       memory: memory,
-      details: {'reduceTransparency': await reduceTransparency()},
+      details: {
+        'reduceTransparency': await store.reduceTransparency(),
+        'adaptiveGlassFrosted': await store.adaptiveGlassFrosted(),
+      },
     );
     _frames.clear();
   }

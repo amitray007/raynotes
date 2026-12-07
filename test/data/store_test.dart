@@ -297,6 +297,71 @@ void main() {
     expect(trashed.updatedAt, greaterThan(remoteNote.updatedAt));
   });
 
+  test('an offline note outlives its deleted folder on both devices', () async {
+    final otherClock = FakeClock();
+    final other = await openStore(otherClock, 'other.db');
+    final folder = await store.createFolder('Field notes');
+    final original = await store.createNote(folderId: folder.id);
+    await other.applyRemote(await store.pendingChanges());
+
+    await store.removeFolder(folder.id);
+    final folderDeletedAt = clock.now;
+    final day = const Duration(days: 1).inMilliseconds;
+    clock.now += 29 * day;
+    otherClock.now = clock.now - day;
+    final offline = await other.createNote(
+      folderId: folder.id,
+      document: noteDocumentFromLines(['Keep this offline work']),
+    );
+
+    await store.applyRemote(await other.pendingChanges());
+    final trashedAt = clock.now;
+    final trashed = (await store.note(offline.id))!;
+    expect(trashed.trashRootId, folder.id);
+    expect(trashed.deletedAt, trashedAt);
+    expect(trashed.deletedAt, greaterThan(offline.editedAt));
+    await other.applyRemote(await store.pendingChanges());
+
+    clock.now = otherClock.now = folderDeletedAt + trashRetention.inMilliseconds;
+    await store.purgeExpiredTrash();
+    final changes = await store.pendingChanges();
+    // Pull the folder tombstone before the detached note record arrives.
+    await other.applyRemote(changes.where((record) => record.key.kind == SyncKind.folder));
+    for (final device in [store, other]) {
+      expect((await device.folder(folder.id))!.removed, isTrue);
+      final retained = (await device.note(offline.id))!;
+      expect(retained.inTrash, isTrue);
+      expect(retained.trashRootId, isNull);
+      expect(retained.title, 'Keep this offline work');
+      expect(retained.deletedAt, trashedAt);
+    }
+    await other.applyRemote(changes);
+    expect((await other.note(original.id))!.purged, isTrue);
+
+    clock.now = otherClock.now = trashedAt + trashRetention.inMilliseconds - 1;
+    await store.purgeExpiredTrash();
+    await other.purgeExpiredTrash();
+    expect((await store.note(offline.id))!.inTrash, isTrue);
+    expect((await other.note(offline.id))!.inTrash, isTrue);
+    clock.now = otherClock.now = clock.now + 1;
+    await store.purgeExpiredTrash();
+    await other.purgeExpiredTrash();
+    expect((await store.note(offline.id))!.purged, isTrue);
+    expect((await other.note(offline.id))!.purged, isTrue);
+  });
+
+  test('an offline edit from a faster clock sets a floor on its trash date', () async {
+    final otherClock = FakeClock()..now = clock.now + const Duration(hours: 1).inMilliseconds;
+    final other = await openStore(otherClock, 'fast-clock.db');
+    final folder = await store.createFolder('Field notes');
+    await other.applyRemote(await store.pendingChanges());
+    await store.removeFolder(folder.id);
+
+    final note = await other.createNote(folderId: folder.id);
+    await store.applyRemote(await other.pendingChanges());
+    expect((await store.note(note.id))!.deletedAt, note.editedAt);
+  });
+
   test('independently deleted subfolder recovers at root after its parent is purged', () async {
     final parent = await store.createFolder('Parent');
     final child = await store.createFolder('Child', parentId: parent.id);

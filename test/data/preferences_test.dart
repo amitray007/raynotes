@@ -31,6 +31,25 @@ void main() {
     expect(await store.reduceTransparency(), isTrue);
   });
 
+  test('automatic glass tier survives restart and is reset by an appearance choice', () async {
+    final factory = newDatabaseFactoryMemory();
+    final db = await factory.openDatabase('glass.db');
+    final first = await NotesStore.open(db);
+    expect(await first.adaptiveGlassFrosted(), isNull);
+    await first.setAdaptiveGlassFrosted(true);
+    expect(await first.metaEntries('pref.'), isEmpty);
+    await db.close();
+
+    final reopenedDb = await factory.openDatabase('glass.db');
+    addTearDown(reopenedDb.close);
+    final reopened = await NotesStore.open(reopenedDb);
+    expect(await reopened.adaptiveGlassFrosted(), isTrue);
+    expect((await reopened.watchDisplayPreferences().first).adaptiveGlassFrosted, isTrue);
+    expect(await reopened.reduceTransparency(), isFalse);
+    await reopened.setGlassStyle(GlassStylePref.glass);
+    expect(await reopened.adaptiveGlassFrosted(), isNull);
+  });
+
   test('sort order, checked sort, theme and accent default and round-trip', () async {
     expect(await store.watchSortOrder().first, SortDirection.natural);
     expect(await store.watchCheckedSort().first, CheckedSort.manual);

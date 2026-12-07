@@ -7,6 +7,8 @@ import '../ui/editor/note_editor_screen.dart';
 import '../ui/folders_screen.dart';
 import '../ui/notes_screen.dart';
 import '../ui/search_screen.dart';
+import '../ui/settings/appearance.dart';
+import '../ui/settings/sync_page.dart';
 import '../ui/settings_screen.dart';
 import '../ui/widgets/glass.dart';
 import '../ui/widgets/inset_group.dart';
@@ -16,7 +18,9 @@ import 'fixture.dart';
 import 'metrics.dart';
 
 bool foldersReady(Widget widget) =>
-    widget is ListRow && widget.title == 'All Notes' && widget.value == benchNoteCount.toString();
+    widget is ListRow &&
+    widget.title == 'Notes' &&
+    widget.value == (benchNoteCount ~/ benchFolderCount).toString();
 
 class BenchScenarios {
   BenchScenarios(this.driver, this.metrics, this.store);
@@ -26,6 +30,7 @@ class BenchScenarios {
   final NotesStore store;
 
   Future<void> run() async {
+    await _revealRow('All Notes', (widget) => widget is FoldersScreen);
     await metrics.measure('folders_list_push_pop', () async {
       for (var i = 0; i < 5; i++) {
         await _openList();
@@ -70,14 +75,30 @@ class BenchScenarios {
     await driver.widget('search page', (widget) => widget is SearchScreen);
     await driver.pause(380);
     await metrics.measure('search_typing', _typeSearch);
-    await driver.tap('Cancel', _text('Cancel'));
+    await driver.tap('Close Search', _button('Close Search'));
+    await driver.until(
+      'search to close',
+      () => driver.find((widget) => widget is SearchScreen) == null,
+    );
     await driver.pause(380);
 
     await driver.tap('More', _button('More'));
     await driver.tap('Settings', _text('Settings'));
-    await driver.widget('settings page', (widget) => widget is SettingsScreen);
+    bool settingsPage(Widget widget) => widget is SettingsScreen;
+    await driver.widget('settings page', settingsPage);
     await driver.pause(380);
-    await metrics.measure('settings_popup', () => _menu('Theme', _row('Theme'), 'Dark'));
+    await _revealRow('Appearance', settingsPage);
+    await metrics.measure('settings_popup', () async {
+      await driver.tap('Appearance', _row('Appearance'));
+      await driver.widget('appearance page', (widget) => widget is AppearancePage);
+      await driver.widget('Dark theme preview', _text('Dark'), hittable: true);
+      await driver.pause(380);
+      await _backTo(settingsPage);
+    });
+    await _revealRow('Sync', settingsPage);
+    await driver.tap('Sync', _row('Sync'));
+    await driver.widget('sync page', (widget) => widget is SyncPage);
+    await driver.pause(380);
     await metrics.measure('glass_dialog', () async {
       await driver.tap('Server', _row('Server'));
       await driver.widget('Sync Server dialog', _text('Sync Server'));
@@ -86,15 +107,34 @@ class BenchScenarios {
       await driver.until('dialog to close', () => driver.find(_text('Sync Server')) == null);
       await driver.pause(180);
     });
-    final settings = await _scrollable((widget) => widget is SettingsScreen);
+    await _backTo(settingsPage);
+    final settings = await _scrollable(settingsPage);
+    settings.jumpTo(0);
+    await driver.pause(380);
     await metrics.measure('settings_scroll', () => _fling(settings));
   }
 
   Future<void> _openList() async {
-    await driver.tap('All Notes', foldersReady);
+    await driver.tap('All Notes', _row('All Notes'));
     await driver.widget('notes list', (widget) => widget is NotesScreen);
     await driver.widget('first note', _longNote, hittable: true);
     await driver.pause(380);
+  }
+
+  Future<void> _revealRow(String title, WidgetMatch page) async {
+    final owner = await driver.widget('screen for $title', page);
+    final scroll = await _scrollable(page);
+    final match = _row(title);
+    var target = driver.find(match, below: owner);
+    while (target == null && scroll.pixels < scroll.maxScrollExtent) {
+      final next = scroll.pixels + scroll.viewportDimension * 0.75;
+      scroll.jumpTo(next.clamp(0.0, scroll.maxScrollExtent));
+      await driver.binding.endOfFrame;
+      target = driver.find(match, below: owner);
+    }
+    target ??= await driver.widget(title, match, below: owner);
+    await Scrollable.ensureVisible(target, alignment: 0.4);
+    await driver.binding.endOfFrame;
   }
 
   Future<void> _backTo(WidgetMatch page) async {
@@ -139,9 +179,11 @@ class BenchScenarios {
   }
 
   Future<void> _typeLongNote() async {
+    final page = await driver.widget('note editor', (widget) => widget is NoteEditorScreen);
     final element = await driver.widget(
       'document editor',
       (widget) => widget is editor.AppFlowyEditor,
+      below: page,
     );
     final state = (element.widget as editor.AppFlowyEditor).editorState;
     const path = [2];
@@ -170,9 +212,13 @@ class BenchScenarios {
   }
 
   Future<void> _typeSearch() async {
-    final field =
-        (await driver.widget('search input', (widget) => widget is CupertinoSearchTextField)).widget
-            as CupertinoSearchTextField;
+    final search = await driver.widget('search page', (widget) => widget is SearchScreen);
+    final input = await driver.widget(
+      'search input',
+      (widget) => widget is CupertinoSearchTextField,
+      below: search,
+    );
+    final field = input.widget as CupertinoSearchTextField;
     const query = 'granite ridge';
     for (var length = 1; length <= query.length; length++) {
       final text = query.substring(0, length);
@@ -184,7 +230,7 @@ class BenchScenarios {
       await driver.binding.endOfFrame;
       await driver.pause(45);
     }
-    await driver.widget('search result', _longNote);
+    await driver.widget('search result', _longNote, hittable: true, below: search);
   }
 }
 

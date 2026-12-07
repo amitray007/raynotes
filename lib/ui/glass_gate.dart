@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -16,11 +18,19 @@ bool glassTooSlow(List<Duration> raster) {
   return sorted[sorted.length ~/ 2] > glassGateLimit;
 }
 
-/// Selects frosted chrome once per session on slow Android and web renderers.
+/// Keeps the device tier and downgrades glass after a sustained slow stretch.
 class GlassGate extends StatefulWidget {
-  const GlassGate({super.key, required this.adaptive, required this.child});
+  const GlassGate({
+    super.key,
+    required this.adaptive,
+    required this.frosted,
+    required this.onDecision,
+    required this.child,
+  });
 
   final bool adaptive;
+  final bool? frosted;
+  final Future<void> Function(bool) onDecision;
   final Widget child;
 
   @override
@@ -32,7 +42,8 @@ class _GlassGateState extends State<GlassGate> {
   int _framesSampled = 0;
   bool _watching = false;
   bool _skipStartupFrame = true;
-  bool? _frosted;
+  bool? _sessionDecision;
+  bool? get _frosted => _sessionDecision ?? widget.frosted;
 
   @override
   void didChangeDependencies() {
@@ -43,7 +54,12 @@ class _GlassGateState extends State<GlassGate> {
   @override
   void didUpdateWidget(GlassGate oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.adaptive != widget.adaptive) _updateWatch();
+    if (oldWidget.frosted != widget.frosted || oldWidget.adaptive != widget.adaptive) {
+      _sessionDecision = null;
+      _framesSampled = 0;
+      _raster.clear();
+      _updateWatch();
+    }
   }
 
   void _updateWatch() {
@@ -51,7 +67,7 @@ class _GlassGateState extends State<GlassGate> {
     final shouldWatch =
         widget.adaptive &&
         !reduced &&
-        _frosted == null &&
+        _frosted != true &&
         (kIsWeb || defaultTargetPlatform == TargetPlatform.android);
     if (shouldWatch && !_watching) {
       _watching = true;
@@ -72,20 +88,30 @@ class _GlassGateState extends State<GlassGate> {
       }
       _raster.add(timing.rasterDuration);
       if (_raster.length < glassGateFrames) continue;
-      _framesSampled += _raster.length;
       final frosted = glassTooSlow(_raster);
       _raster.clear();
       if (frosted) {
         _stop();
-        setState(() => _frosted = true);
+        setState(() => _sessionDecision = true);
+        unawaited(_persist(true));
         if (kProfileMode) debugPrint('Raynotes: switched to frosted chrome');
         return;
       }
-      if (_framesSampled >= _sampleLimit) {
-        _stop();
-        _frosted = false;
-        return;
+      if (_frosted == null) {
+        _framesSampled += glassGateFrames;
+        if (_framesSampled >= _sampleLimit) {
+          _sessionDecision = false;
+          unawaited(_persist(false));
+        }
       }
+    }
+  }
+
+  Future<void> _persist(bool frosted) async {
+    try {
+      await widget.onDecision(frosted);
+    } catch (error) {
+      debugPrint('Raynotes: couldn’t save adaptive glass preference: $error');
     }
   }
 

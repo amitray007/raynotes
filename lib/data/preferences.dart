@@ -61,7 +61,7 @@ const _sortKey = 'pref.sort';
 const _newNoteKey = 'pref.newNoteStyle';
 const _glassStyleKey = 'pref.glassStyle';
 const _reduceTransparencyKey = 'pref.reduceTransparency';
-const _glassGateKey = 'pref.glassGateRan';
+const _adaptiveGlassKey = 'device.adaptiveGlassFrosted';
 const _sortOrderKey = 'pref.sortOrder';
 const _checkedSortKey = 'pref.checkedSort';
 const _appLockKey = 'pref.appLock';
@@ -74,6 +74,7 @@ typedef DisplayPreferences = ({
   AccentColor accent,
   GlassStylePref glass,
   bool reduceTransparency,
+  bool? adaptiveGlassFrosted,
 });
 
 const DisplayPreferences defaultDisplayPreferences = (
@@ -81,17 +82,25 @@ const DisplayPreferences defaultDisplayPreferences = (
   accent: AccentPreset.yellow,
   glass: GlassStylePref.glass,
   reduceTransparency: false,
+  adaptiveGlassFrosted: null,
 );
 
 extension Preferences on NotesStore {
   Stream<DisplayPreferences> watchDisplayPreferences() =>
-      watchMetaEntries(const [_themeModeKey, _accentKey, _glassStyleKey, _reduceTransparencyKey])
+      watchMetaEntries(const [
+            _themeModeKey,
+            _accentKey,
+            _glassStyleKey,
+            _reduceTransparencyKey,
+            _adaptiveGlassKey,
+          ])
           .map(
             (values) => (
               mode: _enumFrom(ThemeMode.values, values[_themeModeKey] as String?, ThemeMode.system),
               accent: _accentFrom(values[_accentKey]),
               glass: _glassStyleFrom(values[_glassStyleKey] as String?),
               reduceTransparency: values[_reduceTransparencyKey] == true,
+              adaptiveGlassFrosted: values[_adaptiveGlassKey] as bool?,
             ),
           )
           .distinct();
@@ -167,19 +176,25 @@ extension Preferences on NotesStore {
   Stream<GlassStylePref> watchGlassStyle() =>
       watchMeta<String>(_glassStyleKey).map(_glassStyleFrom);
 
-  Future<void> setGlassStyle(GlassStylePref style) => writeMeta(_glassStyleKey, style.name);
+  Future<void> setGlassStyle(GlassStylePref style) async {
+    await writeMeta(_glassStyleKey, style.name);
+    await deleteMeta(_adaptiveGlassKey);
+  }
 
   Future<bool> reduceTransparency() async => await readMeta<bool>(_reduceTransparencyKey) ?? false;
 
   Stream<bool> watchReduceTransparency() =>
       watchMeta<bool>(_reduceTransparencyKey).map((value) => value ?? false);
 
-  Future<void> setReduceTransparency(bool value) => writeMeta(_reduceTransparencyKey, value);
+  Future<void> setReduceTransparency(bool value) async {
+    await writeMeta(_reduceTransparencyKey, value);
+    if (!value) await deleteMeta(_adaptiveGlassKey);
+  }
 
-  /// Whether the slow-device check already ran, so it never runs twice.
-  Future<bool> glassGateRan() async => await readMeta<bool>(_glassGateKey) ?? false;
+  /// The automatic tier is local and independent of Reduce Transparency.
+  Future<bool?> adaptiveGlassFrosted() => readMeta<bool>(_adaptiveGlassKey);
 
-  Future<void> setGlassGateRan() => writeMeta(_glassGateKey, true);
+  Future<void> setAdaptiveGlassFrosted(bool frosted) => writeMeta(_adaptiveGlassKey, frosted);
 }
 
 AccentColor _accentFrom(Object? value) {

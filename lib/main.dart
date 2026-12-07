@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:cryptography_flutter/cryptography_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
@@ -12,6 +11,7 @@ import 'bench/benchmark.dart';
 import 'data/database.dart';
 import 'data/demo_seed.dart';
 import 'data/note_lock.dart';
+import 'data/preferences.dart';
 import 'data/store.dart';
 import 'sync/sync_engine.dart';
 
@@ -22,7 +22,7 @@ Future<void> main() async {
   }
   await _initialize();
   final store = await NotesStore.open(await openNotesDatabase());
-  _launch(store);
+  await _launch(store);
 }
 
 Future<void> _initialize() async {
@@ -34,15 +34,9 @@ Future<void> _initialize() async {
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 }
 
-void _launch(NotesStore store) {
-  final sync = SyncEngine(
-    store,
-    purgeExpiredTrash: () => SchedulerBinding.instance.scheduleTask<void>(
-      store.purgeExpiredTrash,
-      Priority.idle,
-      debugLabel: 'Raynotes trash retention',
-    ),
-  );
+Future<void> _launch(NotesStore store) async {
+  final initialFrosted = await store.adaptiveGlassFrosted();
+  final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
   runApp(
@@ -50,31 +44,22 @@ void _launch(NotesStore store) {
       store: store,
       sync: sync,
       locker: NoteLocker(),
+      initialFrosted: initialFrosted,
       androidEntries: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
     ),
   );
-  unawaited(_startAfterFirstFrame(store, sync));
+  unawaited(
+    afterFirstFrame(() async {
+      unawaited(LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true));
+      if (!benchEnabled && demoMode) await seedDemoNotes(store);
+      await sync.start();
+    }),
+  );
 }
 
-Future<void> _startAfterFirstFrame(NotesStore store, SyncEngine sync) async {
-  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
-  final scheduler = SchedulerBinding.instance;
-  unawaited(
-    scheduler
-        .scheduleTask<Future<void>>(
-          () => LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true),
-          Priority.idle,
-          debugLabel: 'Raynotes shader warm-up',
-        )
-        .then((warmUp) => warmUp),
-  );
-  final start = await scheduler.scheduleTask<Future<void>>(
-    () {
-      if (!benchEnabled && demoMode) return seedDemoNotes(store).then((_) => sync.start());
-      return sync.start();
-    },
-    Priority.idle,
-    debugLabel: 'Raynotes sync startup',
-  );
-  await start;
+/// Queues work after the first framework frame, even if the page remains idle.
+@visibleForTesting
+Future<void> afterFirstFrame(Future<void> Function() start) async {
+  await WidgetsBinding.instance.endOfFrame;
+  await Future<void>(start);
 }

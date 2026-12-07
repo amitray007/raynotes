@@ -53,6 +53,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   CheckedSort _checkedSort = CheckedSort.manual;
   Timer? _saveTimer;
   bool _dirty = false;
+  Map<String, Object?>? _lockedDraft;
   Future<bool>? _saveInFlight;
   Future<bool>? _rewriteInFlight;
   Map<String, Object?> Function(Map<String, Object?>)? _rewriteChange;
@@ -137,28 +138,51 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// when [ask] is set. Without a key the note shows as locked.
   Future<void> _openLocked(Note note, {bool ask = false}) async {
     final locker = _scope.locker;
-    var key = await locker.keyFor(note.lock!);
-    if (key == null && ask && mounted) {
+    final envelope = note.lock!;
+    var key = await locker.keyFor(envelope);
+    var document = key == null ? null : await locker.open(envelope, key);
+    if (document == null && ask && mounted) {
       final password = await askNotesPassword(context);
       if (password == null || !mounted) return;
-      key = await locker.unlock(note.lock!, password);
+      key = await locker.unlock(envelope, password);
       if (key == null) {
         if (mounted) await showWrongPassword(context);
         return;
       }
+      document = await locker.open(envelope, key);
     }
-    final document = key == null ? null : await locker.open(note.lock!, key);
     if (!mounted) return;
+    if ((_note?.updatedAt ?? 0) > note.updatedAt) return;
     if (document == null) {
-      _detach();
-      setState(() {
-        _note = note;
-        _key = null;
-      });
+      _hideLockedEditor(note);
       return;
     }
+    _rememberLockedDraft();
     _key = key;
-    _attach(note, document: document);
+    _attach(note, document: _lockedDraft ?? document);
+    if (_lockedDraft != null) {
+      _dirty = true;
+      await _save();
+    }
+  }
+
+  void _rememberLockedDraft() {
+    final editor = _editor;
+    if (editor != null && _dirty) {
+      _lockedDraft = Map<String, Object?>.from(editor.document.toJson());
+    }
+  }
+
+  void _hideLockedEditor(Note note) {
+    if (_editor == null && _note?.updatedAt == note.updatedAt) return;
+    _rememberLockedDraft();
+    _saveTimer?.cancel();
+    _detach();
+    setState(() {
+      _note = note;
+      _key = null;
+    });
+    if (_lockedDraft != null) showToast(context, 'Unlock to save');
   }
 
   /// Hides an open locked note when the session locks, after saving it.
@@ -166,16 +190,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final note = _note;
     if (!mounted || note == null || !note.locked || _editor == null) return;
     if (_scope.locker.isUnlocked) return;
-    Future<void>(() async {
-      await _rewriteInFlight;
-      await _save();
-    }).whenComplete(() {
-      if (!mounted) return;
-      _detach();
-      setState(() {
-        _key = null;
-      });
-    });
+    unawaited(
+      Future<void>(() async {
+        await _rewriteInFlight;
+        await _save();
+        if (!mounted || _scope.locker.isUnlocked) return;
+        final current = _note;
+        if (current != null && current.locked && _editor != null) _hideLockedEditor(current);
+      }),
+    );
   }
 
   /// [document] is the decrypted text of a locked note.
@@ -237,8 +260,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       Navigator.of(context).maybePop();
       return;
     }
-    final remoteIsNewer = stored.updatedAt > current.updatedAt;
-    if (!remoteIsNewer || _dirty) return;
+    if (stored.updatedAt <= current.updatedAt) return;
+    if (stored.locked && !sameNoteLockKey(stored.lock, current.lock)) {
+      _key = null;
+      _note = stored;
+      if (_dirty) _protectLockedDraft();
+      unawaited(_openLocked(stored));
+      return;
+    }
+    if (_dirty) return;
     final sameContent =
         stored.editedAt == current.editedAt &&
         stored.locked == current.locked &&
@@ -287,8 +317,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     );
   }
 
+  void _protectLockedDraft() {
+    if (_lockedDraft == null) setState(_rememberLockedDraft);
+  }
+
   void _scheduleSave() {
     _dirty = true;
+    if (_note?.locked == true && _key == null) _protectLockedDraft();
     _saveTimer?.cancel();
     if (_rewriteInFlight == null) _saveTimer = Timer(_saveDelay, _save);
   }
@@ -313,11 +348,29 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   Future<bool> _persistEditor(EditorState editor) async {
     try {
       final updated = await _writeDocument(Map<String, Object?>.from(editor.document.toJson()));
-      if (updated == null) return false;
+      if (updated == null) {
+        final latest = await _scope.store.note(widget.noteId);
+        if (identical(editor, _editor)) {
+          _dirty = true;
+          if (mounted && !_disposing) {
+            if (latest != null &&
+                latest.locked &&
+                (_key == null || !sameNoteLockKey(latest.lock, _note?.lock))) {
+              _hideLockedEditor(latest);
+            } else {
+              showToast(context, 'Couldn’t save note');
+            }
+          }
+        }
+        return false;
+      }
       _scope.sync.noteLocalChange();
       if (identical(editor, _editor)) {
         _note = updated;
         _editedAt.value = updated.editedAt;
+        if (_lockedDraft != null && mounted && !_disposing) {
+          setState(() => _lockedDraft = null);
+        }
       }
       return true;
     } catch (_) {
@@ -331,11 +384,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// Stores the note: sealed with its key when locked, in the clear otherwise.
   Future<Note?> _writeDocument(Map<String, Object?> document) async {
-    if (!(_note?.locked ?? false)) return _scope.store.updateDocument(widget.noteId, document);
+    final lock = _note?.lock;
+    if (lock == null) return _scope.store.updateDocument(widget.noteId, document);
     final key = _key;
     if (key == null) return null;
     final envelope = await _scope.locker.seal(document, key);
-    return _scope.store.saveLocked(widget.noteId, envelope, readNoteText(document).title);
+    return _scope.store.saveLocked(
+      widget.noteId,
+      envelope,
+      readNoteText(document).title,
+      expectedLock: lock,
+    );
   }
 
   /// Takes the final snapshot while the editor still exists.
@@ -418,7 +477,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final keyboard = media.viewInsets.bottom;
     final find = _find;
     final scale = effectiveNoteScale(note?.textSize ?? NoteTextSize.standard, _fontStep);
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: colors.editorBackground,
       resizeToAvoidBottomInset: false,
       body: note == null
@@ -564,6 +623,19 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                 ),
               ],
             ),
+    );
+    return PopScope(
+      canPop: _lockedDraft == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _lockedDraft != null) {
+          if (_editor == null) {
+            showToast(context, 'Unlock to save');
+          } else {
+            unawaited(_save());
+          }
+        }
+      },
+      child: page,
     );
   }
 

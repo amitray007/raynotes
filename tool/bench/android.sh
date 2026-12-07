@@ -50,6 +50,10 @@ show_emulator_errors() {
   grep -Ei '^\s*(warning|error|fatal)' "$work/emulator" | tail -20 >&2 || true
 }
 
+if [[ ! -x "$emulator" ]]; then
+  printf 'Android emulator is not executable at %s. Set ANDROID_HOME or RAYNOTES_BENCH_EMULATOR.\n'     "$emulator" >&2
+  exit 1
+fi
 if "$adb_bin" devices | grep -q '^emulator-'; then
   printf 'Stop the running emulators on this benchmark box before starting.\n' >&2
   exit 1
