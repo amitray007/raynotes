@@ -118,26 +118,59 @@ class NotesStore {
       tags: text.tags,
       createdAt: now,
       updatedAt: now,
+      editedAt: now,
     );
     await _putNote(note);
     return note;
   }
 
-  Future<Note?> updateDocument(String id, Map<String, Object?> document) => _update(id, (note) {
-    final text = readNoteText(document);
-    return note.copyWith(
-      document: document,
-      title: text.title,
-      preview: text.preview,
-      plainText: text.plainText,
-      tags: text.tags,
+  /// Copies a note into its folder under the same title, as Notes does.
+  Future<Note?> duplicateNote(String id) async {
+    final source = await note(id);
+    if (source == null || !source.visible) return null;
+    final now = _now();
+    final copy = source.copyWith(updatedAt: now, editedAt: now, pinned: false);
+    final created = Note(
+      id: _uuid.v4(),
+      folderId: copy.folderId,
+      document: copy.document,
+      title: copy.title,
+      preview: copy.preview,
+      plainText: copy.plainText,
+      tags: copy.tags,
+      createdAt: now,
+      updatedAt: now,
+      editedAt: now,
+      lock: copy.lock,
     );
-  });
+    await _putNote(created);
+    return created;
+  }
+
+  Future<Note?> updateDocument(String id, Map<String, Object?> document) =>
+      _editContent(id, (note) {
+        final text = readNoteText(document);
+        return note.copyWith(
+          document: document,
+          title: text.title,
+          preview: text.preview,
+          plainText: text.plainText,
+          tags: text.tags,
+        );
+      });
 
   /// Stores a locked note: the envelope, and the title in the clear so lists
   /// and search can show it.
-  Future<Note?> saveLocked(String id, Map<String, Object?> lock, String title) => _update(
+  ///
+  /// Locking from a list is not an edit: pass `edited: false` to keep Date Edited.
+  Future<Note?> saveLocked(
+    String id,
+    Map<String, Object?> lock,
+    String title, {
+    bool edited = true,
+  }) => _update(
     id,
+    edited: edited,
     (note) => note.copyWith(
       lock: () => lock,
       document: noteDocumentFromLines([title]),
@@ -149,17 +182,18 @@ class NotesStore {
   );
 
   /// Removes the lock and stores [document] in the clear again.
-  Future<Note?> removeLock(String id, Map<String, Object?> document) => _update(id, (note) {
-    final text = readNoteText(document);
-    return note.copyWith(
-      lock: () => null,
-      document: document,
-      title: text.title,
-      preview: text.preview,
-      plainText: text.plainText,
-      tags: text.tags,
-    );
-  });
+  Future<Note?> removeLock(String id, Map<String, Object?> document, {bool edited = true}) =>
+      _update(id, edited: edited, (note) {
+        final text = readNoteText(document);
+        return note.copyWith(
+          lock: () => null,
+          document: document,
+          title: text.title,
+          preview: text.preview,
+          plainText: text.plainText,
+          tags: text.tags,
+        );
+      });
 
   /// Any locked note, to check the notes password against.
   Future<Note?> anyLockedNote() async {
@@ -215,7 +249,7 @@ class NotesStore {
   /// The most recently edited notes, for the note link picker.
   Future<List<Note>> recentNotes({int limit = 5}) async {
     final notes = await _notesWhere(_db, (n) => n.visible)
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      ..sort((a, b) => b.editedAt.compareTo(a.editedAt));
     return notes.take(limit).toList();
   }
 
@@ -315,12 +349,17 @@ class NotesStore {
     await _folders.record(folder.id).put(_db, folder.toJson());
   }
 
-  Future<Note?> _update(String id, Note Function(Note) change) async {
+  /// A content save: moves the edit time along with the sync version.
+  Future<Note?> _editContent(String id, Note Function(Note) change) =>
+      _update(id, change, edited: true);
+
+  Future<Note?> _update(String id, Note Function(Note) change, {bool edited = false}) async {
     Note? updated;
     await _db.transaction((txn) async {
       final json = await _notes.record(id).get(txn);
       if (json == null) return;
-      updated = change(Note.fromJson(json)).copyWith(updatedAt: _now());
+      final now = _now();
+      updated = change(Note.fromJson(json)).copyWith(updatedAt: now, editedAt: edited ? now : null);
       await _putNote(updated!, txn);
     });
     return updated;

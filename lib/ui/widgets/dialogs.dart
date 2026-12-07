@@ -12,6 +12,7 @@ class MenuAction<T> {
     this.checked = false,
     this.submenu,
     this.dividerBefore = false,
+    this.subtitle,
   });
 
   final T value;
@@ -25,6 +26,9 @@ class MenuAction<T> {
 
   /// Draws a separator above this row in an anchored menu.
   final bool dividerBefore;
+
+  /// A second line under the label in an anchored menu, such as the current value.
+  final String? subtitle;
 }
 
 /// One text line in a [showFieldsDialog].

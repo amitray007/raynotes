@@ -14,6 +14,7 @@ Note note(String title, DateTime edited, {bool pinned = false}) => Note(
   tags: const [],
   createdAt: edited.millisecondsSinceEpoch,
   updatedAt: edited.millisecondsSinceEpoch,
+  editedAt: edited.millisecondsSinceEpoch,
   pinned: pinned,
 );
 

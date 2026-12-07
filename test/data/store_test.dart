@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/data/sync_record.dart';
@@ -40,6 +41,43 @@ void main() {
     expect(updated.updatedAt, 2000);
     final pending = await store.pendingChanges();
     expect(pending.map((r) => r.key), contains(SyncKey(SyncKind.note, note.id)));
+  });
+
+  test('pin, move and trash keep Date Edited; a content save moves it', () async {
+    final note = await store.createNote();
+    final folder = await store.createFolder('Work');
+    clock.now = 2000;
+    await store.setPinned(note.id, true);
+    await store.moveNote(note.id, folder.id);
+    var stored = (await store.note(note.id))!;
+    expect(stored.editedAt, 1000);
+    expect(stored.updatedAt, 2000);
+
+    clock.now = 3000;
+    await store.updateDocument(note.id, noteDocumentFromLines(['Edited']));
+    stored = (await store.note(note.id))!;
+    expect(stored.editedAt, 3000);
+    expect(stored.updatedAt, 3000);
+  });
+
+  test('a record without editedAt falls back to updatedAt', () async {
+    final json = (await store.createNote()).toJson()
+      ..remove('editedAt')
+      ..['updatedAt'] = 4000;
+    expect(Note.fromJson(json).editedAt, 4000);
+  });
+
+  test('duplicateNote copies the content under the same title, unpinned', () async {
+    final note = await store.createNote(document: noteDocumentFromLines(['Trip', 'Pack bags']));
+    await store.setPinned(note.id, true);
+    clock.now = 2000;
+    final copy = (await store.duplicateNote(note.id))!;
+    expect(copy.id, isNot(note.id));
+    expect(copy.title, 'Trip');
+    expect(copy.preview, 'Pack bags');
+    expect(copy.pinned, isFalse);
+    expect(copy.editedAt, 2000);
+    expect(await store.watchNotes().first, hasLength(2));
   });
 
   test('trash, restore and purge', () async {

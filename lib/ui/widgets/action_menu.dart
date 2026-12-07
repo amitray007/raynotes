@@ -44,6 +44,7 @@ class ActionMenu<T> extends StatelessWidget {
       if (action.dividerBefore) const lg.GlassMenuDivider(),
       lg.GlassMenuItem(
         title: action.label,
+        subtitle: action.subtitle,
         icon: action.icon == null ? null : Icon(action.icon),
         isDestructive: action.destructive,
         trailing: action.checked ? const Icon(CupertinoIcons.checkmark_alt, size: 18) : null,

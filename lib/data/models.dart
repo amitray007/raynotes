@@ -53,6 +53,7 @@ class Note {
     required this.tags,
     required this.createdAt,
     required this.updatedAt,
+    required this.editedAt,
     this.pinned = false,
     this.deletedAt,
     this.purged = false,
@@ -68,6 +69,10 @@ class Note {
   final List<String> tags;
   final int createdAt;
   final int updatedAt;
+
+  /// When the content last changed: "Date Edited". [updatedAt] also moves on
+  /// pin, move and delete, because it is the sync version.
+  final int editedAt;
   final bool pinned;
 
   /// Set while the note sits in Recently Deleted.
@@ -93,6 +98,7 @@ class Note {
     String? plainText,
     List<String>? tags,
     int? updatedAt,
+    int? editedAt,
     bool? pinned,
     int? Function()? deletedAt,
     bool? purged,
@@ -107,6 +113,7 @@ class Note {
     tags: tags ?? this.tags,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    editedAt: editedAt ?? this.editedAt,
     pinned: pinned ?? this.pinned,
     deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
     purged: purged ?? this.purged,
@@ -123,6 +130,7 @@ class Note {
     'tags': tags,
     'createdAt': createdAt,
     'updatedAt': updatedAt,
+    'editedAt': editedAt,
     'pinned': pinned,
     'deletedAt': deletedAt,
     'purged': purged,
@@ -139,6 +147,7 @@ class Note {
     tags: List<String>.from(json['tags'] as List? ?? const []),
     createdAt: json['createdAt'] as int,
     updatedAt: json['updatedAt'] as int,
+    editedAt: json['editedAt'] as int? ?? json['updatedAt'] as int,
     pinned: json['pinned'] as bool? ?? false,
     deletedAt: json['deletedAt'] as int?,
     purged: json['purged'] as bool? ?? false,

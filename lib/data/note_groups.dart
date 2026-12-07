@@ -14,7 +14,7 @@ List<Note> sortNotes(Iterable<Note> notes, NoteSort sort) {
   final list = notes.toList();
   switch (sort) {
     case NoteSort.dateEdited:
-      list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      list.sort((a, b) => b.editedAt.compareTo(a.editedAt));
     case NoteSort.dateCreated:
       list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     case NoteSort.title:
@@ -41,7 +41,7 @@ List<NoteGroup> groupNotes(
   }
   final byTitle = <String, List<Note>>{};
   for (final note in rest) {
-    final at = sort == NoteSort.dateCreated ? note.createdAt : note.updatedAt;
+    final at = sort == NoteSort.dateCreated ? note.createdAt : note.editedAt;
     byTitle.putIfAbsent(dateGroupTitle(at, now), () => []).add(note);
   }
   groups.addAll(byTitle.entries.map((e) => NoteGroup(e.key, e.value)));

@@ -301,7 +301,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                     autoScrollTopInset: media.padding.top + 64,
                     blockWrapper: collapsibleBlockWrapper(editor),
                     header: _DateLine(
-                      text: editorDate(note.updatedAt),
+                      text: editorDate(note.editedAt),
                       top: media.padding.top + 64,
                       colors: colors,
                     ),
