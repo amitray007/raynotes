@@ -7,7 +7,9 @@ import '../data/note_groups.dart';
 import '../data/preferences.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
+import 'import_markdown.dart';
 import 'note_actions.dart';
+import 'note_sharing.dart';
 import 'settings_screen.dart';
 import 'widgets/action_menu.dart';
 import 'widgets/chrome_bar.dart';
@@ -371,6 +373,11 @@ class _NotesScreenState extends State<NotesScreen> {
               ),
           ],
         ),
+        const MenuAction(
+          _More.importMarkdown,
+          'Import Markdown…',
+          icon: CupertinoIcons.arrow_down_doc,
+        ),
         const MenuAction(_More.settings, 'Settings', icon: NotesIcons.settings),
       ],
       builder: trigger,
@@ -388,6 +395,14 @@ class _NotesScreenState extends State<NotesScreen> {
         switch (choice) {
           case _More.select:
             _startSelecting();
+          case _More.importMarkdown:
+            importMarkdownFiles(
+              context,
+              folderId: switch (scope) {
+                FolderScope(:final folder) => folder.id,
+                _ => null,
+              },
+            );
           case _More.settings:
             Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
@@ -401,6 +416,7 @@ class _NotesScreenState extends State<NotesScreen> {
 enum _More {
   select,
   sortBy,
+  importMarkdown,
   settings,
   sortEdited,
   sortCreated,

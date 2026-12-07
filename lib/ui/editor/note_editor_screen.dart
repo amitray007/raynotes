@@ -13,6 +13,7 @@ import '../../theme/tokens.dart';
 import '../../data/note_lock.dart';
 import '../lock_ui.dart';
 import '../note_actions.dart';
+import '../note_sharing.dart';
 import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
@@ -368,7 +369,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                   left: NotesMetrics.gutter,
                   right: NotesMetrics.gutter,
                   child: find != null
-                      ? FindBar(controller: find, onDone: _closeFind)
+                      ? FindBar(controller: find, onDone: _closeFind, readOnly: note.readOnly)
                       : _TopBar(
                           editing: editing,
                           editor: editor,
@@ -376,7 +377,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           menuActions: _menuActions(note),
                           headerActions: _headerActions(note),
                           onMenuChoice: (choice) => _onMenuChoice(choice, note),
-                          onShare: () => shareNote(context, _currentNote()),
+                          onShare: (format) => shareNoteAs(context, _currentNote(), format),
                           onDone: _done,
                         ),
                 ),
@@ -561,7 +562,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (!mounted) return;
     switch (choice) {
       case 'share':
-        await shareNote(context, _currentNote());
+        await shareNote(context, _currentNote(), unlocked: true);
       case 'find':
         _openFind();
       case 'options':
@@ -620,7 +621,7 @@ class _TopBar extends StatelessWidget {
   final List<MenuAction<String>> menuActions;
   final List<MenuAction<String>> headerActions;
   final ValueChanged<String> onMenuChoice;
-  final VoidCallback onShare;
+  final ValueChanged<ShareFormat> onShare;
   final VoidCallback onDone;
 
   @override
@@ -644,7 +645,13 @@ class _TopBar extends StatelessWidget {
                 onPressed: undo.redoStack.isEmpty ? null : undo.redo,
               ),
             ],
-            BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: onShare),
+            // Share As grows out of the share button, like the More menu.
+            ActionMenu<ShareFormat>(
+              actions: shareFormats,
+              onSelected: onShare,
+              builder: (context, open) =>
+                  BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
+            ),
             ActionMenu<String>(
               actions: menuActions,
               header: headerActions,

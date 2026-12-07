@@ -1,0 +1,42 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/cupertino.dart';
+
+import '../app.dart';
+import '../data/store.dart';
+import 'editor/markdown_import.dart';
+import 'note_actions.dart' show showToast;
+import 'widgets/dialogs.dart';
+
+/// Picks Markdown or text files and makes one note of each in [folderId]
+/// (the default folder when null).
+Future<void> importMarkdownFiles(BuildContext context, {String? folderId}) async {
+  final scope = AppScope.of(context);
+  final FilePickerResult? picked;
+  try {
+    picked = await FilePicker.platform.pickFiles(
+      allowMultiple: true,
+      type: FileType.custom,
+      allowedExtensions: const ['md', 'markdown', 'txt'],
+      withData: true,
+    );
+  } catch (_) {
+    if (context.mounted) {
+      await showNotice(context, title: 'Couldn’t Open', message: 'The file picker did not open.');
+    }
+    return;
+  }
+  final files = picked?.files.where((f) => f.bytes != null) ?? const <PlatformFile>[];
+  for (final file in files) {
+    final text = utf8.decode(file.bytes!, allowMalformed: true);
+    await scope.store.createNote(
+      folderId: folderId ?? defaultFolderId,
+      document: markdownToNote(text),
+    );
+  }
+  if (files.isEmpty) return;
+  scope.sync.noteLocalChange();
+  if (!context.mounted) return;
+  showToast(context, files.length == 1 ? 'Note Imported' : '${files.length} Notes Imported');
+}
