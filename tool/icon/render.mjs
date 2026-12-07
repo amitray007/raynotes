@@ -1,23 +1,25 @@
-// Renders the launcher and web icons from icon.svg and foreground.svg.
-// Copy it next to a node_modules with sharp and run it from the repo root.
+// Renders the launcher and web icons from icon.svg and full.svg (see icon.py).
+// Run from the repo root with sharp installed: node tool/icon/render.mjs
 import sharp from 'sharp';
 import { mkdirSync } from 'node:fs';
-const icon = 'tool/icon/icon.svg';
-const fg = 'tool/icon/foreground.svg';
-const out = async (src, size, path, pad = 0) => {
+
+const tile = 'tool/icon/icon.svg';
+const full = 'tool/icon/full.svg';
+const png = async (src, size, path) => {
   mkdirSync(path.split('/').slice(0, -1).join('/'), { recursive: true });
-  const inner = Math.round(size * (1 - pad));
-  const img = sharp(src, { density: 600 }).resize(inner, inner);
-  await (pad ? img.extend({ top: (size - inner) / 2, bottom: (size - inner) / 2, left: (size - inner) / 2, right: (size - inner) / 2, background: { r: 0, g: 0, b: 0, alpha: 0 } }) : img).png().toFile(path);
+  await sharp(src, { density: 600 }).resize(size, size).png().toFile(path);
 };
-const legacy = { mdpi: 48, hdpi: 72, xhdpi: 96, xxhdpi: 144, xxxhdpi: 192 };
-for (const [d, s] of Object.entries(legacy)) {
-  await out(icon, s, `android/app/src/main/res/mipmap-${d}/ic_launcher.png`);
-  await out(fg, Math.round(s * 2.25), `android/app/src/main/res/drawable-${d}/ic_launcher_foreground.png`);
+
+const dpi = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
+for (const [d, scale] of Object.entries(dpi)) {
+  // Legacy launchers (before Android 8) show the tile as is.
+  await png(tile, 48 * scale, `android/app/src/main/res/mipmap-${d}/ic_launcher.png`);
+  // Adaptive icons: the launcher cuts its own shape out of this 108dp layer.
+  await png(full, 108 * scale, `android/app/src/main/res/drawable-${d}/ic_launcher_background.png`);
 }
 for (const s of [192, 512]) {
-  await out(icon, s, `web/icons/Icon-${s}.png`);
-  await out(icon, s, `web/icons/Icon-maskable-${s}.png`);
+  await png(tile, s, `web/icons/Icon-${s}.png`);
+  await png(full, s, `web/icons/Icon-maskable-${s}.png`);
 }
-await out(icon, 32, 'web/favicon.png');
+await png(tile, 32, 'web/favicon.png');
 console.log('icons written');
