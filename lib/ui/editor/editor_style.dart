@@ -18,7 +18,9 @@ EditorStyle notesEditorStyle(NotesColors colors, {TextSpanDecoratorForAttribute?
     code: TextStyle(fontFamily: 'monospace', backgroundColor: colors.fill),
     lineHeight: 1.35,
   );
-  const padding = EdgeInsets.symmetric(horizontal: 20);
+  // The left margin comes from each block (see collapsible.dart), so
+  // headings can draw their chevron in it.
+  const padding = EdgeInsets.only(right: 20);
   // The web build behaves like a desktop editor (mouse selection, hover).
   return kIsWeb
       ? EditorStyle.desktop(

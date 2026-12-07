@@ -28,6 +28,55 @@ enum TextMark {
 
 const highlightColor = '0x66FFD60A';
 
+/// Heading attribute: the lines under this heading are folded away.
+const collapsedKey = 'collapsed';
+
+/// True when a collapsed heading above folds [node] away. A heading's
+/// section runs to the next heading of the same or a higher level, so a
+/// collapsed Heading also folds the Subheadings under it. Only top-level
+/// lines fold; nested lines move with their parent.
+bool isHiddenByCollapse(Node node) {
+  if (node.parent?.type != PageBlockKeys.type) return false;
+  var bound = node.type == HeadingBlockKeys.type ? _level(node) : 99;
+  for (var prev = node.previous; prev != null; prev = prev.previous) {
+    if (prev.type != HeadingBlockKeys.type) continue;
+    final level = _level(prev);
+    if (level >= bound) continue;
+    if (prev.attributes[collapsedKey] == true) return true;
+    bound = level;
+  }
+  return false;
+}
+
+int _level(Node heading) => heading.attributes[HeadingBlockKeys.level] as int? ?? 1;
+
+/// Folds or unfolds the section under [heading]. A caret inside the section
+/// moves to the end of the heading so it is not left out of sight.
+Future<void> toggleCollapsed(EditorState state, Node heading) async {
+  final collapse = heading.attributes[collapsedKey] != true;
+  final transaction = state.transaction..updateNode(heading, {collapsedKey: collapse});
+  final selection = state.selection;
+  final caretInside =
+      selection != null &&
+      collapse &&
+      selection.end.path.isNotEmpty &&
+      selection.end.path.first > heading.path.first &&
+      _inSection(heading, selection.end.path.first);
+  transaction.afterSelection = caretInside
+      ? Selection.collapsed(Position(path: heading.path, offset: heading.delta?.length ?? 0))
+      : selection;
+  await state.apply(transaction);
+}
+
+bool _inSection(Node heading, int index) {
+  final level = _level(heading);
+  for (var next = heading.next; next != null; next = next.next) {
+    if (next.type == HeadingBlockKeys.type && _level(next) <= level) return false;
+    if (next.path.first == index) return true;
+  }
+  return false;
+}
+
 /// Paragraph attribute for the Monostyled style.
 const monostyledKey = 'monostyled';
 
