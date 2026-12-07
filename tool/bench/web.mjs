@@ -70,7 +70,10 @@ try {
     recordedAt: new Date().toISOString(),
     machine: { architecture: machine(), kernel: release(), cpu: cpuModel(), node: process.version },
     flutter: JSON.parse(execFileSync('flutter', ['--version', '--machine'], { encoding: 'utf8' })),
-    settings: { viewport, deviceScaleFactor: 2, browser: version(chrome), args },
+    settings: {
+      viewport, deviceScaleFactor: 2, browser: version(chrome), args,
+      ...(mode === 'debug' && { mobileEmulation: false }),
+    },
     results,
     ...(trace && { trace }),
   });
@@ -83,7 +86,8 @@ async function trial(cpuRate, tracePath) {
   const browser = await chromium.launch({ executablePath: chrome, args });
   try {
     const context = await browser.newContext({
-      viewport, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light',
+      // Flutter's debug keyboard-inset assertion can fire during mobile viewport resizes.
+      viewport, deviceScaleFactor: 2, isMobile: mode === 'profile', hasTouch: true, colorScheme: 'light',
       serviceWorkers: 'block',
     });
     const seedPage = await context.newPage();

@@ -4,7 +4,7 @@ import { machine, release } from 'node:os';
 import { join } from 'node:path';
 import { parseLine, validate, writeJson } from './results.mjs';
 
-const [work, output, mode, runs, avd] = process.argv.slice(2);
+const [work, output, mode, runs, avd, gpu] = process.argv.slice(2);
 const read = (name) => readFileSync(join(work, name), 'utf8').trim();
 const lines = (name) => read(name).split(/\r?\n/);
 const results = [];
@@ -34,7 +34,8 @@ await writeJson(output, {
   },
   flutter: JSON.parse(read('flutter.json')),
   settings: {
-    avd, cores: 2, ramMiB: 2048, gpu: 'swiftshader_indirect', api: Number(read('api')),
+    avd, cores: 2, ramMiB: 2048, gpu, vulkan: false, api: Number(read('api')),
+    emulator: lines('emulator-version')[0],
     abi: read('abi'), size: read('size'), density: read('density'),
     guestMemory: lines('guest-memory')[0], guestOnlineCpus: read('guest-cpus'),
   },

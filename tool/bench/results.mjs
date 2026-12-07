@@ -42,6 +42,9 @@ export function validate(events, mode) {
       throw new Error(`${result.scenario} did not report rebuild counts`);
     }
   }
+  if (mode === 'debug' && !scenarios.some(row => Object.keys(row.topRebuilds).length > 0)) {
+    throw new Error('Benchmark did not count any widget rebuilds');
+  }
   return scenarios;
 }
 

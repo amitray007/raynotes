@@ -27,6 +27,7 @@ for (const rate of rates) {
         .map(type => [type, row => row.topRebuilds[type]]))
       : {
         elapsedMs: row => row.elapsedMs,
+        frames: row => row.frameCount,
         buildP90Ms: row => row.buildMs?.p90,
         rasterP90Ms: row => row.rasterMs?.p90,
         totalP90Ms: row => row.totalMs?.p90,
@@ -38,18 +39,35 @@ for (const rate of rates) {
         },
       };
     for (const [metric, pick] of Object.entries(picks)) {
-      const a = summarize(old.map(pick));
-      const b = summarize(next.map(pick));
-      rows.push({
-        scenario, metric,
-        before: spread(a),
-        after: spread(b),
-        delta: a && b ? (b.mean - a.mean).toFixed(2) : '—',
-        deltaPct: a?.mean && b ? (100 * (b.mean / a.mean - 1)).toFixed(1) : '—',
-      });
+      rows.push({ scenario, metric, ...compare(old, next, pick) });
     }
   }
   console.table(rows);
+  if (before.mode === 'profile') {
+    const runMetrics = before.platform === 'web' ? {
+      navigationToDartMs: run => run.navigation.dartEntryMs,
+      navigationToFrameMs: run => run.navigation.firstFrameMs,
+      navigationToInteractiveMs: run => run.navigation.interactiveMs,
+    } : {
+      activityTotalMs: run => run.startupMs.TotalTime,
+      activityWaitMs: run => run.startupMs.WaitTime,
+      finalPssMiB: run => run.endPssKiB / 1024,
+    };
+    console.table(Object.entries(runMetrics).map(([metric, pick]) => ({
+      metric, ...compare(oldRuns, newRuns, pick),
+    })));
+  }
+}
+
+function compare(before, after, pick) {
+  const a = summarize(before.map(pick));
+  const b = summarize(after.map(pick));
+  return {
+    before: spread(a),
+    after: spread(b),
+    delta: a && b ? (b.mean - a.mean).toFixed(2) : '—',
+    deltaPct: a?.mean && b ? (100 * (b.mean / a.mean - 1)).toFixed(1) : '—',
+  };
 }
 function getScenario(run, name) {
   const result = run.scenarios.find(row => row.scenario === name);

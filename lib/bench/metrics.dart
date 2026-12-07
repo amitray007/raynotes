@@ -23,6 +23,7 @@ class BenchMetrics {
   final RebuildDirtyWidgetCallback? _previousRebuildHook;
   final _frames = <FrameTiming>[];
   final _rebuilds = <String, int>{};
+  late final _builtElements = Expando<bool>();
   bool _countRebuilds = false;
   late int _startUs;
   late int _endUs;
@@ -31,7 +32,10 @@ class BenchMetrics {
 
   void _recordRebuild(Element element, bool builtOnce) {
     _previousRebuildHook?.call(element, builtOnce);
-    if (_countRebuilds && builtOnce) {
+    // Flutter only updates builtOnce when console rebuild logging is enabled.
+    final rebuilt = builtOnce || _builtElements[element] == true;
+    _builtElements[element] = true;
+    if (_countRebuilds && rebuilt) {
       final type = element.widget.runtimeType.toString();
       _rebuilds.update(type, (count) => count + 1, ifAbsent: () => 1);
     }
@@ -49,10 +53,30 @@ class BenchMetrics {
   Future<void> drain() async {
     _countRebuilds = false;
     _endUs = frameClockMicros();
-    // Web submits a pending batch only when another frame rasterizes.
-    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (kIsWeb) {
+      // Web submits a pending batch only when another frame rasterizes.
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await binding.endOfFrame;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    } else {
+      await _drainNativeTimings();
+    }
+  }
+
+  Future<void> _drainNativeTimings() async {
     await binding.endOfFrame;
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    // Wait for a frame built after the window, so earlier slow rasters make the batch.
+    final fenceUs = frameClockMicros();
+    await binding.endOfFrame;
+    final wait = Stopwatch()..start();
+    while (!_frames.any(
+      (frame) => frame.timestampInMicroseconds(FramePhase.buildStart) >= fenceUs,
+    )) {
+      if (wait.elapsed > const Duration(seconds: 15)) {
+        throw StateError('Timed out waiting for the Android raster thread');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
   }
 
   void emit(

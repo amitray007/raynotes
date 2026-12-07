@@ -21,8 +21,11 @@ fi
 
 export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
+export LIBGL_ALWAYS_SOFTWARE=1
 avd="${RAYNOTES_BENCH_AVD:-rn}"
 port="${RAYNOTES_BENCH_ADB_PORT:-5580}"
+emulator="${RAYNOTES_BENCH_EMULATOR:-$ANDROID_HOME/emulator/emulator}"
+gpu=host
 adb_bin="$ANDROID_HOME/platform-tools/adb"
 adb() { "$adb_bin" -s "emulator-$port" "$@"; }
 package=com.amitray007.raynotes
@@ -43,6 +46,10 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+show_emulator_errors() {
+  grep -Ei '^\s*(warning|error|fatal)' "$work/emulator" | tail -20 >&2 || true
+}
+
 if "$adb_bin" devices | grep -q '^emulator-'; then
   printf 'Stop the running emulators on this benchmark box before starting.\n' >&2
   exit 1
@@ -60,20 +67,23 @@ if "$build"; then
   (cd android && ./gradlew --stop)
 fi
 
-"$ANDROID_HOME/emulator/emulator" -avd "$avd" -port "$port" -no-window -no-audio \
-  -no-boot-anim -gpu swiftshader_indirect -memory 2048 -cores 2 -no-snapshot -read-only \
+"$emulator" -version >"$work/emulator-version"
+"$emulator" -avd "$avd" -port "$port" -no-window -no-audio \
+  -no-boot-anim -gpu "$gpu" -feature -Vulkan -memory 2048 -cores 2 -no-snapshot -read-only \
   >"$work/emulator" 2>&1 &
 emulator_pid=$!
 deadline=$((SECONDS + 180))
 until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
   if (( SECONDS > deadline )) || ! kill -0 "$emulator_pid" 2>/dev/null; then
-    tail -35 "$work/emulator" >&2
+    show_emulator_errors
     exit 1
   fi
   sleep 2
 done
 sleep 30
 adb shell settings put global hide_error_dialogs 1
+adb shell wm size 720x1600
+adb shell wm density 280
 adb install -r "build/app/outputs/flutter-apk/app-$mode.apk"
 adb shell getprop ro.build.version.sdk >"$work/api"
 adb shell getprop ro.product.cpu.abi >"$work/abi"
@@ -94,10 +104,12 @@ end_capture() {
   logcat_pid=
 }
 wait_for() {
-  local event="$1" log="$2" deadline=$((SECONDS + 180))
+  local event="$1" log="$2" deadline=$((SECONDS + 360))
   until grep -q "RAYNOTES_BENCH {\"event\":\"$event\"" "$log"; do
-    if (( SECONDS > deadline )) || grep -q 'RAYNOTES_BENCH {"event":"error"' "$log"; then
-      tail -24 "$log" >&2
+    if (( SECONDS > deadline )) || ! kill -0 "$emulator_pid" 2>/dev/null ||
+        grep -q 'RAYNOTES_BENCH {"event":"error"' "$log"; then
+      grep -E 'RAYNOTES_BENCH|rendering backend' "$log" | tail -24 >&2 || true
+      show_emulator_errors
       printf 'Android benchmark did not reach %s.\n' "$event" >&2
       return 1
     fi
@@ -109,7 +121,7 @@ for (( run=1; run<=runs; run++ )); do
   printf '\nAndroid %s run %d\n' "$mode" "$run" >&2
   adb shell pm clear "$package"
   capture "$work/seed-$run"
-  adb shell am start -W -n "$activity" >/dev/null
+  adb shell am start -n "$activity" || { show_emulator_errors; exit 1; }
   wait_for fixture "$work/seed-$run"
   grep -q '"seeded":true' "$work/seed-$run"
   adb shell am force-stop "$package"
@@ -124,4 +136,4 @@ for (( run=1; run<=runs; run++ )); do
   end_capture
 done
 
-node tool/bench/android_results.mjs "$work" "$output" "$mode" "$runs" "$avd"
+node tool/bench/android_results.mjs "$work" "$output" "$mode" "$runs" "$avd" "$gpu"

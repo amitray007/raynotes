@@ -48,10 +48,10 @@ async function listFiles(directory) {
 
 function dartPackages(analysis) {
   const packages = new Map();
-  function scan(node, insidePackage = false) {
+  function scan(node) {
     const name = node.n ?? node.name ?? '';
     const match = typeof name === 'string' && name.match(/^package:([^/]+)(?:\/|$)/);
-    if (match && !insidePackage) {
+    if (match) {
       packages.set(match[1], (packages.get(match[1]) ?? 0) + subtreeBytes(node));
       return;
     }

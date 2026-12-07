@@ -7,20 +7,39 @@ Run one runner at a time so its measurements have the box to themselves.
 
 ```sh
 mise exec -- node tool/bench/web.mjs --output build/bench/web.json
-mise exec -- bash tool/bench/android.sh --output build/bench/android.json
+RAYNOTES_BENCH_EMULATOR="$HOME/rn-bench-sdk/emulator-36.5.11/emulator" \
+  mise exec -- bash tool/bench/android.sh --output build/bench/android.json
 ```
 
 Web builds in profile mode and opens a fresh headless Chrome session for each trial. The default
 runs two trials at normal speed and two at 6x CDP CPU throttle. Android builds a profile APK for
-x86_64, starts a temporary read-only AVD with two cores and 2 GiB of RAM, and shuts it down on exit.
+x86_64, starts a temporary read-only AVD with two cores, 2 GiB of RAM, and Vulkan disabled, and
+shuts it down on exit. It sets the guest display to 720 × 1600 at 280 dpi. The command above uses
+Mesa's llvmpipe software renderer through the box's X11 display. SwiftShader crashed in the
+emulator process during the benchmark.
 The runner clears only the Raynotes package on that emulator. It records `am start -W` at launch
 and `dumpsys meminfo` PSS after the suite.
+
+Install Android Emulator 36.5.11 once on the box if it is missing. The archive comes from
+[Google's emulator download list](https://github.com/google/android-emulator-container-scripts/blob/master/README.md).
+
+```sh
+rn_emu_archive=$(mktemp -d)
+curl -fL https://dl.google.com/android/repository/emulator-linux_x64-15261927.zip \
+  -o "$rn_emu_archive/emulator.zip"
+unzip -q "$rn_emu_archive/emulator.zip" -d "$rn_emu_archive"
+mkdir -p "$HOME/rn-bench-sdk"
+mv "$rn_emu_archive/emulator" "$HOME/rn-bench-sdk/emulator-36.5.11"
+rm "$rn_emu_archive/emulator.zip"
+rmdir "$rn_emu_archive"
+```
 
 Use `--runs N` to set the number of trials. Web also accepts `--rates 1,6`. Both accept
 `--skip-build` to reuse a build from the same mode with `RAYNOTES_BENCH=true` and an unchanged
 checkout. Set `CHROME` and `PLAYWRIGHT_MODULE` to point at other Chrome and Playwright
 installations. Set `RAYNOTES_BENCH_AVD` and `RAYNOTES_BENCH_ADB_PORT` to select another compatible
-AVD or emulator port. The Android runner requires the box to have no other emulator running.
+AVD or emulator port. Set `RAYNOTES_BENCH_EMULATOR` for an alternate emulator executable. The
+Android runner requires the box to have no other emulator running.
 
 ## Rebuild counts, traces and sizes
 
@@ -68,6 +87,9 @@ Chrome navigation timings and Android activity startup also include work before 
 
 Each row reports Flutter `FrameTiming` build, raster, and total-span percentiles. Jank means
 total span above 16.7 ms or 33 ms. A scenario captures frames that begin inside its action window.
-The 200-character editor scenario applies one transaction per frame and includes the debounced
-save. Android RSS is process memory; Chrome reports JavaScript heap when
+On Android, the harness waits for a later frame to rasterize before collecting the timings. The
+200-character editor scenario applies one transaction per frame and includes the debounced
+save. Android reports process RSS. Chrome reports JavaScript heap when
 `performance.memory` is available. Debug rebuild counts exclude widgets on their initial build.
+The Chrome debug run keeps touch and the same viewport size, with mobile viewport resizing
+disabled to avoid Flutter's keyboard-inset assertion.

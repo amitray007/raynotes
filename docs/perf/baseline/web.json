@@ -1,0 +1,2380 @@
+{
+  "schema": 1,
+  "platform": "web",
+  "mode": "profile",
+  "recordedAt": "2026-12-07T17:01:33.217Z",
+  "machine": {
+    "architecture": "x86_64",
+    "kernel": "6.8.0-117-generic",
+    "cpu": "AMD EPYC",
+    "node": "v24.22.1"
+  },
+  "flutter": {
+    "frameworkVersion": "3.50.2",
+    "channel": "stable",
+    "repositoryUrl": "https://github.com/flutter/flutter.git",
+    "frameworkRevision": "7ba05ddf9b7af365a5d690bd7c42718d74a17a75",
+    "frameworkCommitDate": "2026-12-04 15:16:04 -0800",
+    "engineRevision": "243fd893673d44defeb76ee3f6d310a5f386b419",
+    "engineCommitDate": "2026-12-02 22:13:26.000Z",
+    "engineContentHash": "30b324ad2b91dcbebcffcb12b29235730e06170e",
+    "engineBuildDate": "2026-12-02 23:23:15.264",
+    "dartSdkVersion": "3.14.2",
+    "devToolsVersion": "2.61.0",
+    "flutterVersion": "3.50.2",
+    "flutterRoot": "/home/user/.local/share/mise/installs/flutter/3.50.2"
+  },
+  "settings": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 2,
+    "browser": "Google Chrome 151.0.7922.108 stable",
+    "args": [
+      "--no-sandbox",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--enable-precise-memory-info"
+    ]
+  },
+  "results": [
+    {
+      "run": 1,
+      "cpuRate": 1,
+      "navigation": {
+        "dartEntryMs": 590.1000000000931,
+        "firstFrameMs": 1289.9000000000233,
+        "interactiveMs": 1292.2000000000698
+      },
+      "scenarios": [
+        {
+          "event": "scenario",
+          "scenario": "cold_start_first_frame",
+          "elapsedMs": 699.9,
+          "frameCount": 1,
+          "buildMs": {
+            "p50": 53.5,
+            "p90": 53.5,
+            "p99": 53.5,
+            "max": 53.5
+          },
+          "rasterMs": {
+            "p50": 172.3,
+            "p90": 172.3,
+            "p99": 172.3,
+            "max": 172.3
+          },
+          "totalMs": {
+            "p50": 230.2,
+            "p90": 230.2,
+            "p99": 230.2,
+            "max": 230.2
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 56385182,
+            "totalJsHeap": 78734150,
+            "jsHeapLimit": 4264296448
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "cold_start_interactive",
+          "elapsedMs": 702.2,
+          "frameCount": 4,
+          "buildMs": {
+            "p50": 11,
+            "p90": 53.5,
+            "p99": 53.5,
+            "max": 53.5
+          },
+          "rasterMs": {
+            "p50": 5.1,
+            "p90": 172.3,
+            "p99": 172.3,
+            "max": 172.3
+          },
+          "totalMs": {
+            "p50": 17,
+            "p90": 230.2,
+            "p99": 230.2,
+            "max": 230.2
+          },
+          "over16_7Pct": 75,
+          "over33Pct": 25,
+          "memoryBytes": {
+            "usedJsHeap": 56523391,
+            "totalJsHeap": 78737763,
+            "jsHeapLimit": 4264296448
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "folders_list_push_pop",
+          "elapsedMs": 6139.2,
+          "frameCount": 115,
+          "buildMs": {
+            "p50": 7.2,
+            "p90": 56.7,
+            "p99": 205.3,
+            "max": 276.6
+          },
+          "rasterMs": {
+            "p50": 3.2,
+            "p90": 8.1,
+            "p99": 74.3,
+            "max": 90
+          },
+          "totalMs": {
+            "p50": 13,
+            "p90": 82.1,
+            "p99": 210.4,
+            "max": 291.6
+          },
+          "over16_7Pct": 35.65217391304348,
+          "over33Pct": 21.73913043478261,
+          "memoryBytes": {
+            "usedJsHeap": 215920460,
+            "totalJsHeap": 261379400,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_fling",
+          "elapsedMs": 1074.5,
+          "frameCount": 23,
+          "buildMs": {
+            "p50": 9.9,
+            "p90": 13.8,
+            "p99": 15.7,
+            "max": 15.7
+          },
+          "rasterMs": {
+            "p50": 2.5,
+            "p90": 22.2,
+            "p99": 78.2,
+            "max": 78.2
+          },
+          "totalMs": {
+            "p50": 14,
+            "p90": 32.8,
+            "p99": 86.2,
+            "max": 86.2
+          },
+          "over16_7Pct": 39.130434782608695,
+          "over33Pct": 8.695652173913043,
+          "memoryBytes": {
+            "usedJsHeap": 239583156,
+            "totalJsHeap": 296345236,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_more",
+          "elapsedMs": 1384.2,
+          "frameCount": 28,
+          "buildMs": {
+            "p50": 6.3,
+            "p90": 14.1,
+            "p99": 28,
+            "max": 28
+          },
+          "rasterMs": {
+            "p50": 4.8,
+            "p90": 90.9,
+            "p99": 93.8,
+            "max": 93.8
+          },
+          "totalMs": {
+            "p50": 12.1,
+            "p90": 100.9,
+            "p99": 112.3,
+            "max": 112.3
+          },
+          "over16_7Pct": 35.714285714285715,
+          "over33Pct": 25,
+          "memoryBytes": {
+            "usedJsHeap": 251596912,
+            "totalJsHeap": 306691860,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_context_menu",
+          "elapsedMs": 1644.7,
+          "frameCount": 27,
+          "buildMs": {
+            "p50": 6.2,
+            "p90": 12.9,
+            "p99": 36.3,
+            "max": 36.3
+          },
+          "rasterMs": {
+            "p50": 4.3,
+            "p90": 96.5,
+            "p99": 193.3,
+            "max": 193.3
+          },
+          "totalMs": {
+            "p50": 13.2,
+            "p90": 107.7,
+            "p99": 198.9,
+            "max": 198.9
+          },
+          "over16_7Pct": 40.74074074074074,
+          "over33Pct": 37.03703703703704,
+          "memoryBytes": {
+            "usedJsHeap": 239957253,
+            "totalJsHeap": 309607425,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "open_long_note",
+          "elapsedMs": 547,
+          "frameCount": 6,
+          "buildMs": {
+            "p50": 6,
+            "p90": 70.6,
+            "p99": 70.6,
+            "max": 70.6
+          },
+          "rasterMs": {
+            "p50": 2.8,
+            "p90": 4.2,
+            "p99": 4.2,
+            "max": 4.2
+          },
+          "totalMs": {
+            "p50": 10.1,
+            "p90": 78.4,
+            "p99": 78.4,
+            "max": 78.4
+          },
+          "over16_7Pct": 16.666666666666668,
+          "over33Pct": 16.666666666666668,
+          "memoryBytes": {
+            "usedJsHeap": 263893005,
+            "totalJsHeap": 309899573,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "type_long_note",
+          "elapsedMs": 8470.8,
+          "frameCount": 204,
+          "buildMs": {
+            "p50": 13.4,
+            "p90": 19.1,
+            "p99": 33.6,
+            "max": 66.7
+          },
+          "rasterMs": {
+            "p50": 3.6,
+            "p90": 6.5,
+            "p99": 8.5,
+            "max": 9.4
+          },
+          "totalMs": {
+            "p50": 18.3,
+            "p90": 26.3,
+            "p99": 38.5,
+            "max": 72.2
+          },
+          "over16_7Pct": 66.17647058823529,
+          "over33Pct": 1.4705882352941178,
+          "memoryBytes": {
+            "usedJsHeap": 276846285,
+            "totalJsHeap": 328019305,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_more",
+          "elapsedMs": 1332.3,
+          "frameCount": 21,
+          "buildMs": {
+            "p50": 6.5,
+            "p90": 17,
+            "p99": 21.8,
+            "max": 21.8
+          },
+          "rasterMs": {
+            "p50": 4.9,
+            "p90": 13.7,
+            "p99": 154,
+            "max": 154
+          },
+          "totalMs": {
+            "p50": 12.7,
+            "p90": 36.9,
+            "p99": 172,
+            "max": 172
+          },
+          "over16_7Pct": 33.333333333333336,
+          "over33Pct": 14.285714285714286,
+          "memoryBytes": {
+            "usedJsHeap": 274262786,
+            "totalJsHeap": 329632274,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_share",
+          "elapsedMs": 1259.7,
+          "frameCount": 23,
+          "buildMs": {
+            "p50": 4.4,
+            "p90": 11,
+            "p99": 16.9,
+            "max": 16.9
+          },
+          "rasterMs": {
+            "p50": 4.8,
+            "p90": 10.6,
+            "p99": 102.6,
+            "max": 102.6
+          },
+          "totalMs": {
+            "p50": 9.9,
+            "p90": 23.5,
+            "p99": 107.4,
+            "max": 107.4
+          },
+          "over16_7Pct": 21.73913043478261,
+          "over33Pct": 8.695652173913043,
+          "memoryBytes": {
+            "usedJsHeap": 267470890,
+            "totalJsHeap": 335245106,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "search_typing",
+          "elapsedMs": 1248,
+          "frameCount": 47,
+          "buildMs": {
+            "p50": 16.4,
+            "p90": 34.9,
+            "p99": 119.1,
+            "max": 119.1
+          },
+          "rasterMs": {
+            "p50": 0.8,
+            "p90": 2.3,
+            "p99": 4.9,
+            "max": 4.9
+          },
+          "totalMs": {
+            "p50": 17.4,
+            "p90": 36,
+            "p99": 124.6,
+            "max": 124.6
+          },
+          "over16_7Pct": 51.06382978723404,
+          "over33Pct": 12.76595744680851,
+          "memoryBytes": {
+            "usedJsHeap": 120691239,
+            "totalJsHeap": 272757227,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_popup",
+          "elapsedMs": 1161.2,
+          "frameCount": 33,
+          "buildMs": {
+            "p50": 4,
+            "p90": 8.3,
+            "p99": 11.2,
+            "max": 11.2
+          },
+          "rasterMs": {
+            "p50": 2.5,
+            "p90": 4.7,
+            "p99": 8.4,
+            "max": 8.4
+          },
+          "totalMs": {
+            "p50": 7.5,
+            "p90": 12.3,
+            "p99": 18.2,
+            "max": 18.2
+          },
+          "over16_7Pct": 3.0303030303030303,
+          "over33Pct": 0,
+          "memoryBytes": {
+            "usedJsHeap": 136094246,
+            "totalJsHeap": 272972598,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "glass_dialog",
+          "elapsedMs": 979.2,
+          "frameCount": 17,
+          "buildMs": {
+            "p50": 1.8,
+            "p90": 7.3,
+            "p99": 11.2,
+            "max": 11.2
+          },
+          "rasterMs": {
+            "p50": 3.4,
+            "p90": 4.7,
+            "p99": 117.6,
+            "max": 117.6
+          },
+          "totalMs": {
+            "p50": 5.9,
+            "p90": 16.3,
+            "p99": 119.8,
+            "max": 119.8
+          },
+          "over16_7Pct": 5.882352941176471,
+          "over33Pct": 5.882352941176471,
+          "memoryBytes": {
+            "usedJsHeap": 141355793,
+            "totalJsHeap": 273126209,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_scroll",
+          "elapsedMs": 938.7,
+          "frameCount": 38,
+          "buildMs": {
+            "p50": 1.6,
+            "p90": 2.7,
+            "p99": 4.4,
+            "max": 4.4
+          },
+          "rasterMs": {
+            "p50": 1.8,
+            "p90": 3.4,
+            "p99": 34.6,
+            "max": 34.6
+          },
+          "totalMs": {
+            "p50": 4,
+            "p90": 6.3,
+            "p99": 36.7,
+            "max": 36.7
+          },
+          "over16_7Pct": 2.6315789473684212,
+          "over33Pct": 2.6315789473684212,
+          "memoryBytes": {
+            "usedJsHeap": 146646917,
+            "totalJsHeap": 273224229,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        }
+      ],
+      "invocationRecordedAt": "2026-12-07T16:52:53.652Z"
+    },
+    {
+      "run": 1,
+      "cpuRate": 6,
+      "navigation": {
+        "dartEntryMs": 3081.5999999999767,
+        "firstFrameMs": 5497,
+        "interactiveMs": 5522.29999999993
+      },
+      "scenarios": [
+        {
+          "event": "scenario",
+          "scenario": "cold_start_first_frame",
+          "elapsedMs": 2415.399,
+          "frameCount": 1,
+          "buildMs": {
+            "p50": 79.3,
+            "p90": 79.3,
+            "p99": 79.3,
+            "max": 79.3
+          },
+          "rasterMs": {
+            "p50": 601.199,
+            "p90": 601.199,
+            "p99": 601.199,
+            "max": 601.199
+          },
+          "totalMs": {
+            "p50": 706.1,
+            "p90": 706.1,
+            "p99": 706.1,
+            "max": 706.1
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 60514700,
+            "totalJsHeap": 70858092,
+            "jsHeapLimit": 4264296448
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "cold_start_interactive",
+          "elapsedMs": 2440.799,
+          "frameCount": 2,
+          "buildMs": {
+            "p50": 79.3,
+            "p90": 364.1,
+            "p99": 364.1,
+            "max": 364.1
+          },
+          "rasterMs": {
+            "p50": 29.3,
+            "p90": 601.199,
+            "p99": 601.199,
+            "max": 601.199
+          },
+          "totalMs": {
+            "p50": 403.3,
+            "p90": 706.1,
+            "p99": 706.1,
+            "max": 706.1
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 60647797,
+            "totalJsHeap": 70861705,
+            "jsHeapLimit": 4264296448
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "folders_list_push_pop",
+          "elapsedMs": 17369.4,
+          "frameCount": 53,
+          "buildMs": {
+            "p50": 85.5,
+            "p90": 418.199,
+            "p99": 2337,
+            "max": 2337
+          },
+          "rasterMs": {
+            "p50": 19.5,
+            "p90": 40.9,
+            "p99": 110.7,
+            "max": 110.7
+          },
+          "totalMs": {
+            "p50": 159.8,
+            "p90": 460.101,
+            "p99": 2431.5,
+            "max": 2431.5
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 152176984,
+            "totalJsHeap": 216389332,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_fling",
+          "elapsedMs": 1458.3,
+          "frameCount": 15,
+          "buildMs": {
+            "p50": 59.7,
+            "p90": 76.4,
+            "p99": 83.5,
+            "max": 83.5
+          },
+          "rasterMs": {
+            "p50": 17.7,
+            "p90": 39.901,
+            "p99": 71.301,
+            "max": 71.301
+          },
+          "totalMs": {
+            "p50": 84,
+            "p90": 115.3,
+            "p99": 151.5,
+            "max": 151.5
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 210997232,
+            "totalJsHeap": 254645792,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_more",
+          "elapsedMs": 1871.2,
+          "frameCount": 8,
+          "buildMs": {
+            "p50": 46.2,
+            "p90": 148.2,
+            "p99": 148.2,
+            "max": 148.2
+          },
+          "rasterMs": {
+            "p50": 30.801,
+            "p90": 97.4,
+            "p99": 97.4,
+            "max": 97.4
+          },
+          "totalMs": {
+            "p50": 80.7,
+            "p90": 270.6,
+            "p99": 270.6,
+            "max": 270.6
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 194127724,
+            "totalJsHeap": 263845544,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_context_menu",
+          "elapsedMs": 1934.201,
+          "frameCount": 14,
+          "buildMs": {
+            "p50": 33.799,
+            "p90": 81.201,
+            "p99": 195.399,
+            "max": 195.399
+          },
+          "rasterMs": {
+            "p50": 24.8,
+            "p90": 92,
+            "p99": 100,
+            "max": 100
+          },
+          "totalMs": {
+            "p50": 95.6,
+            "p90": 143.2,
+            "p99": 228.699,
+            "max": 228.699
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 208486193,
+            "totalJsHeap": 264222349,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "open_long_note",
+          "elapsedMs": 1362.7,
+          "frameCount": 4,
+          "buildMs": {
+            "p50": 64.6,
+            "p90": 508.5,
+            "p99": 508.5,
+            "max": 508.5
+          },
+          "rasterMs": {
+            "p50": 21.7,
+            "p90": 27.9,
+            "p99": 27.9,
+            "max": 27.9
+          },
+          "totalMs": {
+            "p50": 94.7,
+            "p90": 566.9,
+            "p99": 566.9,
+            "max": 566.9
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 198901721,
+            "totalJsHeap": 266140353,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "type_long_note",
+          "elapsedMs": 25583,
+          "frameCount": 203,
+          "buildMs": {
+            "p50": 73.901,
+            "p90": 102.3,
+            "p99": 162.9,
+            "max": 373.7
+          },
+          "rasterMs": {
+            "p50": 23.4,
+            "p90": 31.2,
+            "p99": 40.299,
+            "max": 46.6
+          },
+          "totalMs": {
+            "p50": 106.3,
+            "p90": 144.2,
+            "p99": 222.2,
+            "max": 393
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 99.50738916256158,
+          "memoryBytes": {
+            "usedJsHeap": 227817455,
+            "totalJsHeap": 284516263,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_more",
+          "elapsedMs": 1640.4,
+          "frameCount": 15,
+          "buildMs": {
+            "p50": 21,
+            "p90": 54.1,
+            "p99": 56.601,
+            "max": 56.601
+          },
+          "rasterMs": {
+            "p50": 19.2,
+            "p90": 44.1,
+            "p99": 46,
+            "max": 46
+          },
+          "totalMs": {
+            "p50": 48.7,
+            "p90": 91,
+            "p99": 105.101,
+            "max": 105.101
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 80,
+          "memoryBytes": {
+            "usedJsHeap": 222954749,
+            "totalJsHeap": 286423917,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_share",
+          "elapsedMs": 1575.5,
+          "frameCount": 21,
+          "buildMs": {
+            "p50": 15.8,
+            "p90": 37.6,
+            "p99": 42,
+            "max": 42
+          },
+          "rasterMs": {
+            "p50": 18.099,
+            "p90": 24.7,
+            "p99": 32.601,
+            "max": 32.601
+          },
+          "totalMs": {
+            "p50": 37.6,
+            "p90": 61.801,
+            "p99": 70.4,
+            "max": 70.4
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 57.142857142857146,
+          "memoryBytes": {
+            "usedJsHeap": 235064432,
+            "totalJsHeap": 286627864,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "search_typing",
+          "elapsedMs": 3704.099,
+          "frameCount": 34,
+          "buildMs": {
+            "p50": 95.6,
+            "p90": 123.8,
+            "p99": 522,
+            "max": 522
+          },
+          "rasterMs": {
+            "p50": 4.1,
+            "p90": 5.5,
+            "p99": 8.601,
+            "max": 8.601
+          },
+          "totalMs": {
+            "p50": 104,
+            "p90": 131.5,
+            "p99": 549.401,
+            "max": 549.401
+          },
+          "over16_7Pct": 76.47058823529412,
+          "over33Pct": 76.47058823529412,
+          "memoryBytes": {
+            "usedJsHeap": 119447287,
+            "totalJsHeap": 264567791,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_popup",
+          "elapsedMs": 1601,
+          "frameCount": 21,
+          "buildMs": {
+            "p50": 21.7,
+            "p90": 36,
+            "p99": 59.599,
+            "max": 59.599
+          },
+          "rasterMs": {
+            "p50": 11.4,
+            "p90": 23,
+            "p99": 30.4,
+            "max": 30.4
+          },
+          "totalMs": {
+            "p50": 36.4,
+            "p90": 62.099,
+            "p99": 82.2,
+            "max": 82.2
+          },
+          "over16_7Pct": 80.95238095238095,
+          "over33Pct": 52.38095238095238,
+          "memoryBytes": {
+            "usedJsHeap": 121062891,
+            "totalJsHeap": 264687855,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "glass_dialog",
+          "elapsedMs": 1558.7,
+          "frameCount": 19,
+          "buildMs": {
+            "p50": 9.699,
+            "p90": 34.199,
+            "p99": 101.801,
+            "max": 101.801
+          },
+          "rasterMs": {
+            "p50": 16.599,
+            "p90": 27.7,
+            "p99": 33.7,
+            "max": 33.7
+          },
+          "totalMs": {
+            "p50": 33.801,
+            "p90": 74.299,
+            "p99": 145.1,
+            "max": 145.1
+          },
+          "over16_7Pct": 94.73684210526316,
+          "over33Pct": 52.63157894736842,
+          "memoryBytes": {
+            "usedJsHeap": 126220123,
+            "totalJsHeap": 264830667,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_scroll",
+          "elapsedMs": 1118.899,
+          "frameCount": 37,
+          "buildMs": {
+            "p50": 9.8,
+            "p90": 17.7,
+            "p99": 19.5,
+            "max": 19.5
+          },
+          "rasterMs": {
+            "p50": 10.8,
+            "p90": 14.7,
+            "p99": 22.4,
+            "max": 22.4
+          },
+          "totalMs": {
+            "p50": 22.701,
+            "p90": 33.399,
+            "p99": 40,
+            "max": 40
+          },
+          "over16_7Pct": 89.1891891891892,
+          "over33Pct": 10.81081081081081,
+          "memoryBytes": {
+            "usedJsHeap": 131599815,
+            "totalJsHeap": 264928175,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        }
+      ],
+      "invocationRecordedAt": "2026-12-07T16:52:53.652Z"
+    },
+    {
+      "run": 2,
+      "cpuRate": 1,
+      "navigation": {
+        "dartEntryMs": 668.8000000000466,
+        "firstFrameMs": 1468.3000000000466,
+        "interactiveMs": 1475.6000000000931
+      },
+      "scenarios": [
+        {
+          "event": "scenario",
+          "scenario": "cold_start_first_frame",
+          "elapsedMs": 799.601,
+          "frameCount": 1,
+          "buildMs": {
+            "p50": 49.899,
+            "p90": 49.899,
+            "p99": 49.899,
+            "max": 49.899
+          },
+          "rasterMs": {
+            "p50": 192.401,
+            "p90": 192.401,
+            "p99": 192.401,
+            "max": 192.401
+          },
+          "totalMs": {
+            "p50": 247.3,
+            "p90": 247.3,
+            "p99": 247.3,
+            "max": 247.3
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 55081970,
+            "totalJsHeap": 75162950,
+            "jsHeapLimit": 4264296448
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "cold_start_interactive",
+          "elapsedMs": 806.801,
+          "frameCount": 3,
+          "buildMs": {
+            "p50": 20.7,
+            "p90": 49.899,
+            "p99": 49.899,
+            "max": 49.899
+          },
+          "rasterMs": {
+            "p50": 6,
+            "p90": 192.401,
+            "p99": 192.401,
+            "max": 192.401
+          },
+          "totalMs": {
+            "p50": 27.7,
+            "p90": 247.3,
+            "p99": 247.3,
+            "max": 247.3
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 33.333333333333336,
+          "memoryBytes": {
+            "usedJsHeap": 54809651,
+            "totalJsHeap": 75166563,
+            "jsHeapLimit": 4264296448
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "folders_list_push_pop",
+          "elapsedMs": 6381.3,
+          "frameCount": 107,
+          "buildMs": {
+            "p50": 8.7,
+            "p90": 61.101,
+            "p99": 251.701,
+            "max": 287
+          },
+          "rasterMs": {
+            "p50": 4.1,
+            "p90": 8.801,
+            "p99": 49.3,
+            "max": 52.399
+          },
+          "totalMs": {
+            "p50": 16.101,
+            "p90": 94,
+            "p99": 257.601,
+            "max": 309.5
+          },
+          "over16_7Pct": 46.728971962616825,
+          "over33Pct": 20.560747663551403,
+          "memoryBytes": {
+            "usedJsHeap": 193176478,
+            "totalJsHeap": 260901042,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_fling",
+          "elapsedMs": 1081.399,
+          "frameCount": 23,
+          "buildMs": {
+            "p50": 11.299,
+            "p90": 15,
+            "p99": 16.8,
+            "max": 16.8
+          },
+          "rasterMs": {
+            "p50": 2.701,
+            "p90": 21.3,
+            "p99": 73,
+            "max": 73
+          },
+          "totalMs": {
+            "p50": 16.7,
+            "p90": 33.7,
+            "p99": 84.901,
+            "max": 84.901
+          },
+          "over16_7Pct": 47.82608695652174,
+          "over33Pct": 13.043478260869565,
+          "memoryBytes": {
+            "usedJsHeap": 241044546,
+            "totalJsHeap": 297653238,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_more",
+          "elapsedMs": 1289.601,
+          "frameCount": 23,
+          "buildMs": {
+            "p50": 7.7,
+            "p90": 11.401,
+            "p99": 26.599,
+            "max": 26.599
+          },
+          "rasterMs": {
+            "p50": 5,
+            "p90": 83,
+            "p99": 97.299,
+            "max": 97.299
+          },
+          "totalMs": {
+            "p50": 13.099,
+            "p90": 95.901,
+            "p99": 111.2,
+            "max": 111.2
+          },
+          "over16_7Pct": 39.130434782608695,
+          "over33Pct": 26.08695652173913,
+          "memoryBytes": {
+            "usedJsHeap": 245125280,
+            "totalJsHeap": 307459632,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_context_menu",
+          "elapsedMs": 1757.3,
+          "frameCount": 27,
+          "buildMs": {
+            "p50": 6.1,
+            "p90": 15,
+            "p99": 52.101,
+            "max": 52.101
+          },
+          "rasterMs": {
+            "p50": 5.899,
+            "p90": 121.5,
+            "p99": 194.301,
+            "max": 194.301
+          },
+          "totalMs": {
+            "p50": 15.099,
+            "p90": 128.399,
+            "p99": 199.301,
+            "max": 199.301
+          },
+          "over16_7Pct": 40.74074074074074,
+          "over33Pct": 40.74074074074074,
+          "memoryBytes": {
+            "usedJsHeap": 263251516,
+            "totalJsHeap": 310091564,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "open_long_note",
+          "elapsedMs": 555.301,
+          "frameCount": 5,
+          "buildMs": {
+            "p50": 11.9,
+            "p90": 72.899,
+            "p99": 72.899,
+            "max": 72.899
+          },
+          "rasterMs": {
+            "p50": 4.599,
+            "p90": 6.099,
+            "p99": 6.099,
+            "max": 6.099
+          },
+          "totalMs": {
+            "p50": 19.599,
+            "p90": 82.599,
+            "p99": 82.599,
+            "max": 82.599
+          },
+          "over16_7Pct": 80,
+          "over33Pct": 20,
+          "memoryBytes": {
+            "usedJsHeap": 253932684,
+            "totalJsHeap": 311742768,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "type_long_note",
+          "elapsedMs": 8409.199,
+          "frameCount": 204,
+          "buildMs": {
+            "p50": 13.8,
+            "p90": 19.799,
+            "p99": 29.6,
+            "max": 59.8
+          },
+          "rasterMs": {
+            "p50": 3.901,
+            "p90": 7,
+            "p99": 9.3,
+            "max": 12
+          },
+          "totalMs": {
+            "p50": 20,
+            "p90": 28.099,
+            "p99": 37.6,
+            "max": 64
+          },
+          "over16_7Pct": 70.58823529411765,
+          "over33Pct": 1.9607843137254901,
+          "memoryBytes": {
+            "usedJsHeap": 266412090,
+            "totalJsHeap": 330775542,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_more",
+          "elapsedMs": 1265.2,
+          "frameCount": 28,
+          "buildMs": {
+            "p50": 3.4,
+            "p90": 9.4,
+            "p99": 16.2,
+            "max": 16.2
+          },
+          "rasterMs": {
+            "p50": 4,
+            "p90": 56,
+            "p99": 105.8,
+            "max": 105.8
+          },
+          "totalMs": {
+            "p50": 8.701,
+            "p90": 67.299,
+            "p99": 115.5,
+            "max": 115.5
+          },
+          "over16_7Pct": 21.428571428571427,
+          "over33Pct": 14.285714285714286,
+          "memoryBytes": {
+            "usedJsHeap": 268477335,
+            "totalJsHeap": 335981627,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_share",
+          "elapsedMs": 1179.801,
+          "frameCount": 32,
+          "buildMs": {
+            "p50": 4.299,
+            "p90": 7.5,
+            "p99": 13,
+            "max": 13
+          },
+          "rasterMs": {
+            "p50": 3.299,
+            "p90": 5.2,
+            "p99": 66.2,
+            "max": 66.2
+          },
+          "totalMs": {
+            "p50": 8.3,
+            "p90": 14.799,
+            "p99": 72.899,
+            "max": 72.899
+          },
+          "over16_7Pct": 9.375,
+          "over33Pct": 3.125,
+          "memoryBytes": {
+            "usedJsHeap": 287124830,
+            "totalJsHeap": 335945862,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "search_typing",
+          "elapsedMs": 1109.7,
+          "frameCount": 54,
+          "buildMs": {
+            "p50": 1,
+            "p90": 26.399,
+            "p99": 85,
+            "max": 85
+          },
+          "rasterMs": {
+            "p50": 0.7,
+            "p90": 1,
+            "p99": 3.7,
+            "max": 3.7
+          },
+          "totalMs": {
+            "p50": 4.399,
+            "p90": 27.5,
+            "p99": 87.701,
+            "max": 87.701
+          },
+          "over16_7Pct": 42.592592592592595,
+          "over33Pct": 5.555555555555555,
+          "memoryBytes": {
+            "usedJsHeap": 132965950,
+            "totalJsHeap": 270722106,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_popup",
+          "elapsedMs": 1199.201,
+          "frameCount": 40,
+          "buildMs": {
+            "p50": 4.299,
+            "p90": 7.201,
+            "p99": 10.101,
+            "max": 10.101
+          },
+          "rasterMs": {
+            "p50": 2.6,
+            "p90": 3.799,
+            "p99": 57.1,
+            "max": 57.1
+          },
+          "totalMs": {
+            "p50": 7,
+            "p90": 11,
+            "p99": 64.3,
+            "max": 64.3
+          },
+          "over16_7Pct": 2.5,
+          "over33Pct": 2.5,
+          "memoryBytes": {
+            "usedJsHeap": 129600420,
+            "totalJsHeap": 270811184,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "glass_dialog",
+          "elapsedMs": 1047.399,
+          "frameCount": 19,
+          "buildMs": {
+            "p50": 2.5,
+            "p90": 10.099,
+            "p99": 15,
+            "max": 15
+          },
+          "rasterMs": {
+            "p50": 4.399,
+            "p90": 7.7,
+            "p99": 87.9,
+            "max": 87.9
+          },
+          "totalMs": {
+            "p50": 8.2,
+            "p90": 21.5,
+            "p99": 90.801,
+            "max": 90.801
+          },
+          "over16_7Pct": 10.526315789473685,
+          "over33Pct": 5.2631578947368425,
+          "memoryBytes": {
+            "usedJsHeap": 135065176,
+            "totalJsHeap": 270978156,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_scroll",
+          "elapsedMs": 945.399,
+          "frameCount": 32,
+          "buildMs": {
+            "p50": 1.801,
+            "p90": 5.101,
+            "p99": 10.599,
+            "max": 10.599
+          },
+          "rasterMs": {
+            "p50": 2,
+            "p90": 5.7,
+            "p99": 53.699,
+            "max": 53.699
+          },
+          "totalMs": {
+            "p50": 4.701,
+            "p90": 9.3,
+            "p99": 56.099,
+            "max": 56.099
+          },
+          "over16_7Pct": 6.25,
+          "over33Pct": 3.125,
+          "memoryBytes": {
+            "usedJsHeap": 139469568,
+            "totalJsHeap": 271061840,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        }
+      ],
+      "invocationRecordedAt": "2026-12-07T17:01:33.217Z"
+    },
+    {
+      "run": 2,
+      "cpuRate": 6,
+      "navigation": {
+        "dartEntryMs": 2849.5,
+        "firstFrameMs": 5238.5,
+        "interactiveMs": 5765
+      },
+      "scenarios": [
+        {
+          "event": "scenario",
+          "scenario": "cold_start_first_frame",
+          "elapsedMs": 2389,
+          "frameCount": 1,
+          "buildMs": {
+            "p50": 89.2,
+            "p90": 89.2,
+            "p99": 89.2,
+            "max": 89.2
+          },
+          "rasterMs": {
+            "p50": 590.701,
+            "p90": 590.701,
+            "p99": 590.701,
+            "max": 590.701
+          },
+          "totalMs": {
+            "p50": 704.901,
+            "p90": 704.901,
+            "p99": 704.901,
+            "max": 704.901
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 58716110,
+            "totalJsHeap": 70331758,
+            "jsHeapLimit": 4264296448
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "cold_start_interactive",
+          "elapsedMs": 2915.5,
+          "frameCount": 3,
+          "buildMs": {
+            "p50": 104.7,
+            "p90": 388.5,
+            "p99": 388.5,
+            "max": 388.5
+          },
+          "rasterMs": {
+            "p50": 30.401,
+            "p90": 590.701,
+            "p99": 590.701,
+            "max": 590.701
+          },
+          "totalMs": {
+            "p50": 418.8,
+            "p90": 704.901,
+            "p99": 704.901,
+            "max": 704.901
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 58512163,
+            "totalJsHeap": 69286499,
+            "jsHeapLimit": 4264296448
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "folders_list_push_pop",
+          "elapsedMs": 19103.601,
+          "frameCount": 48,
+          "buildMs": {
+            "p50": 115.299,
+            "p90": 998.399,
+            "p99": 3053.099,
+            "max": 3053.099
+          },
+          "rasterMs": {
+            "p50": 21.601,
+            "p90": 54.601,
+            "p99": 134.7,
+            "max": 134.7
+          },
+          "totalMs": {
+            "p50": 205.6,
+            "p90": 1043,
+            "p99": 3228.4,
+            "max": 3228.4
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 134486793,
+            "totalJsHeap": 188885653,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_fling",
+          "elapsedMs": 2377.799,
+          "frameCount": 17,
+          "buildMs": {
+            "p50": 58.5,
+            "p90": 397.5,
+            "p99": 454,
+            "max": 454
+          },
+          "rasterMs": {
+            "p50": 17.4,
+            "p90": 39.801,
+            "p99": 66.901,
+            "max": 66.901
+          },
+          "totalMs": {
+            "p50": 82.401,
+            "p90": 473.101,
+            "p99": 478.299,
+            "max": 478.299
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 161145991,
+            "totalJsHeap": 228564095,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_more",
+          "elapsedMs": 1860.799,
+          "frameCount": 9,
+          "buildMs": {
+            "p50": 64,
+            "p90": 134.1,
+            "p99": 134.1,
+            "max": 134.1
+          },
+          "rasterMs": {
+            "p50": 27.3,
+            "p90": 68.1,
+            "p99": 68.1,
+            "max": 68.1
+          },
+          "totalMs": {
+            "p50": 99.399,
+            "p90": 199.6,
+            "p99": 199.6,
+            "max": 199.6
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 166863550,
+            "totalJsHeap": 233645802,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_context_menu",
+          "elapsedMs": 3329.3,
+          "frameCount": 14,
+          "buildMs": {
+            "p50": 35.3,
+            "p90": 66.5,
+            "p99": 242.7,
+            "max": 242.7
+          },
+          "rasterMs": {
+            "p50": 20.3,
+            "p90": 141.301,
+            "p99": 152.9,
+            "max": 152.9
+          },
+          "totalMs": {
+            "p50": 72.901,
+            "p90": 214.101,
+            "p99": 281.101,
+            "max": 281.101
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 182902619,
+            "totalJsHeap": 235380411,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "open_long_note",
+          "elapsedMs": 1273.7,
+          "frameCount": 4,
+          "buildMs": {
+            "p50": 46.899,
+            "p90": 496.899,
+            "p99": 496.899,
+            "max": 496.899
+          },
+          "rasterMs": {
+            "p50": 19.801,
+            "p90": 33.7,
+            "p99": 33.7,
+            "max": 33.7
+          },
+          "totalMs": {
+            "p50": 81.299,
+            "p90": 566.8,
+            "p99": 566.8,
+            "max": 566.8
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 170753291,
+            "totalJsHeap": 237138463,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "type_long_note",
+          "elapsedMs": 31190.4,
+          "frameCount": 203,
+          "buildMs": {
+            "p50": 85.701,
+            "p90": 121.799,
+            "p99": 298.599,
+            "max": 357.4
+          },
+          "rasterMs": {
+            "p50": 29.101,
+            "p90": 41.901,
+            "p99": 57.8,
+            "max": 68.701
+          },
+          "totalMs": {
+            "p50": 127.1,
+            "p90": 177.5,
+            "p99": 361.099,
+            "max": 389.101
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 128631745,
+            "totalJsHeap": 219457133,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_more",
+          "elapsedMs": 1646.401,
+          "frameCount": 16,
+          "buildMs": {
+            "p50": 18.101,
+            "p90": 60.3,
+            "p99": 64.901,
+            "max": 64.901
+          },
+          "rasterMs": {
+            "p50": 18,
+            "p90": 47.8,
+            "p99": 53,
+            "max": 53
+          },
+          "totalMs": {
+            "p50": 42.2,
+            "p90": 102.899,
+            "p99": 120.5,
+            "max": 120.5
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 68.75,
+          "memoryBytes": {
+            "usedJsHeap": 121865265,
+            "totalJsHeap": 219451085,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_share",
+          "elapsedMs": 1574.399,
+          "frameCount": 19,
+          "buildMs": {
+            "p50": 17.701,
+            "p90": 35.299,
+            "p99": 61,
+            "max": 61
+          },
+          "rasterMs": {
+            "p50": 17.901,
+            "p90": 30.5,
+            "p99": 46.601,
+            "max": 46.601
+          },
+          "totalMs": {
+            "p50": 38.401,
+            "p90": 87,
+            "p99": 100,
+            "max": 100
+          },
+          "over16_7Pct": 94.73684210526316,
+          "over33Pct": 63.1578947368421,
+          "memoryBytes": {
+            "usedJsHeap": 94354548,
+            "totalJsHeap": 176988948,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "search_typing",
+          "elapsedMs": 4168.701,
+          "frameCount": 35,
+          "buildMs": {
+            "p50": 113.401,
+            "p90": 136.5,
+            "p99": 517,
+            "max": 517
+          },
+          "rasterMs": {
+            "p50": 4.5,
+            "p90": 5.601,
+            "p99": 7.401,
+            "max": 7.401
+          },
+          "totalMs": {
+            "p50": 121.101,
+            "p90": 145.3,
+            "p99": 531.899,
+            "max": 531.899
+          },
+          "over16_7Pct": 77.14285714285714,
+          "over33Pct": 74.28571428571429,
+          "memoryBytes": {
+            "usedJsHeap": 150594779,
+            "totalJsHeap": 194443507,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_popup",
+          "elapsedMs": 1418.801,
+          "frameCount": 23,
+          "buildMs": {
+            "p50": 15.399,
+            "p90": 34.601,
+            "p99": 38.699,
+            "max": 38.699
+          },
+          "rasterMs": {
+            "p50": 12.5,
+            "p90": 17.201,
+            "p99": 21.3,
+            "max": 21.3
+          },
+          "totalMs": {
+            "p50": 30.899,
+            "p90": 56.199,
+            "p99": 62.5,
+            "max": 62.5
+          },
+          "over16_7Pct": 78.26086956521739,
+          "over33Pct": 43.47826086956522,
+          "memoryBytes": {
+            "usedJsHeap": 158583625,
+            "totalJsHeap": 205787481,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "glass_dialog",
+          "elapsedMs": 1453.399,
+          "frameCount": 18,
+          "buildMs": {
+            "p50": 8.7,
+            "p90": 27.5,
+            "p99": 71.299,
+            "max": 71.299
+          },
+          "rasterMs": {
+            "p50": 14.101,
+            "p90": 26.2,
+            "p99": 36,
+            "max": 36
+          },
+          "totalMs": {
+            "p50": 28.599,
+            "p90": 70.099,
+            "p99": 100.2,
+            "max": 100.2
+          },
+          "over16_7Pct": 94.44444444444444,
+          "over33Pct": 38.888888888888886,
+          "memoryBytes": {
+            "usedJsHeap": 138941196,
+            "totalJsHeap": 207758040,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_scroll",
+          "elapsedMs": 1091.8,
+          "frameCount": 33,
+          "buildMs": {
+            "p50": 10.4,
+            "p90": 18.5,
+            "p99": 31,
+            "max": 31
+          },
+          "rasterMs": {
+            "p50": 11.2,
+            "p90": 17.201,
+            "p99": 51.5,
+            "max": 51.5
+          },
+          "totalMs": {
+            "p50": 22.599,
+            "p90": 40.3,
+            "p99": 70.699,
+            "max": 70.699
+          },
+          "over16_7Pct": 78.78787878787878,
+          "over33Pct": 18.181818181818183,
+          "memoryBytes": {
+            "usedJsHeap": 142826141,
+            "totalJsHeap": 207126965,
+            "jsHeapLimit": 4264296448
+          },
+          "reduceTransparency": false
+        }
+      ],
+      "invocationRecordedAt": "2026-12-07T17:01:33.217Z"
+    }
+  ],
+  "trace": {
+    "cpuRate": 6,
+    "file": "build/bench/web-6x.trace.json.gz",
+    "navigation": {
+      "dartEntryMs": 1526.9000000001397,
+      "firstFrameMs": 4237.5,
+      "interactiveMs": 4877.5
+    },
+    "scenarios": [
+      {
+        "event": "scenario",
+        "scenario": "cold_start_first_frame",
+        "elapsedMs": 2711.7,
+        "frameCount": 1,
+        "buildMs": {
+          "p50": 91.1,
+          "p90": 91.1,
+          "p99": 91.1,
+          "max": 91.1
+        },
+        "rasterMs": {
+          "p50": 597.7,
+          "p90": 597.7,
+          "p99": 597.7,
+          "max": 597.7
+        },
+        "totalMs": {
+          "p50": 720.9,
+          "p90": 720.9,
+          "p99": 720.9,
+          "max": 720.9
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 100,
+        "memoryBytes": {
+          "usedJsHeap": 59569999,
+          "totalJsHeap": 69262723,
+          "jsHeapLimit": 4264296448
+        },
+        "seeded": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "cold_start_interactive",
+        "elapsedMs": 3351.6,
+        "frameCount": 3,
+        "buildMs": {
+          "p50": 91.1,
+          "p90": 410,
+          "p99": 410,
+          "max": 410
+        },
+        "rasterMs": {
+          "p50": 28.4,
+          "p90": 597.7,
+          "p99": 597.7,
+          "max": 597.7
+        },
+        "totalMs": {
+          "p50": 455.6,
+          "p90": 720.9,
+          "p99": 720.9,
+          "max": 720.9
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 100,
+        "memoryBytes": {
+          "usedJsHeap": 54219698,
+          "totalJsHeap": 74867950,
+          "jsHeapLimit": 4264296448
+        },
+        "seeded": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "folders_list_push_pop",
+        "elapsedMs": 17090,
+        "frameCount": 55,
+        "buildMs": {
+          "p50": 63,
+          "p90": 484.3,
+          "p99": 1760.3,
+          "max": 1760.3
+        },
+        "rasterMs": {
+          "p50": 20,
+          "p90": 37.6,
+          "p99": 77.5,
+          "max": 77.5
+        },
+        "totalMs": {
+          "p50": 128,
+          "p90": 538.4,
+          "p99": 1864.6,
+          "max": 1864.6
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 100,
+        "memoryBytes": {
+          "usedJsHeap": 198797127,
+          "totalJsHeap": 253824187,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "note_list_fling",
+        "elapsedMs": 1556.8,
+        "frameCount": 18,
+        "buildMs": {
+          "p50": 50.7,
+          "p90": 68.5,
+          "p99": 100,
+          "max": 100
+        },
+        "rasterMs": {
+          "p50": 14.6,
+          "p90": 43,
+          "p99": 54.4,
+          "max": 54.4
+        },
+        "totalMs": {
+          "p50": 74.1,
+          "p90": 124.4,
+          "p99": 128.4,
+          "max": 128.4
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 100,
+        "memoryBytes": {
+          "usedJsHeap": 228483387,
+          "totalJsHeap": 291854463,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "note_list_more",
+        "elapsedMs": 1963.1,
+        "frameCount": 15,
+        "buildMs": {
+          "p50": 32.7,
+          "p90": 107.6,
+          "p99": 152.4,
+          "max": 152.4
+        },
+        "rasterMs": {
+          "p50": 21.6,
+          "p90": 89.5,
+          "p99": 123.9,
+          "max": 123.9
+        },
+        "totalMs": {
+          "p50": 55.9,
+          "p90": 211.8,
+          "p99": 229.8,
+          "max": 229.8
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 100,
+        "memoryBytes": {
+          "usedJsHeap": 250442664,
+          "totalJsHeap": 299831832,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "note_context_menu",
+        "elapsedMs": 2150.5,
+        "frameCount": 13,
+        "buildMs": {
+          "p50": 33,
+          "p90": 74.9,
+          "p99": 242.6,
+          "max": 242.6
+        },
+        "rasterMs": {
+          "p50": 23.9,
+          "p90": 121,
+          "p99": 136.8,
+          "max": 136.8
+        },
+        "totalMs": {
+          "p50": 88.4,
+          "p90": 172.7,
+          "p99": 270.4,
+          "max": 270.4
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 100,
+        "memoryBytes": {
+          "usedJsHeap": 258937598,
+          "totalJsHeap": 301281766,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "open_long_note",
+        "elapsedMs": 1178.6,
+        "frameCount": 4,
+        "buildMs": {
+          "p50": 58,
+          "p90": 373.1,
+          "p99": 373.1,
+          "max": 373.1
+        },
+        "rasterMs": {
+          "p50": 14.7,
+          "p90": 31.7,
+          "p99": 31.7,
+          "max": 31.7
+        },
+        "totalMs": {
+          "p50": 105.2,
+          "p90": 431.6,
+          "p99": 431.6,
+          "max": 431.6
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 100,
+        "memoryBytes": {
+          "usedJsHeap": 246725396,
+          "totalJsHeap": 302542708,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "type_long_note",
+        "elapsedMs": 25490.9,
+        "frameCount": 203,
+        "buildMs": {
+          "p50": 71.8,
+          "p90": 99,
+          "p99": 133.5,
+          "max": 580.3
+        },
+        "rasterMs": {
+          "p50": 22.3,
+          "p90": 28.7,
+          "p99": 39.7,
+          "max": 47.7
+        },
+        "totalMs": {
+          "p50": 102.6,
+          "p90": 136.2,
+          "p99": 163.7,
+          "max": 601.3
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 100,
+        "memoryBytes": {
+          "usedJsHeap": 112662749,
+          "totalJsHeap": 228392073,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "editor_more",
+        "elapsedMs": 1881,
+        "frameCount": 14,
+        "buildMs": {
+          "p50": 21.1,
+          "p90": 70.9,
+          "p99": 77.7,
+          "max": 77.7
+        },
+        "rasterMs": {
+          "p50": 16.4,
+          "p90": 44.8,
+          "p99": 52,
+          "max": 52
+        },
+        "totalMs": {
+          "p50": 46.5,
+          "p90": 113.4,
+          "p99": 124.8,
+          "max": 124.8
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 71.42857142857143,
+        "memoryBytes": {
+          "usedJsHeap": 107791259,
+          "totalJsHeap": 228723159,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "editor_share",
+        "elapsedMs": 1716.8,
+        "frameCount": 12,
+        "buildMs": {
+          "p50": 40.8,
+          "p90": 86.1,
+          "p99": 88.9,
+          "max": 88.9
+        },
+        "rasterMs": {
+          "p50": 26.4,
+          "p90": 51.3,
+          "p99": 69.3,
+          "max": 69.3
+        },
+        "totalMs": {
+          "p50": 89.2,
+          "p90": 128.2,
+          "p99": 143.7,
+          "max": 143.7
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 91.66666666666667,
+        "memoryBytes": {
+          "usedJsHeap": 115440090,
+          "totalJsHeap": 228559406,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "search_typing",
+        "elapsedMs": 5647.5,
+        "frameCount": 34,
+        "buildMs": {
+          "p50": 135.7,
+          "p90": 187.4,
+          "p99": 802.6,
+          "max": 802.6
+        },
+        "rasterMs": {
+          "p50": 6.6,
+          "p90": 9.5,
+          "p99": 15.1,
+          "max": 15.1
+        },
+        "totalMs": {
+          "p50": 145.8,
+          "p90": 205.4,
+          "p99": 826.4,
+          "max": 826.4
+        },
+        "over16_7Pct": 91.17647058823529,
+        "over33Pct": 76.47058823529412,
+        "memoryBytes": {
+          "usedJsHeap": 147364776,
+          "totalJsHeap": 191960208,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "settings_popup",
+        "elapsedMs": 1824.1,
+        "frameCount": 11,
+        "buildMs": {
+          "p50": 49.8,
+          "p90": 73.1,
+          "p99": 79.2,
+          "max": 79.2
+        },
+        "rasterMs": {
+          "p50": 23.6,
+          "p90": 31,
+          "p99": 31.4,
+          "max": 31.4
+        },
+        "totalMs": {
+          "p50": 74.4,
+          "p90": 108.8,
+          "p99": 110.5,
+          "max": 110.5
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 90.9090909090909,
+        "memoryBytes": {
+          "usedJsHeap": 137947378,
+          "totalJsHeap": 199257610,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "glass_dialog",
+        "elapsedMs": 1967.2,
+        "frameCount": 16,
+        "buildMs": {
+          "p50": 11.7,
+          "p90": 60.2,
+          "p99": 280.1,
+          "max": 280.1
+        },
+        "rasterMs": {
+          "p50": 20.5,
+          "p90": 28.2,
+          "p99": 46.2,
+          "max": 46.2
+        },
+        "totalMs": {
+          "p50": 42.9,
+          "p90": 120.1,
+          "p99": 346.1,
+          "max": 346.1
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 81.25,
+        "memoryBytes": {
+          "usedJsHeap": 142441791,
+          "totalJsHeap": 199639359,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      },
+      {
+        "event": "scenario",
+        "scenario": "settings_scroll",
+        "elapsedMs": 1220.9,
+        "frameCount": 27,
+        "buildMs": {
+          "p50": 17.1,
+          "p90": 24.5,
+          "p99": 30,
+          "max": 30
+        },
+        "rasterMs": {
+          "p50": 13.7,
+          "p90": 19.5,
+          "p99": 35.2,
+          "max": 35.2
+        },
+        "totalMs": {
+          "p50": 35.6,
+          "p90": 49.1,
+          "p99": 60.8,
+          "max": 60.8
+        },
+        "over16_7Pct": 100,
+        "over33Pct": 62.96296296296296,
+        "memoryBytes": {
+          "usedJsHeap": 146766051,
+          "totalJsHeap": 199713315,
+          "jsHeapLimit": 4264296448
+        },
+        "reduceTransparency": false
+      }
+    ],
+    "performance": {
+      "Timestamp": 1317.780297,
+      "AudioHandlers": 0,
+      "AudioWorkletProcessors": 0,
+      "Documents": 1,
+      "Frames": 1,
+      "JSEventListeners": 86,
+      "LayoutObjects": 44,
+      "MediaKeySessions": 0,
+      "MediaKeys": 0,
+      "Nodes": 110,
+      "Resources": 2,
+      "ContextLifecycleStateObservers": 7,
+      "V8PerContextDatas": 2,
+      "WorkerGlobalScopes": 0,
+      "UACSSResources": 0,
+      "RTCPeerConnections": 0,
+      "ResourceFetchers": 1,
+      "AdSubframes": 0,
+      "DetachedScriptStates": 0,
+      "ArrayBufferContents": 4040,
+      "LayoutCount": 227,
+      "RecalcStyleCount": 242,
+      "LayoutDuration": 0.513206,
+      "RecalcStyleDuration": 0.283328,
+      "DevToolsCommandDuration": 0.000367,
+      "ScriptDuration": 70.556305,
+      "V8CompileDuration": 0.132636,
+      "TaskDuration": 76.440559,
+      "TaskOtherDuration": 4.954717,
+      "ThreadTime": 81.184726,
+      "ProcessTime": 95.84,
+      "JSHeapUsedSize": 126083988,
+      "JSHeapTotalSize": 178929664,
+      "FirstMeaningfulPaint": 1239.261345,
+      "DomContentLoaded": 1235.12949,
+      "NavigationStart": 1234.985336
+    }
+  }
+}
