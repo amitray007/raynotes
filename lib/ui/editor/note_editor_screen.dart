@@ -203,6 +203,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       scrollController: _scroll,
                     ),
                     editorStyle: notesEditorStyle(colors, links: notesLinkDecorator()),
+                    characterShortcutEvents: [
+                      quickNoteLinkEvent(
+                        () => editLinkAtSelection(
+                          context,
+                          editor,
+                          pickNote: true,
+                          currentNoteId: widget.noteId,
+                        ),
+                      ),
+                      ...standardCharacterShortcutEvents,
+                    ],
                     blockComponentBuilders: notesBlockBuilders(colors),
                     autoScrollTopInset: media.padding.top + 64,
                     header: _DateLine(
