@@ -1,0 +1,485 @@
+{
+  "schema": 1,
+  "platform": "android",
+  "mode": "profile",
+  "recordedAt": "2026-12-07T20:39:06.682Z",
+  "machine": {
+    "architecture": "x86_64",
+    "kernel": "6.8.0-117-generic",
+    "cpu": "AMD EPYC"
+  },
+  "flutter": {
+    "frameworkVersion": "3.50.2",
+    "channel": "stable",
+    "repositoryUrl": "https://github.com/flutter/flutter.git",
+    "frameworkRevision": "7ba05ddf9b7af365a5d690bd7c42718d74a17a75",
+    "frameworkCommitDate": "2026-12-04 15:16:04 -0800",
+    "engineRevision": "243fd893673d44defeb76ee3f6d310a5f386b419",
+    "engineCommitDate": "2026-12-02 22:13:26.000Z",
+    "engineContentHash": "30b324ad2b91dcbebcffcb12b29235730e06170e",
+    "engineBuildDate": "2026-12-02 23:23:15.264",
+    "dartSdkVersion": "3.14.2",
+    "devToolsVersion": "2.61.0",
+    "flutterVersion": "3.50.2",
+    "flutterRoot": "/home/user/.local/share/mise/installs/flutter/3.50.2"
+  },
+  "settings": {
+    "avd": "rn",
+    "cores": 2,
+    "ramMiB": 2048,
+    "gpu": "swiftshader",
+    "vulkan": false,
+    "api": 35,
+    "emulator": "Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)",
+    "abi": "x86_64",
+    "size": "Physical size: 1080x2400\nOverride size: 720x1600",
+    "density": "Physical density: 420\nOverride density: 280",
+    "guestMemory": "MemTotal:        2019400 kB",
+    "guestOnlineCpus": "0-1"
+  },
+  "results": [
+    {
+      "run": 1,
+      "startupMs": {
+        "TotalTime": 4609,
+        "WaitTime": 4623
+      },
+      "amStart": "Starting: Intent { cmp=com.amitray007.raynotes/.MainActivity }\nStatus: ok\nLaunchState: COLD\nActivity: com.amitray007.raynotes/.MainActivity\nTotalTime: 4609\nWaitTime: 4623\nComplete",
+      "endPssKiB": 180357,
+      "scenarios": [
+        {
+          "event": "scenario",
+          "scenario": "cold_start_first_frame",
+          "elapsedMs": 2439.247,
+          "frameCount": 1,
+          "buildMs": {
+            "p50": 0.002,
+            "p90": 0.002,
+            "p99": 0.002,
+            "max": 0.002
+          },
+          "rasterMs": {
+            "p50": 2118.5,
+            "p90": 2118.5,
+            "p99": 2118.5,
+            "max": 2118.5
+          },
+          "totalMs": {
+            "p50": 2121.074,
+            "p90": 2121.074,
+            "p99": 2121.074,
+            "max": 2121.074
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 242876416
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "cold_start_interactive",
+          "elapsedMs": 2439.951,
+          "frameCount": 2,
+          "buildMs": {
+            "p50": 0.002,
+            "p90": 39.75,
+            "p99": 39.75,
+            "max": 39.75
+          },
+          "rasterMs": {
+            "p50": 469.43,
+            "p90": 2118.5,
+            "p99": 2118.5,
+            "max": 2118.5
+          },
+          "totalMs": {
+            "p50": 2121.074,
+            "p90": 2636.754,
+            "p99": 2636.754,
+            "max": 2636.754
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 242876416
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "folders_list_push_pop",
+          "elapsedMs": 12892.696,
+          "frameCount": 22,
+          "buildMs": {
+            "p50": 1.754,
+            "p90": 43.142,
+            "p99": 555.791,
+            "max": 555.791
+          },
+          "rasterMs": {
+            "p50": 540.266,
+            "p90": 776.718,
+            "p99": 856.343,
+            "max": 856.343
+          },
+          "totalMs": {
+            "p50": 1087.155,
+            "p90": 1334.962,
+            "p99": 1454.596,
+            "max": 1454.596
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 255692800
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_fling",
+          "elapsedMs": 939.338,
+          "frameCount": 30,
+          "buildMs": {
+            "p50": 0.737,
+            "p90": 5.448,
+            "p99": 23.797,
+            "max": 23.797
+          },
+          "rasterMs": {
+            "p50": 29.722,
+            "p90": 43.595,
+            "p99": 59.202,
+            "max": 59.202
+          },
+          "totalMs": {
+            "p50": 51.312,
+            "p90": 74.903,
+            "p99": 81.439,
+            "max": 81.439
+          },
+          "over16_7Pct": 96.66666666666667,
+          "over33Pct": 96.66666666666667,
+          "memoryBytes": {
+            "rss": 266317824
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_more",
+          "elapsedMs": 2704.078,
+          "frameCount": 20,
+          "buildMs": {
+            "p50": 0.433,
+            "p90": 2.6,
+            "p99": 786.709,
+            "max": 786.709
+          },
+          "rasterMs": {
+            "p50": 25.586,
+            "p90": 59.845,
+            "p99": 1124.771,
+            "max": 1124.771
+          },
+          "totalMs": {
+            "p50": 51.521,
+            "p90": 1012.566,
+            "p99": 2120.756,
+            "max": 2120.756
+          },
+          "over16_7Pct": 95,
+          "over33Pct": 85,
+          "memoryBytes": {
+            "rss": 265641984
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_context_menu",
+          "elapsedMs": 1570.662,
+          "frameCount": 30,
+          "buildMs": {
+            "p50": 0.57,
+            "p90": 5.952,
+            "p99": 19.126,
+            "max": 19.126
+          },
+          "rasterMs": {
+            "p50": 38.518,
+            "p90": 79.24,
+            "p99": 147.774,
+            "max": 147.774
+          },
+          "totalMs": {
+            "p50": 69.56,
+            "p90": 147.926,
+            "p99": 209.537,
+            "max": 209.537
+          },
+          "over16_7Pct": 96.66666666666667,
+          "over33Pct": 90,
+          "memoryBytes": {
+            "rss": 269811712
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "open_long_note",
+          "elapsedMs": 474.171,
+          "frameCount": 10,
+          "buildMs": {
+            "p50": 0.587,
+            "p90": 2.841,
+            "p99": 5.287,
+            "max": 5.287
+          },
+          "rasterMs": {
+            "p50": 30.319,
+            "p90": 52.372,
+            "p99": 185.18,
+            "max": 185.18
+          },
+          "totalMs": {
+            "p50": 51.448,
+            "p90": 201.481,
+            "p99": 208.199,
+            "max": 208.199
+          },
+          "over16_7Pct": 90,
+          "over33Pct": 90,
+          "memoryBytes": {
+            "rss": 270204928
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "type_long_note",
+          "elapsedMs": 10000.557,
+          "frameCount": 204,
+          "buildMs": {
+            "p50": 0.797,
+            "p90": 4.403,
+            "p99": 15.419,
+            "max": 32.132
+          },
+          "rasterMs": {
+            "p50": 42.71,
+            "p90": 69.337,
+            "p99": 117.783,
+            "max": 171.803
+          },
+          "totalMs": {
+            "p50": 82.877,
+            "p90": 126.258,
+            "p99": 203.484,
+            "max": 213.524
+          },
+          "over16_7Pct": 99.50980392156863,
+          "over33Pct": 98.52941176470588,
+          "memoryBytes": {
+            "rss": 274722816
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_more",
+          "elapsedMs": 1203.153,
+          "frameCount": 24,
+          "buildMs": {
+            "p50": 0.799,
+            "p90": 4.26,
+            "p99": 13.627,
+            "max": 13.627
+          },
+          "rasterMs": {
+            "p50": 32.728,
+            "p90": 49.634,
+            "p99": 61.416,
+            "max": 61.416
+          },
+          "totalMs": {
+            "p50": 64.28,
+            "p90": 95.262,
+            "p99": 102.541,
+            "max": 102.541
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 91.66666666666667,
+          "memoryBytes": {
+            "rss": 275562496
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_share",
+          "elapsedMs": 997.245,
+          "frameCount": 31,
+          "buildMs": {
+            "p50": 0.559,
+            "p90": 1.426,
+            "p99": 6.394,
+            "max": 6.394
+          },
+          "rasterMs": {
+            "p50": 27.209,
+            "p90": 44.931,
+            "p99": 52.089,
+            "max": 52.089
+          },
+          "totalMs": {
+            "p50": 52.164,
+            "p90": 65.866,
+            "p99": 74.235,
+            "max": 74.235
+          },
+          "over16_7Pct": 93.54838709677419,
+          "over33Pct": 77.41935483870968,
+          "memoryBytes": {
+            "rss": 275693568
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "search_typing",
+          "elapsedMs": 1504.133,
+          "frameCount": 26,
+          "buildMs": {
+            "p50": 0.913,
+            "p90": 4.572,
+            "p99": 8.417,
+            "max": 8.417
+          },
+          "rasterMs": {
+            "p50": 44.425,
+            "p90": 82.688,
+            "p99": 144.435,
+            "max": 144.435
+          },
+          "totalMs": {
+            "p50": 103.708,
+            "p90": 164.505,
+            "p99": 235.606,
+            "max": 235.606
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 289775616
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_popup",
+          "elapsedMs": 1050.575,
+          "frameCount": 19,
+          "buildMs": {
+            "p50": 0.496,
+            "p90": 3.23,
+            "p99": 23.407,
+            "max": 23.407
+          },
+          "rasterMs": {
+            "p50": 36.811,
+            "p90": 450.191,
+            "p99": 492.807,
+            "max": 492.807
+          },
+          "totalMs": {
+            "p50": 72.282,
+            "p90": 506.691,
+            "p99": 940.306,
+            "max": 940.306
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 89.47368421052632,
+          "memoryBytes": {
+            "rss": 287862784
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "glass_dialog",
+          "elapsedMs": 971.564,
+          "frameCount": 17,
+          "buildMs": {
+            "p50": 0.936,
+            "p90": 12.727,
+            "p99": 18.227,
+            "max": 18.227
+          },
+          "rasterMs": {
+            "p50": 50.341,
+            "p90": 89.278,
+            "p99": 120.111,
+            "max": 120.111
+          },
+          "totalMs": {
+            "p50": 131.283,
+            "p90": 194.846,
+            "p99": 231.764,
+            "max": 231.764
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "rss": 277704704
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_scroll",
+          "elapsedMs": 938.085,
+          "frameCount": 27,
+          "buildMs": {
+            "p50": 0.5,
+            "p90": 4.766,
+            "p99": 5.609,
+            "max": 5.609
+          },
+          "rasterMs": {
+            "p50": 29.629,
+            "p90": 39.326,
+            "p99": 48.389,
+            "max": 48.389
+          },
+          "totalMs": {
+            "p50": 55.774,
+            "p90": 68.138,
+            "p99": 76.066,
+            "max": 76.066
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 92.5925925925926,
+          "memoryBytes": {
+            "rss": 277704704
+          },
+          "reduceTransparency": false,
+          "adaptiveGlassFrosted": true
+        }
+      ]
+    }
+  ]
+}
