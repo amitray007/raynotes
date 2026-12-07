@@ -17,10 +17,7 @@ class WorkerSyncBackend implements SyncBackend {
   @override
   Future<PullPage> pull(String cursor, {required bool rewind}) async {
     final body = await _send(
-      _client.get(
-        _uri('v1/pull', {'since': cursor, if (rewind) 'rewind': '1'}),
-        headers: _headers,
-      ),
+      _client.get(_uri('v1/pull', {'since': cursor, if (rewind) 'rewind': '1'}), headers: _headers),
     );
     return PullPage(
       records: [

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../app.dart';
 import '../data/models.dart';
@@ -59,7 +60,19 @@ Future<void> copyNoteAsMarkdown(BuildContext context, Note note) async {
   if (context.mounted) showToast(context, 'Copied as Markdown');
 }
 
-enum _NoteMenu { pin, move, markdown, delete }
+/// Opens the system share sheet with the note as Markdown; copies it when
+/// the platform has no share sheet.
+Future<void> shareNote(BuildContext context, Note note) async {
+  final text = noteToMarkdown(note.document);
+  try {
+    await SharePlus.instance.share(ShareParams(text: text, subject: note.title));
+  } catch (_) {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) showToast(context, 'Copied as Markdown');
+  }
+}
+
+enum _NoteMenu { pin, share, move, markdown, delete }
 
 /// The long-press menu for a note in a list.
 Future<void> showNoteMenu(BuildContext context, Note note) async {
@@ -68,6 +81,7 @@ Future<void> showNoteMenu(BuildContext context, Note note) async {
     title: note.title.isEmpty ? 'New Note' : note.title,
     actions: [
       MenuAction(_NoteMenu.pin, note.pinned ? 'Unpin Note' : 'Pin Note'),
+      const MenuAction(_NoteMenu.share, 'Share'),
       const MenuAction(_NoteMenu.move, 'Move'),
       const MenuAction(_NoteMenu.markdown, 'Copy as Markdown'),
       const MenuAction(_NoteMenu.delete, 'Delete', destructive: true),
@@ -77,6 +91,8 @@ Future<void> showNoteMenu(BuildContext context, Note note) async {
   switch (choice) {
     case _NoteMenu.pin:
       await togglePin(context, note);
+    case _NoteMenu.share:
+      await shareNote(context, note);
     case _NoteMenu.move:
       await moveNoteToFolder(context, note);
     case _NoteMenu.markdown:

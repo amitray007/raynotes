@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'data/database.dart';
@@ -8,6 +9,7 @@ import 'sync/sync_engine.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final store = await NotesStore.open(await openNotesDatabase());
   await seedDemoNotes(store);
   final sync = SyncEngine(store);

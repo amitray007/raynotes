@@ -16,6 +16,7 @@ class PullPage {
   const PullPage({required this.records, required this.cursor, required this.hasMore});
 
   final List<SyncRecord> records;
+
   /// Opaque; pass it back unchanged.
   final String cursor;
   final bool hasMore;
