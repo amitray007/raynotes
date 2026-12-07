@@ -16,6 +16,16 @@ Notes live on the device and sync through your own Cloudflare R2 bucket.
 - Copy a note as Markdown
 - Light and dark appearance, glass bars, and iOS page transitions on Android and web
 
+## Install
+
+Each `v*` tag builds a signed APK and a web build and attaches them to a
+[GitHub release](https://github.com/amitray007/raynotes/releases). Download the APK on the phone
+and open it to install. A later release installs over it and keeps the notes.
+
+To cut a release, set `version` in `pubspec.yaml`, merge it, then push a tag such as `v0.1.0`.
+The release workflow signs with the key in the `RAYNOTES_KEYSTORE_BASE64` and
+`RAYNOTES_KEYSTORE_PASSWORD` repository secrets.
+
 ## Develop
 
 Run Flutter, Dart and the Android SDK on a cloud machine, not on a local Mac. Tool versions

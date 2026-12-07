@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+        with:
+          cache: true
+      - name: Check the tag matches pubspec.yaml
+        run: |
+          version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "pubspec.yaml has $version, tag is $GITHUB_REF_NAME"; exit 1; }
+      - name: Build the signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RAYNOTES_KEYSTORE_BASE64 }}
+          RAYNOTES_KEYSTORE_PASSWORD: ${{ secrets.RAYNOTES_KEYSTORE_PASSWORD }}
+          RAYNOTES_KEY_ALIAS: raynotes
+        run: |
+          export RAYNOTES_KEYSTORE="$RUNNER_TEMP/raynotes.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RAYNOTES_KEYSTORE"
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "raynotes-$GITHUB_REF_NAME.apk"
+      - name: Build the web app
+        run: |
+          flutter build web --release
+          (cd build/web && zip -qr "$GITHUB_WORKSPACE/raynotes-web-$GITHUB_REF_NAME.zip" .)
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum raynotes-*.apk raynotes-web-*.zip > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --generate-notes \
+            "raynotes-$GITHUB_REF_NAME.apk" "raynotes-web-$GITHUB_REF_NAME.zip" SHA256SUMS.txt
