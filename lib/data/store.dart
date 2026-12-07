@@ -204,6 +204,9 @@ class NotesStore {
       lock: copy.lock,
       readOnly: copy.readOnly,
       textSize: copy.textSize,
+      font: copy.font,
+      attachmentView: copy.attachmentView,
+      mathResults: copy.mathResults,
     );
     await _putNote(created);
     return created;
@@ -287,8 +290,23 @@ class NotesStore {
   });
 
   /// Note Options. Not a content edit, so Date Edited stays.
-  Future<Note?> setNoteOptions(String id, {bool? readOnly, NoteTextSize? textSize}) =>
-      _update(id, (n) => n.copyWith(readOnly: readOnly, textSize: textSize));
+  Future<Note?> setNoteOptions(
+    String id, {
+    bool? readOnly,
+    NoteTextSize? textSize,
+    NoteFont? font,
+    AttachmentView? attachmentView,
+    MathResults? mathResults,
+  }) => _update(
+    id,
+    (n) => n.copyWith(
+      readOnly: readOnly,
+      textSize: textSize,
+      font: font,
+      attachmentView: attachmentView,
+      mathResults: mathResults,
+    ),
+  );
 
   Future<void> setPinned(String id, bool pinned) => _update(id, (n) => n.copyWith(pinned: pinned));
 

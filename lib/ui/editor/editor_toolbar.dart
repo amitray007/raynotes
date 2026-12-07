@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../theme/tokens.dart';
 import '../widgets/action_menu.dart';
@@ -11,197 +12,211 @@ import 'editor_commands.dart';
 import 'table_tools.dart';
 import 'links.dart';
 
-/// The bar above the keyboard: Aa (format panel), checklist, table, divider,
-/// list, and hide keyboard. The format panel opens above it.
-class KeyboardToolbar extends StatelessWidget {
+enum ChecklistAction { changeStyle, uncheckAll, moveChecked }
+
+/// Keyboard controls follow the selection without rebuilding the document.
+class KeyboardToolbar extends StatefulWidget {
   const KeyboardToolbar({
     super.key,
     required this.editor,
-    required this.formatOpen,
-    required this.onToggleFormat,
     required this.onDismiss,
     required this.onAttach,
+    required this.onChecklistAction,
     this.onAttachOpen,
   });
 
   final EditorState editor;
-  final bool formatOpen;
-  final VoidCallback onToggleFormat;
   final VoidCallback onDismiss;
-  final ValueChanged<ImageSource> onAttach;
+  final ValueChanged<AttachSource> onAttach;
+  final ValueChanged<ChecklistAction> onChecklistAction;
   final VoidCallback? onAttachOpen;
+
+  @override
+  State<KeyboardToolbar> createState() => _KeyboardToolbarState();
+}
+
+class _KeyboardToolbarState extends State<KeyboardToolbar> {
+  bool _formatOpen = false;
+  late var _context = _readContext();
+  late final StreamSubscription<EditorTransactionValue> _transactions;
+
+  ({Selection? range, bool inTable, bool inChecklist, BlockStyle? block, ListStyle? list})
+  _readContext() {
+    final editor = widget.editor;
+    final selection = editor.selection;
+    final node = currentNode(editor);
+    return (
+      range: selection?.isCollapsed == false ? selection : null,
+      inTable: tableCellAt(editor) != null,
+      inChecklist: node?.type == TodoListBlockKeys.type,
+      block: blockStyleOf(node),
+      list: listStyleOf(node),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.editor.selectionNotifier.addListener(_refresh);
+    _transactions = widget.editor.transactionStream.listen((event) {
+      if (event.$1 != TransactionTime.after) return;
+      if (_context.range != null) {
+        setState(() {});
+      } else {
+        _refresh();
+      }
+    });
+  }
+
+  void _refresh() {
+    final next = _readContext();
+    if (next == _context) return;
+    setState(() {
+      _context = next;
+      if (next.range != null) _formatOpen = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _transactions.cancel();
+    widget.editor.selectionNotifier.removeListener(_refresh);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          child: formatOpen
-              ? Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: FormatPanel(editor: editor),
-                )
-              : const SizedBox(width: double.infinity),
-        ),
-        SizedBox(
-          height: NotesMetrics.barHeight,
-          child: GlassSurface(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: ListenableBuilder(
-              listenable: editor.selectionNotifier,
-              builder: (context, _) => ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  _ToolButton(
-                    label: 'Format',
-                    active: formatOpen,
-                    onPressed: onToggleFormat,
-                    child: Text(
-                      'Aa',
-                      style: NotesText.headline.copyWith(
-                        color: formatOpen ? const Color(0xFFFFFFFF) : colors.label,
+    final editor = widget.editor;
+    final selected = _context.range != null;
+    return GlassSurface(
+      radius: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_formatOpen && !selected) _ParagraphStyles(editor: editor, selected: _context.block),
+          SizedBox(
+            height: NotesMetrics.barHeight,
+            child: selected
+                ? _SelectionTools(editor: editor)
+                : ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      _ToolButton(
+                        label: 'Format',
+                        active: _formatOpen,
+                        onPressed: () => setState(() => _formatOpen = !_formatOpen),
+                        child: Text(
+                          'Aa',
+                          style: NotesText.headline.copyWith(
+                            color: _formatOpen ? const Color(0xFFFFFFFF) : colors.label,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (_context.inChecklist)
+                        ActionMenu<ChecklistAction>(
+                          actions: const [
+                            MenuAction(ChecklistAction.changeStyle, 'Remove Checklist Style'),
+                            MenuAction(ChecklistAction.uncheckAll, 'Uncheck All'),
+                            MenuAction(ChecklistAction.moveChecked, 'Move Checked to Bottom'),
+                          ],
+                          onSelected: widget.onChecklistAction,
+                          builder: (context, open) =>
+                              _ToolButton.icon(CupertinoIcons.checkmark_circle, 'Checklist', open),
+                        )
+                      else
+                        _ToolButton.icon(
+                          CupertinoIcons.checkmark_circle,
+                          'Checklist',
+                          () => toggleChecklist(editor),
+                        ),
+                      if (_context.inTable)
+                        _TableToolsButton(editor: editor)
+                      else
+                        _ToolButton.icon(CupertinoIcons.table, 'Table', () => insertTable(editor)),
+                      ActionMenu<AttachSource>(
+                        actions: attachmentSources,
+                        onSelected: widget.onAttach,
+                        onOpen: widget.onAttachOpen,
+                        builder: (context, open) =>
+                            _ToolButton.icon(CupertinoIcons.paperclip, 'Attach', open),
+                      ),
+                      _ListStyleButton(editor: editor, current: _context.list),
+                      _ToolButton.icon(NotesIcons.keyboardDown, 'Hide Keyboard', widget.onDismiss),
+                    ],
                   ),
-                  _ToolButton.icon(
-                    CupertinoIcons.checkmark_circle,
-                    'Checklist',
-                    () => toggleChecklist(editor),
-                  ),
-                  _ToolButton.icon(CupertinoIcons.table, 'Table', () => insertTable(editor)),
-                  if (tableCellAt(editor) != null) _TableToolsButton(editor: editor),
-                  ActionMenu<ImageSource>(
-                    actions: photoSources,
-                    onSelected: onAttach,
-                    onOpen: onAttachOpen,
-                    builder: (context, open) =>
-                        _ToolButton.icon(CupertinoIcons.paperclip, 'Attach Photo', open),
-                  ),
-                  _ListStyleButton(editor: editor),
-                  for (final mark in TextMark.values) _MarkButton(editor: editor, mark: mark),
-                  _ToolButton.icon(
-                    CupertinoIcons.paintbrush,
-                    'Highlight',
-                    () => toggleHighlight(editor),
-                  ),
-                  _ToolButton.icon(
-                    CupertinoIcons.link,
-                    'Link',
-                    () => editLinkAtSelection(context, editor),
-                  ),
-                  _ToolButton.icon(NotesIcons.keyboardDown, 'Hide Keyboard', onDismiss),
-                ],
-              ),
-            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// Paragraph styles, inline marks, lists and indentation.
-class FormatPanel extends StatelessWidget {
-  const FormatPanel({super.key, required this.editor});
+class _ParagraphStyles extends StatelessWidget {
+  const _ParagraphStyles({required this.editor, required this.selected});
+
+  final EditorState editor;
+  final BlockStyle? selected;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 7, 4, 0),
+    child: Row(
+      children: [
+        for (final style in const [
+          BlockStyle.title,
+          BlockStyle.heading,
+          BlockStyle.subheading,
+          BlockStyle.body,
+        ])
+          Expanded(
+            flex: style == BlockStyle.subheading ? 13 : 10,
+            child: _StyleChip(
+              style: style,
+              selected: style == selected,
+              onTap: () => applyBlockStyle(editor, style),
+              colors: NotesColors.of(context),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Text marks are available only while a range is selected.
+class _SelectionTools extends StatelessWidget {
+  const _SelectionTools({required this.editor});
 
   final EditorState editor;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = NotesColors.of(context);
-    return ListenableBuilder(
-      listenable: editor.selectionNotifier,
-      builder: (context, _) {
-        final style = blockStyleOf(currentNode(editor));
-        return GlassSurface(
-          radius: 26,
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final s in BlockStyle.values)
-                      _StyleChip(
-                        style: s,
-                        selected: s == style,
-                        onTap: () => applyBlockStyle(editor, s),
-                        colors: colors,
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  for (final mark in TextMark.values) _MarkButton(editor: editor, mark: mark),
-                  _ToolButton.icon(
-                    CupertinoIcons.paintbrush,
-                    'Highlight',
-                    () => toggleHighlight(editor),
-                  ),
-                  _ToolButton.icon(
-                    CupertinoIcons.link,
-                    'Link',
-                    () => editLinkAtSelection(context, editor),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              _ColorRow(editor: editor),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _ToolButton.icon(
-                    CupertinoIcons.list_bullet,
-                    'Bulleted List',
-                    () => toggleBulletedList(editor),
-                  ),
-                  _ToolButton.icon(
-                    CupertinoIcons.list_number,
-                    'Numbered List',
-                    () => toggleNumberedList(editor),
-                  ),
-                  _ToolButton.icon(
-                    CupertinoIcons.text_quote,
-                    'Block Quote',
-                    () => toggleQuote(editor),
-                  ),
-                  _ToolButton.icon(CupertinoIcons.minus, 'Divider', () => insertDivider(editor)),
-                  _ToolButton.icon(
-                    CupertinoIcons.decrease_indent,
-                    'Decrease Indent',
-                    () => outdent(editor),
-                  ),
-                  _ToolButton.icon(
-                    CupertinoIcons.increase_indent,
-                    'Increase Indent',
-                    () => indent(editor),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => ListView(
+    scrollDirection: Axis.horizontal,
+    children: [
+      for (final mark in TextMark.values) _MarkButton(editor: editor, mark: mark),
+      _ToolButton.icon(CupertinoIcons.paintbrush, 'Highlight', () => toggleHighlight(editor)),
+      ActionMenu<TextColorOption>(
+        actions: [
+          for (final option in textColors)
+            MenuAction(option, option.label, checked: isTextColorActive(editor, option)),
+        ],
+        onSelected: (option) => applyTextColor(editor, option),
+        builder: (context, open) =>
+            _ToolButton.icon(CupertinoIcons.color_filter, 'Text Color', open),
+      ),
+      _ToolButton.icon(CupertinoIcons.link, 'Link', () => editLinkAtSelection(context, editor)),
+    ],
+  );
 }
 
 /// The list button of the keyboard bar. It opens the list style menu, which
 /// marks the style of the current line.
 class _ListStyleButton extends StatefulWidget {
-  const _ListStyleButton({required this.editor});
+  const _ListStyleButton({required this.editor, required this.current});
 
   final EditorState editor;
+  final ListStyle? current;
 
   @override
   State<_ListStyleButton> createState() => _ListStyleButtonState();
@@ -223,69 +238,29 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
   @override
   Widget build(BuildContext context) {
     final editor = widget.editor;
-    final current = listStyleOf(currentNode(editor));
-    return ActionMenu<ListStyle>(
+    return ActionMenu<Object>(
       actions: [
         for (final style in ListStyle.values)
-          MenuAction(style, style.label, icon: _icons[style], checked: style == current),
+          MenuAction(style, style.label, icon: _icons[style], checked: style == widget.current),
+        const MenuAction('link', 'Link', icon: CupertinoIcons.link, dividerBefore: true),
+        const MenuAction('outdent', 'Decrease Indent', icon: CupertinoIcons.decrease_indent),
+        const MenuAction('indent', 'Increase Indent', icon: CupertinoIcons.increase_indent),
       ],
       onOpen: () => _caret = editor.selection,
       onSelected: (style) {
         editor.selection ??= _caret;
-        applyListStyle(editor, style);
+        switch (style) {
+          case ListStyle():
+            applyListStyle(editor, style);
+          case 'link':
+            editLinkAtSelection(context, editor);
+          case 'outdent':
+            outdent(editor);
+          case 'indent':
+            indent(editor);
+        }
       },
       builder: (context, open) => _ToolButton.icon(CupertinoIcons.list_bullet, 'List Style', open),
-    );
-  }
-}
-
-/// A row of text color dots; the one in use has a ring.
-class _ColorRow extends StatelessWidget {
-  const _ColorRow({required this.editor});
-
-  final EditorState editor;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NotesColors.of(context);
-    final dark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceAround,
-      children: [
-        for (final option in textColors)
-          Semantics(
-            button: true,
-            selected: isTextColorActive(editor, option),
-            label: '${option.label} text',
-            child: PressScale(
-              onPressed: () => applyTextColor(editor, option),
-              child: Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isTextColorActive(editor, option)
-                        ? colors.label
-                        : const Color(0x00000000),
-                    width: 2,
-                  ),
-                ),
-                child: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: option.light == null
-                        ? colors.label
-                        : Color(int.parse(dark ? option.dark! : option.light!)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }
@@ -294,16 +269,16 @@ class _ColorRow extends StatelessWidget {
 class IdleToolbar extends StatelessWidget {
   const IdleToolbar({
     super.key,
+    this.editable = true,
     required this.onChecklist,
-    required this.onTable,
     required this.onAttach,
     this.onAttachOpen,
     required this.onCompose,
   });
 
+  final bool editable;
   final VoidCallback onChecklist;
-  final VoidCallback onTable;
-  final ValueChanged<ImageSource> onAttach;
+  final ValueChanged<AttachSource> onAttach;
   final VoidCallback? onAttachOpen;
   final VoidCallback onCompose;
 
@@ -313,25 +288,25 @@ class IdleToolbar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter / 2),
       child: Row(
         children: [
-          SizedBox(
-            height: NotesMetrics.barHeight,
-            child: GlassSurface(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(
-                children: [
-                  _ToolButton.icon(CupertinoIcons.checkmark_circle, 'Checklist', onChecklist),
-                  _ToolButton.icon(CupertinoIcons.table, 'Table', onTable),
-                  ActionMenu<ImageSource>(
-                    actions: photoSources,
-                    onSelected: onAttach,
-                    onOpen: onAttachOpen,
-                    builder: (context, open) =>
-                        _ToolButton.icon(CupertinoIcons.paperclip, 'Attach Photo', open),
-                  ),
-                ],
+          if (editable)
+            SizedBox(
+              height: NotesMetrics.barHeight,
+              child: GlassSurface(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    _ToolButton.icon(CupertinoIcons.checkmark_circle, 'Checklist', onChecklist),
+                    ActionMenu<AttachSource>(
+                      actions: attachmentSources,
+                      onSelected: onAttach,
+                      onOpen: onAttachOpen,
+                      builder: (context, open) =>
+                          _ToolButton.icon(CupertinoIcons.paperclip, 'Attach', open),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
           const Spacer(),
           GlassIconButton(
             icon: NotesIcons.compose,
@@ -457,11 +432,12 @@ class _StyleChip extends StatelessWidget {
           color: selected ? colors.accent : colors.fill,
           borderRadius: BorderRadius.circular(17),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
         child: Text(
           style.label,
           style: text.copyWith(color: selected ? const Color(0xFFFFFFFF) : colors.label),
           maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
@@ -491,7 +467,7 @@ class _TableToolsButtonState extends State<_TableToolsButton> {
       if (cell != null) editTable(widget.editor, cell, edit);
     },
     builder: (context, open) =>
-        _ToolButton.icon(CupertinoIcons.table_badge_more, 'Table Tools', open),
+        _ToolButton.icon(CupertinoIcons.table_badge_more, 'Table Actions', open),
   );
 }
 

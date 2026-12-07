@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/note_content.dart';
 
@@ -91,6 +93,50 @@ void main() {
     ]);
     expect(firstImage(withPhoto), 'AAAA');
     expect(firstImage(doc([block('paragraph', 'No photo')])), isNull);
+  });
+
+  test('overview counts graphemes, words and nested checklist states', () {
+    final overview = readNoteOverview(
+      doc([
+        block('heading', 'Two words'),
+        block(
+          'todo_list',
+          'Café ☕',
+          children: [
+            block('todo_list', 'Done')
+              ..['data'] = {
+                'checked': true,
+                'delta': [
+                  {'insert': 'Done'},
+                ],
+              },
+          ],
+        ),
+      ]),
+    );
+    expect(overview.words, 4);
+    expect(overview.characters, 21);
+    expect(overview.openTasks, 1);
+    expect(overview.completedTasks, 1);
+    expect(overview.readingMinutes, 1);
+    expect(readNoteOverview(doc([])).readingMinutes, 0);
+    expect(
+      readNoteOverview(doc([block('paragraph', List.filled(226, 'word').join(' '))]))
+          .readingMinutes,
+      2,
+    );
+  });
+
+  test('attachment attributes round-trip through JSON without decoding on read', () {
+    final original = NoteAttachment.fromBytes('a file.dat', [0, 17, 255]);
+    final attrs = jsonDecode(jsonEncode(original.toAttributes())) as Map;
+    final attachment = NoteAttachment.fromAttributes(attrs)!;
+    expect(attachment.name, 'a file.dat');
+    expect(attachment.size, 3);
+    expect(attachment.decode(), [0, 17, 255]);
+    expect(NoteAttachment.fromAttributes({...attrs, 'size': -1}), isNull);
+    expect(NoteAttachment.fromAttributes({...attrs, 'size': 2})!.decode, throwsFormatException);
+    expect(NoteAttachment.fromBytes('empty', []).decode(), isEmpty);
   });
 
   group('checklists', () {

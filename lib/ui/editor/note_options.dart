@@ -1,137 +1,91 @@
 import 'package:flutter/cupertino.dart';
 
 import '../../data/models.dart';
+import '../../data/note_content.dart';
 import '../../theme/tokens.dart';
+import '../widgets/dialogs.dart';
+import '../widgets/glass.dart';
 
-/// Note Options: Read Only and the text size of one note. [onChanged] runs
-/// at each change, so the note behind the sheet updates as it is set.
-Future<void> showNoteOptions(
-  BuildContext context, {
-  required Note note,
-  required void Function({bool? readOnly, NoteTextSize? textSize}) onChanged,
-}) => showCupertinoModalPopup<void>(
-  context: context,
-  builder: (context) => _NoteOptionsSheet(note: note, onChanged: onChanged),
-);
+List<MenuAction<String>> noteOptions(Note note) => [
+  MenuAction(
+    'fontAndSize',
+    'Font & Size',
+    icon: CupertinoIcons.textformat,
+    submenu: [
+      for (final font in NoteFont.values)
+        MenuAction('font:${font.name}', font.label, checked: note.font == font),
+      for (final size in NoteTextSize.values)
+        MenuAction(
+          'size:${size.name}',
+          size.label,
+          checked: note.textSize == size,
+          dividerBefore: size == NoteTextSize.values.first,
+        ),
+    ],
+  ),
+  MenuAction('readOnly', 'Read Only', icon: CupertinoIcons.pencil_slash, checked: note.readOnly),
+];
 
-class _NoteOptionsSheet extends StatefulWidget {
-  const _NoteOptionsSheet({required this.note, required this.onChanged});
-
-  final Note note;
-  final void Function({bool? readOnly, NoteTextSize? textSize}) onChanged;
-
-  @override
-  State<_NoteOptionsSheet> createState() => _NoteOptionsSheetState();
-}
-
-class _NoteOptionsSheetState extends State<_NoteOptionsSheet> {
-  late bool _readOnly = widget.note.readOnly;
-  late NoteTextSize _size = widget.note.textSize;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NotesColors.of(context);
-    final label = NotesText.body.copyWith(color: colors.label);
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.groupedBackground,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        NotesMetrics.gutter,
-        16,
-        NotesMetrics.gutter,
-        MediaQuery.of(context).padding.bottom + 20,
-      ),
-      child: DefaultTextStyle(
-        style: label,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+Future<void> showNoteOverview(BuildContext context, Note note) async {
+  final overview = readNoteOverview(note.document);
+  final title = readNoteText(note.document).title;
+  await showCupertinoModalPopup<void>(
+    context: context,
+    builder: (context) {
+      final colors = NotesColors.of(context);
+      return SafeArea(
+        minimum: const EdgeInsets.all(12),
+        child: GlassSurface(
+          radius: 24,
+          padding: const EdgeInsets.fromLTRB(20, 10, 16, 20),
+          child: DefaultTextStyle(
+            style: NotesText.body.copyWith(color: colors.label),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    'Note Options',
-                    style: NotesText.headline.copyWith(color: colors.label),
+                Row(
+                  children: [
+                    Expanded(child: Text('Note Overview', style: NotesText.headline)),
+                    GlassTextButton(label: 'Done', onPressed: () => Navigator.of(context).pop()),
+                  ],
+                ),
+                if (title.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
                   ),
-                ),
-                CupertinoButton(
-                  padding: EdgeInsets.zero,
-                  minimumSize: Size.zero,
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text('Done', style: label.copyWith(color: colors.accent)),
-                ),
+                _OverviewStat('Words', overview.words),
+                _OverviewStat('Characters', overview.characters),
+                _OverviewStat('Reading time (min)', overview.readingMinutes),
+                _OverviewStat('Open tasks', overview.openTasks),
+                _OverviewStat('Completed tasks', overview.completedTasks),
               ],
             ),
-            const SizedBox(height: 14),
-            _Card(
-              colors: colors,
-              child: Row(
-                children: [
-                  const Expanded(child: Text('Read Only')),
-                  CupertinoSwitch(
-                    value: _readOnly,
-                    activeTrackColor: colors.accent,
-                    onChanged: (value) {
-                      setState(() => _readOnly = value);
-                      widget.onChanged(readOnly: value);
-                    },
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            _Card(
-              colors: colors,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Text Size'),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: CupertinoSlidingSegmentedControl<NoteTextSize>(
-                      groupValue: _size,
-                      children: {
-                        for (final size in NoteTextSize.values)
-                          size: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Text(
-                              size.label,
-                              style: NotesText.subheadline.copyWith(color: colors.label),
-                            ),
-                          ),
-                      },
-                      onValueChanged: (size) {
-                        if (size == null) return;
-                        setState(() => _size = size);
-                        widget.onChanged(textSize: size);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
-class _Card extends StatelessWidget {
-  const _Card({required this.colors, required this.child});
+class _OverviewStat extends StatelessWidget {
+  const _OverviewStat(this.label, this.value);
 
-  final NotesColors colors;
-  final Widget child;
+  final String label;
+  final int value;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: colors.cell, borderRadius: BorderRadius.circular(18)),
-    child: child,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        Text(
+          '$value',
+          style: NotesText.body.copyWith(color: NotesColors.of(context).secondaryLabel),
+        ),
+      ],
+    ),
   );
 }

@@ -2,9 +2,12 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../data/models.dart';
+import '../../data/note_content.dart';
 import '../../theme/tokens.dart';
 import 'editor_commands.dart';
 import 'find_in_note.dart';
+import 'media_block.dart';
 
 /// Editor text styles matching Notes: Title 28, Heading 22, Subheading 17
 /// semibold, Body 17.
@@ -15,9 +18,11 @@ EditorStyle notesEditorStyle(
   TextSpanDecoratorForAttribute? links,
   FindController? find,
   double scale = 1,
+  NoteFont font = NoteFont.inter,
+  bool dark = false,
 }) {
   final textConfig = TextStyleConfiguration(
-    text: NotesText.body.copyWith(color: colors.label, height: 1.35),
+    text: NotesText.body.copyWith(color: colors.label, height: 1.35, fontFamily: font.family),
     bold: const TextStyle(fontWeight: FontWeight.w700),
     href: TextStyle(
       color: colors.accent,
@@ -30,7 +35,7 @@ EditorStyle notesEditorStyle(
   // The left margin comes from each block (see collapsible.dart), so
   // headings can draw their chevron in it.
   const padding = EdgeInsets.only(right: 20);
-  final decorator = _decorator(colors, links, find);
+  final decorator = _decorator(dark, links, find);
   // The web build behaves like a desktop editor (mouse selection, hover).
   return kIsWeb
       ? EditorStyle.desktop(
@@ -55,14 +60,14 @@ EditorStyle notesEditorStyle(
 
 /// Draws text colors for the theme, then links, then the find hits.
 TextSpanDecoratorForAttribute _decorator(
-  NotesColors colors,
+  bool dark,
   TextSpanDecoratorForAttribute? links,
   FindController? find,
 ) {
   return (context, node, index, text, before, after) {
-    final colored = _recolor(Theme.of(context).brightness == Brightness.dark, text, before);
+    final colored = dark ? _recolor(text, before) : before;
     final span = links?.call(context, node, index, text, colored, after) ?? colored;
-    if (find == null || span is! TextSpan) return span;
+    if (find == null || !find.hasMatches(node) || span is! TextSpan) return span;
     final inserts = node.delta!.whereType<TextInsert>();
     final offset = inserts.take(index).fold(0, (sum, op) => sum + op.length);
     return find.highlight(node, offset, span, const Color(0x66FFD60A), const Color(0xCCFF9500));
@@ -70,14 +75,18 @@ TextSpanDecoratorForAttribute _decorator(
 }
 
 /// Swaps a stored text color for its dark mode variant.
-TextSpan _recolor(bool dark, TextInsert text, TextSpan span) {
+final _darkTextColors = {
+  for (final option in textColors)
+    if (option.light != null) option.light!: Color(int.parse(option.dark!)),
+};
+
+TextSpan _recolor(TextInsert text, TextSpan span) {
   final stored = text.attributes?[AppFlowyRichTextKeys.textColor];
-  if (!dark || stored == null) return span;
-  final option = textColors.where((o) => o.light == stored).firstOrNull;
-  if (option == null) return span;
+  final color = _darkTextColors[stored];
+  if (color == null) return span;
   return TextSpan(
     text: span.text,
-    style: span.style?.copyWith(color: Color(int.parse(option.dark!))),
+    style: span.style?.copyWith(color: color),
     recognizer: span.recognizer,
     children: span.children,
   );
@@ -85,8 +94,7 @@ TextSpan _recolor(bool dark, TextInsert text, TextSpan span) {
 
 Map<String, BlockComponentBuilder> notesBlockBuilders(
   NotesColors colors, {
-  double scale = 1,
-  bool readOnly = false,
+  required EditorState editor,
   void Function(Node item)? onChecked,
 }) {
   final config = BlockComponentConfiguration(
@@ -96,6 +104,10 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
   );
   return {
     ...standardBlockComponentBuilderMap,
+    attachmentBlockType: AttachmentBlockBuilder(editor),
+    TableBlockKeys.type: TableBlockComponentBuilder(
+      menuBuilder: (_, _, _, _, _, _) => const SizedBox.shrink(),
+    ),
     ParagraphBlockKeys.type: ParagraphBlockComponentBuilder(
       configuration: config.copyWith(
         textStyle: (node, {textSpan}) => node.attributes['monostyled'] == true
@@ -111,18 +123,18 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
         ),
         placeholderText: (node) => node.path.equals([0]) ? 'Title' : ' ',
       ),
-      textStyleBuilder: (level) => switch (level) {
+      textStyleBuilder: (level) => (switch (level) {
         1 => NotesText.title1,
         2 => NotesText.title2,
         _ => NotesText.headline.copyWith(fontSize: 17),
-      },
+      }).copyWith(fontFamily: editor.editorStyle.textStyleConfiguration.text.fontFamily),
     ),
     TodoListBlockKeys.type: TodoListBlockComponentBuilder(
       configuration: config,
       iconBuilder: (context, node, onCheck) => _ChecklistCircle(
         checked: node.attributes[TodoListBlockKeys.checked] == true,
         // A read-only note keeps its checklist as it is.
-        onTap: readOnly
+        onTap: !editor.editable
             ? null
             : () {
                 onCheck();
@@ -135,7 +147,8 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
     ),
     BulletedListBlockKeys.type: BulletedListBlockComponentBuilder(
       configuration: config,
-      iconBuilder: (context, node) => _Bullet(node: node, color: colors.label, scale: scale),
+      iconBuilder: (context, node) =>
+          _Bullet(node: node, color: colors.label, scale: editor.editorStyle.textScaleFactor),
     ),
     NumberedListBlockKeys.type: NumberedListBlockComponentBuilder(configuration: config),
     QuoteBlockKeys.type: QuoteBlockComponentBuilder(

@@ -60,6 +60,28 @@ void main() {
     expect(textAt(editor, 1), '2');
   });
 
+  test('Match Case and Whole Words constrain Find and both replacements', () async {
+    final editor = editorWith([
+      paragraphNode(text: '🐱 Cat cat scatter Cat_ Cat.'),
+      paragraphNode(text: 'Cat CAT'),
+    ]);
+    final find = FindController(editor)..setQuery('Cat');
+    expect(find.matches, hasLength(7));
+    find.setOptions(matchCase: true, wholeWords: true);
+    expect(find.matches.map((hit) => hit.start), [3, 24, 0]);
+    await find.replaceCurrent('Dog');
+    expect(textAt(editor, 0), '🐱 Dog cat scatter Cat_ Cat.');
+    await find.replaceAll('Lion');
+    expect(textAt(editor, 0), '🐱 Dog cat scatter Cat_ Lion.');
+    expect(textAt(editor, 1), 'Lion CAT');
+  });
+
+  test('Find treats regex metacharacters literally and uses Unicode word edges', () {
+    final editor = editorWith([paragraphNode(text: 'a.b axb éa.b a.b猫 a.b.')]);
+    final matches = findMatches(editor.document, 'a.b', wholeWords: true);
+    expect(matches.map((hit) => hit.start), [0, 18]);
+  });
+
   test('a replacement that holds the query does not loop on itself', () async {
     final editor = editorWith([paragraphNode(text: 'a a')]);
     final find = FindController(editor)..setQuery('a');

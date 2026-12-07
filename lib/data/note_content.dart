@@ -3,9 +3,13 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:characters/characters.dart';
 
 const _maxTitle = 120;
 const _maxPreview = 160;
+final _wordPattern = RegExp(r"[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*", unicode: true);
 final _tagPattern = RegExp(r'(?:^|\s)#([\p{L}\p{N}_-]+)', unicode: true);
 
 /// Text derived from a note document.
@@ -21,6 +25,77 @@ class NoteText {
   final String preview;
   final String plainText;
   final List<String> tags;
+}
+
+class NoteOverview {
+  const NoteOverview({
+    required this.words,
+    required this.characters,
+    required this.openTasks,
+    required this.completedTasks,
+  });
+
+  final int words;
+  final int characters;
+  final int openTasks;
+  final int completedTasks;
+
+  int get readingMinutes => (words / 225).ceil();
+}
+
+NoteOverview readNoteOverview(Map<String, Object?> document) {
+  final text = documentLines(document).join('\n');
+  var open = 0;
+  var completed = 0;
+  _anyNode(document, (node) {
+    if (node['type'] == 'todo_list') {
+      if (_isChecked(node)) {
+        completed++;
+      } else {
+        open++;
+      }
+    }
+    return false;
+  });
+  return NoteOverview(
+    words: _wordPattern.allMatches(text).length,
+    characters: text.characters.length,
+    openTasks: open,
+    completedTasks: completed,
+  );
+}
+
+const attachmentBlockType = 'attachment';
+
+/// Attachments travel with the document as base64, like photos. The UI can
+/// use the name and size without decoding bytes until the file is opened.
+class NoteAttachment {
+  const NoteAttachment._(this.name, this.size, this.encodedBytes);
+
+  factory NoteAttachment.fromBytes(String name, List<int> bytes) =>
+      NoteAttachment._(name, bytes.length, base64Encode(bytes));
+
+  static NoteAttachment? fromAttributes(Map<dynamic, dynamic> attributes) {
+    final name = attributes['name'];
+    final size = attributes['size'];
+    final bytes = attributes['bytes'];
+    if (name is! String || name.isEmpty || size is! int || size < 0 || bytes is! String) {
+      return null;
+    }
+    return NoteAttachment._(name, size, bytes);
+  }
+
+  final String name;
+  final int size;
+  final String encodedBytes;
+
+  Map<String, Object?> toAttributes() => {'name': name, 'size': size, 'bytes': encodedBytes};
+
+  Uint8List decode() {
+    final bytes = base64Decode(encodedBytes);
+    if (bytes.length != size) throw const FormatException('Attachment size does not match');
+    return bytes;
+  }
 }
 
 /// A new note document. [headingLevel] 1 is the Title style, which Notes uses

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../app.dart';
@@ -24,8 +25,11 @@ import 'editor_shortcuts.dart';
 import 'editor_style.dart';
 import 'editor_toolbar.dart';
 import 'find_in_note.dart';
+import 'math_results.dart';
+import 'media_block.dart';
 import 'note_options.dart';
 import 'links.dart';
+import 'table_tools.dart';
 
 const _saveDelay = Duration(milliseconds: 400);
 
@@ -48,8 +52,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   CheckedSort _checkedSort = CheckedSort.manual;
   Timer? _saveTimer;
   bool _dirty = false;
-  bool _saving = false;
-  bool _formatOpen = false;
+  Future<bool>? _saveInFlight;
+  Future<bool>? _rewriteInFlight;
+  Map<String, Object?> Function(Map<String, Object?>)? _rewriteChange;
+  bool _disposing = false;
+  int _editRevision = 0;
+  CollapsibleBlocks? _folds;
+  EditorScrollController? _editorScroll;
+  final _chrome = ValueNotifier((editing: false, undo: false, redo: false));
+  final _editedAt = ValueNotifier(0);
+  final _attachmentView = ValueNotifier(AttachmentView.large);
+  final _math = ValueNotifier<MathSuggestion?>(null);
   bool _loadStarted = false;
 
   /// Set while Find in Note is open.
@@ -57,7 +70,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// The key of a locked note while it is open. Saves seal the note with it.
   NoteKey? _key;
-  final _scroll = ScrollController();
   late AppScope _scope;
 
   @override
@@ -80,12 +92,26 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   StreamSubscription<int>? _fontChanges;
   int _fontStep = defaultFontStep;
 
-  Future<void> _load() async {
+  void _load() {
     _fontChanges = _scope.store.watchFontStep().listen((step) {
       if (mounted && step != _fontStep) setState(() => _fontStep = step);
     });
     _checkedSortChanges = _scope.store.watchCheckedSort().listen((value) => _checkedSort = value);
-    final note = await _scope.store.note(widget.noteId);
+    var first = true;
+    _stored = _scope.store
+        .watchNote(widget.noteId)
+        .asyncMap((note) async {
+          if (first) {
+            first = false;
+            await _openInitialNote(note);
+          } else {
+            _onStoredNote(note);
+          }
+        })
+        .listen((_) {});
+  }
+
+  Future<void> _openInitialNote(Note? note) async {
     if (!mounted) return;
     if (note == null || !note.visible) {
       Navigator.of(context).maybePop();
@@ -97,7 +123,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       _attach(note);
     }
     if (!mounted) return;
-    _stored = _scope.store.watchNote(widget.noteId).listen(_onStoredNote);
     if (widget.isNew) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _editor?.selection = Selection.collapsed(Position(path: [0]));
@@ -138,12 +163,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final note = _note;
     if (!mounted || note == null || !note.locked || _editor == null) return;
     if (_scope.locker.isUnlocked) return;
-    _save().whenComplete(() {
+    Future<void>(() async {
+      await _rewriteInFlight;
+      await _save();
+    }).whenComplete(() {
       if (!mounted) return;
       _detach();
       setState(() {
         _key = null;
-        _formatOpen = false;
       });
     });
   }
@@ -154,34 +181,67 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
     );
-    _changes = editor.transactionStream.listen((_) => _scheduleSave());
-    editor.selectionNotifier.addListener(_onSelection);
+    _folds = CollapsibleBlocks(editor);
+    _editorScroll = EditorScrollController(editorState: editor);
+    _changes = editor.transactionStream.listen((event) {
+      if (event.$1 != TransactionTime.after || event.$2.operations.isEmpty) return;
+      _editRevision++;
+      _scheduleSave();
+      // AppFlowy updates selection and history after emitting the transaction.
+      scheduleMicrotask(() {
+        if (identical(_editor, editor)) {
+          _updateChrome();
+          _find?.refresh();
+        }
+      });
+    });
+    editor.selectionNotifier.addListener(_updateChrome);
+    _editedAt.value = note.editedAt;
+    _attachmentView.value = note.attachmentView;
     setState(() {
       _note = note;
       _editor = editor;
     });
+    _updateChrome();
   }
 
   void _detach() {
-    _closeFind();
+    _releaseFind();
     _changes?.cancel();
-    _editor?.selectionNotifier.removeListener(_onSelection);
+    _folds?.dispose();
+    _folds = null;
+    _editorScroll?.dispose();
+    _editorScroll = null;
+    _editor?.selectionNotifier.removeListener(_updateChrome);
     _editor?.dispose();
     _editor = null;
+    _math.value = null;
   }
 
   /// Shows an edit that sync brought in from another device. Unsaved local
   /// edits win instead: they are newer and reach the server on the next push.
   void _onStoredNote(Note? stored) {
     final current = _note;
-    if (!mounted || stored == null || current == null || _saving) return;
+    if (!mounted ||
+        stored == null ||
+        current == null ||
+        _saveInFlight != null ||
+        _rewriteInFlight != null) {
+      return;
+    }
     if (!stored.visible) {
       Navigator.of(context).maybePop();
       return;
     }
     final remoteIsNewer = stored.updatedAt > current.updatedAt;
     if (!remoteIsNewer || _dirty) return;
-    if (stored.locked) {
+    final sameContent =
+        stored.editedAt == current.editedAt &&
+        stored.locked == current.locked &&
+        (!stored.locked || mapEquals(stored.lock, current.lock));
+    if (sameContent) {
+      _applyNoteOptions(stored);
+    } else if (stored.locked) {
       _openLocked(stored);
     } else {
       _key = null;
@@ -196,32 +256,59 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (state != AppLifecycleState.resumed) _save();
   }
 
-  void _onSelection() {
-    if (_editor?.selection == null && _formatOpen) {
-      setState(() => _formatOpen = false);
-    } else {
-      setState(() {});
-    }
+  void _updateChrome() {
+    final editor = _editor;
+    final editing = editor?.selection != null && _note?.readOnly != true;
+    final history = editor?.undoManager;
+    _chrome.value = (
+      editing: editing,
+      undo: history?.undoStack.isEmpty == false,
+      redo: history?.redoStack.isEmpty == false,
+    );
+    _math.value = editing && _note?.mathResults == MathResults.suggest
+        ? mathSuggestionAt(editor!)
+        : null;
   }
 
   void _scheduleSave() {
     _dirty = true;
     _saveTimer?.cancel();
-    _saveTimer = Timer(_saveDelay, _save);
+    if (_rewriteInFlight == null) _saveTimer = Timer(_saveDelay, _save);
   }
 
   Future<void> _save() async {
-    final editor = _editor;
     _saveTimer?.cancel();
-    if (editor == null || !_dirty) return;
+    final pending = _saveInFlight;
+    if (pending != null) await pending;
+    final editor = _editor;
+    if (editor == null || !_dirty || _rewriteInFlight != null || _disposing) return;
+    if (_saveInFlight != null) return _save();
     _dirty = false;
-    _saving = true;
+    final write = _persistEditor(editor);
+    _saveInFlight = write;
+    try {
+      await write;
+    } finally {
+      _saveInFlight = null;
+    }
+  }
+
+  Future<bool> _persistEditor(EditorState editor) async {
     try {
       final updated = await _writeDocument(Map<String, Object?>.from(editor.document.toJson()));
+      if (updated == null) return false;
       _scope.sync.noteLocalChange();
-      if (mounted && updated != null) setState(() => _note = updated);
-    } finally {
-      _saving = false;
+      if (identical(editor, _editor)) {
+        _note = updated;
+        _editedAt.value = updated.editedAt;
+      }
+      return true;
+    } catch (_) {
+      if (identical(editor, _editor)) {
+        _dirty = true;
+        if (mounted && !_disposing) showToast(context, 'Couldn’t save note');
+      }
+      return false;
     }
   }
 
@@ -234,62 +321,74 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     return _scope.store.saveLocked(widget.noteId, envelope, readNoteText(document).title);
   }
 
-  /// Saves pending edits; an empty note is discarded, as Notes does.
+  /// Takes the final snapshot while the editor still exists.
   Future<void> _flushOnExit() async {
-    final scope = _scope;
-    _saveTimer?.cancel();
     final editor = _editor;
-    if (editor == null) return;
-    final document = Map<String, Object?>.from(editor.document.toJson());
+    final note = _note;
+    if (editor == null || note == null) return;
+    final change = _rewriteChange;
+    final rewrite = _rewriteInFlight;
+    final pending = _saveInFlight;
+    final snapshot = _dirty || pending != null || rewrite != null
+        ? Map<String, Object?>.from(editor.document.toJson())
+        : note.document;
+    final saved = await pending;
+    final rewritten = await rewrite;
+    if (rewritten == true && !_dirty) return;
+    final document = rewritten == true && change != null ? change(snapshot) : snapshot;
     final empty =
+        !(_note?.locked ?? note.locked) &&
         readNoteText(document).plainText.trim().isEmpty &&
-        !hasChecklist(document) &&
-        !_hasBlock(document, const {'divider', 'table', 'image'});
-    if (empty && !(_note?.locked ?? false)) {
-      await scope.store.purgeNote(widget.noteId);
-    } else if (_dirty) {
+        !_hasBlock(document, const {'divider', 'table', 'image', 'todo_list', attachmentBlockType});
+    if (empty) {
+      await _scope.store.purgeNote(widget.noteId);
+    } else if (_dirty || (saved == false && rewritten != true)) {
       await _writeDocument(document);
+    } else {
+      return;
     }
-    scope.sync.noteLocalChange();
+    _scope.sync.noteLocalChange();
   }
 
   @override
   void dispose() {
+    _disposing = true;
     WidgetsBinding.instance.removeObserver(this);
     _scope.locker.removeListener(_onLockChanged);
-    _flushOnExit();
+    _saveTimer?.cancel();
+    unawaited(_flushOnExit());
     _stored?.cancel();
     _checkedSortChanges?.cancel();
     _fontChanges?.cancel();
     _detach();
-    _scroll.dispose();
+    _editedAt.dispose();
+    _attachmentView.dispose();
+    _chrome.dispose();
+    _math.dispose();
     super.dispose();
   }
 
   void _openFind() {
     final editor = _editor;
-    if (editor == null) return;
+    if (editor == null || _find != null) return;
     editor.selection = null;
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      _formatOpen = false;
-      _find = FindController(editor);
-    });
+    setState(() => _find = FindController(editor, scroll: _editorScroll));
+  }
+
+  void _releaseFind() {
+    _find?.dispose();
+    _find = null;
   }
 
   void _closeFind() {
-    final find = _find;
-    if (find == null) return;
-    _find = null;
-    find.close();
-    find.dispose();
-    if (mounted) setState(() {});
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(_releaseFind);
   }
 
   void _done() {
     _editor?.selection = null;
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _formatOpen = false);
   }
 
   @override
@@ -299,7 +398,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final note = _note;
     final media = MediaQuery.of(context);
     final keyboard = media.viewInsets.bottom;
-    final editing = editor?.selection != null && note?.readOnly != true;
     final find = _find;
     final scale = effectiveNoteScale(note?.textSize ?? NoteTextSize.standard, _fontStep);
     return Scaffold(
@@ -318,17 +416,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
               children: [
                 Positioned.fill(
                   child: AppFlowyEditor(
+                    key: ObjectKey(editor),
                     editorState: editor,
                     editable: !note.readOnly,
-                    editorScrollController: EditorScrollController(
-                      editorState: editor,
-                      scrollController: _scroll,
-                    ),
+                    editorScrollController: _editorScroll,
                     editorStyle: notesEditorStyle(
                       colors,
                       links: notesLinkDecorator(),
                       find: find,
                       scale: scale,
+                      font: note.font,
+                      dark: Theme.of(context).brightness == Brightness.dark,
                     ),
                     commandShortcutEvents: notesCommandShortcuts(
                       onLink: () => editLinkAtSelection(context, editor),
@@ -346,19 +444,29 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                     ],
                     blockComponentBuilders: notesBlockBuilders(
                       colors,
-                      scale: scale,
-                      readOnly: note.readOnly,
+                      editor: editor,
                       onChecked: (item) {
                         if (_checkedSort == CheckedSort.automatic) sinkCheckedItem(editor, item);
                       },
                     ),
                     autoScrollTopInset: media.padding.top + 64,
-                    blockWrapper: collapsibleBlockWrapper(editor),
-                    header: _DateLine(
-                      text: editorDate(note.editedAt),
-                      readOnly: note.readOnly,
-                      top: media.padding.top + 64,
-                      colors: colors,
+                    blockWrapper: (context, {required node, required child}) {
+                      if (node.type == ImageBlockKeys.type) {
+                        child = NotePhoto(view: _attachmentView, node: node, child: child);
+                      }
+                      if (node.type == TableBlockKeys.type) {
+                        child = TableEdges(editor: editor, table: node, child: child);
+                      }
+                      return _folds!.wrap(context, node: node, child: child);
+                    },
+                    header: ValueListenableBuilder(
+                      valueListenable: _editedAt,
+                      builder: (context, date, _) => _DateLine(
+                        text: editorDate(date),
+                        readOnly: note.readOnly,
+                        top: media.padding.top + 64,
+                        colors: colors,
+                      ),
                     ),
                     footer: Listener(
                       behavior: HitTestBehavior.opaque,
@@ -375,45 +483,67 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                   top: media.padding.top + 8,
                   left: NotesMetrics.gutter,
                   right: NotesMetrics.gutter,
-                  child: find != null
-                      ? FindBar(controller: find, onDone: _closeFind, readOnly: note.readOnly)
-                      : _TopBar(
-                          editing: editing,
-                          editor: editor,
-                          onBack: () => Navigator.of(context).maybePop(),
-                          menuActions: _menuActions(note),
-                          headerActions: _headerActions(note),
-                          onMenuChoice: (choice) => _onMenuChoice(choice, note),
-                          onShare: (format) => shareNoteAs(context, _currentNote(), format),
-                          onDone: _done,
-                        ),
+                  child: RepaintBoundary(
+                    child: ValueListenableBuilder(
+                      valueListenable: _chrome,
+                      builder: (context, chrome, _) => _TopBar(
+                        editing: chrome.editing && find == null,
+                        canUndo: chrome.undo,
+                        canRedo: chrome.redo,
+                        editor: editor,
+                        onBack: () => Navigator.of(context).maybePop(),
+                        menuActions: _menuActions(note),
+                        headerActions: _headerActions(note),
+                        onMenuChoice: (choice) => _onMenuChoice(choice, _note!),
+                        onDone: _done,
+                      ),
+                    ),
+                  ),
                 ),
-                if (find == null)
-                  Positioned(
-                    left: NotesMetrics.gutter / 2,
-                    right: NotesMetrics.gutter / 2,
-                    bottom: editing && keyboard > 0 ? keyboard + 6 : media.padding.bottom + 12,
-                    child: editing
-                        ? KeyboardToolbar(
-                            editor: editor,
-                            formatOpen: _formatOpen,
-                            onToggleFormat: () => setState(() => _formatOpen = !_formatOpen),
-                            onDismiss: _done,
-                            onAttachOpen: () => _attachCaret = editor.selection,
-                            onAttach: (source) => attachPhoto(
-                              context,
-                              editor,
-                              source,
-                              () => editor.selection = _attachCaret,
+                if (find == null && !note.readOnly && note.mathResults == MathResults.suggest)
+                  Positioned.fill(
+                    child: ValueListenableBuilder(
+                      valueListenable: _math,
+                      builder: (context, suggestion, _) => suggestion == null
+                          ? const SizedBox.shrink()
+                          : MathSuggestionOverlay(
+                              editor: editor,
+                              suggestion: suggestion,
+                              scrollOffset: _editorScroll!.offsetNotifier,
+                              topInset: media.padding.top + 64,
+                              bottomInset: keyboard + 54,
                             ),
-                          )
-                        : IdleToolbar(
-                            onChecklist: () => _startEditingThen(toggleChecklist),
-                            onTable: () => _startEditingThen(insertTable),
-                            onAttach: (source) => attachPhoto(context, editor, source, _editAtEnd),
-                            onCompose: () => createAndOpenNote(context, folderId: note.folderId),
+                    ),
+                  ),
+                Positioned(
+                  left: NotesMetrics.gutter / 2,
+                  right: NotesMetrics.gutter / 2,
+                  bottom: keyboard > 0 ? keyboard + 6 : media.padding.bottom + 12,
+                  child: RepaintBoundary(
+                    child: find != null
+                        ? FindBar(controller: find, onDone: _closeFind, readOnly: note.readOnly)
+                        : ValueListenableBuilder(
+                            valueListenable: _chrome,
+                            builder: (context, chrome, _) => chrome.editing
+                                ? KeyboardToolbar(
+                                    key: ObjectKey(editor),
+                                    editor: editor,
+                                    onDismiss: _done,
+                                    onChecklistAction: _onChecklistAction,
+                                    onAttachOpen: () => _attachCaret = editor.selection,
+                                    onAttach: (source) =>
+                                        _addAttachment(editor, source, caret: _attachCaret),
+                                  )
+                                : IdleToolbar(
+                                    editable: !note.readOnly,
+                                    onChecklist: () => _startEditingThen(toggleChecklist),
+                                    onAttach: (source) => _addAttachment(editor, source),
+                                    onCompose: () =>
+                                        createAndOpenNote(context, folderId: note.folderId),
+                                  ),
                           ),
                   ),
+                ),
               ],
             ),
     );
@@ -422,6 +552,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// The caret when the attach menu opened; the menu may clear the selection.
   Selection? _attachCaret;
 
+  Future<void> _addAttachment(EditorState editor, AttachSource source, {Selection? caret}) =>
+      attach(context, editor, source, () {
+        if (!identical(_editor, editor) || _note?.readOnly == true) return false;
+        if (caret == null) {
+          _editAtEnd();
+        } else {
+          editor.selection = caret;
+        }
+        return true;
+      });
+
   Note _currentNote() {
     final document = Map<String, Object?>.from(_editor!.document.toJson());
     return _note!.copyWith(document: document);
@@ -429,12 +570,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// Places the caret at the end of the note, as a tap below the text does in Notes.
   void _editAtEnd() {
-    final editor = _editor!;
+    final editor = _editor;
+    if (editor == null || _note?.readOnly == true || _find != null) return;
     // The last line that shows: lines under a collapsed heading are skipped.
-    final last = editor.document.root.children.lastWhere(
-      (node) => !isHiddenByCollapse(node),
-      orElse: () => editor.document.root.children.last,
-    );
+    final nodes = editor.document.root.children;
+    final last = nodes.reversed.where((node) => !_folds!.hides(node)).firstOrNull;
+    if (last == null) return;
     editor.selection = Selection.collapsed(
       Position(path: last.path, offset: last.delta?.length ?? 0),
     );
@@ -442,87 +583,173 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   Future<void> _startEditingThen(Future<void> Function(EditorState) command) async {
     _editAtEnd();
-    await command(_editor!);
+    final editor = _editor;
+    if (editor != null) await command(editor);
   }
 
-  /// Rewrites the whole note, saves it and reloads the editor with it.
+  /// Stores a transformed document and reattaches it when that snapshot is current.
   Future<void> _rewriteDocument(Map<String, Object?> Function(Map<String, Object?>) change) async {
     final editor = _editor;
-    if (editor == null) return;
+    if (editor == null || _rewriteInFlight != null || _note?.readOnly == true) return;
+    _rewriteChange = change;
     _saveTimer?.cancel();
-    _dirty = false;
-    final next = change(Map<String, Object?>.from(editor.document.toJson()));
-    final updated = await _writeDocument(next);
-    _scope.sync.noteLocalChange();
-    if (mounted && updated != null) _attach(updated, document: next);
+    final rewrite = _persistRewrite(editor, change);
+    _rewriteInFlight = rewrite;
+    try {
+      await rewrite;
+    } finally {
+      _rewriteInFlight = null;
+      _rewriteChange = null;
+      if (_dirty && !_disposing) _scheduleSave();
+    }
+  }
+
+  Future<bool> _persistRewrite(
+    EditorState editor,
+    Map<String, Object?> Function(Map<String, Object?>) change,
+  ) async {
+    await _saveInFlight;
+    var wrote = false;
+    try {
+      while (mounted && !_disposing && identical(editor, _editor)) {
+        final revision = _editRevision;
+        final next = change(Map<String, Object?>.from(editor.document.toJson()));
+        final updated = await _writeDocument(next);
+        if (updated == null) break;
+        wrote = true;
+        _scope.sync.noteLocalChange();
+        if (revision != _editRevision) continue;
+        _dirty = false;
+        if (mounted && !_disposing && identical(editor, _editor)) {
+          _attach(updated, document: next);
+        }
+        break;
+      }
+    } catch (_) {
+      if (mounted && !_disposing) showToast(context, 'Couldn’t update checklist');
+    }
+    return wrote;
+  }
+
+  Future<void> _onChecklistAction(ChecklistAction action) async {
+    final editor = _editor;
+    if (editor == null) return;
+    switch (action) {
+      case ChecklistAction.changeStyle:
+        await toggleChecklist(editor);
+      case ChecklistAction.uncheckAll:
+        await _rewriteDocument(uncheckAll);
+      case ChecklistAction.moveChecked:
+        await _rewriteDocument(moveCheckedToBottom);
+    }
   }
 
   Future<void> _lockNote() async {
-    if (!await ensureNotesPassword(context) || !mounted || _editor == null) return;
+    if (!await ensureNotesPassword(context) || !mounted) return;
     final key = await _scope.locker.newKey();
+    await _setLock(key);
+  }
+
+  Future<void> _setLock(NoteKey? key) async {
+    await _rewriteInFlight;
+    await _save();
+    final editor = _editor;
+    if (!mounted || editor == null || _saveInFlight != null) return;
     _saveTimer?.cancel();
     _dirty = false;
-    final document = Map<String, Object?>.from(_editor!.document.toJson());
-    final envelope = await _scope.locker.seal(document, key);
-    final updated = await _scope.store.saveLocked(
-      widget.noteId,
-      envelope,
-      readNoteText(document).title,
-    );
-    _scope.sync.noteLocalChange();
-    if (mounted && updated != null) {
-      setState(() {
-        _key = key;
-        _note = updated;
-      });
-      showToast(context, 'Note Locked');
+    final write = _persistLock(editor, key);
+    _saveInFlight = write;
+    try {
+      await write;
+    } finally {
+      _saveInFlight = null;
     }
   }
 
-  Future<void> _removeLock() async {
-    if (_editor == null) return;
-    _saveTimer?.cancel();
-    _dirty = false;
-    final document = Map<String, Object?>.from(_editor!.document.toJson());
-    final updated = await _scope.store.removeLock(widget.noteId, document);
-    _scope.sync.noteLocalChange();
-    if (mounted && updated != null) {
-      setState(() {
-        _key = null;
-        _note = updated;
-      });
+  Future<bool> _persistLock(EditorState editor, NoteKey? key) async {
+    try {
+      final document = Map<String, Object?>.from(editor.document.toJson());
+      final Note? updated;
+      if (key == null) {
+        updated = await _scope.store.removeLock(widget.noteId, document);
+      } else {
+        final envelope = await _scope.locker.seal(document, key);
+        updated = await _scope.store.saveLocked(
+          widget.noteId,
+          envelope,
+          readNoteText(document).title,
+        );
+      }
+      if (updated == null) return false;
+      _key = key;
+      _note = updated;
+      _scope.sync.noteLocalChange();
+      if (mounted && !_disposing && identical(_editor, editor)) {
+        setState(() {});
+        _editedAt.value = updated.editedAt;
+        if (key != null) showToast(context, 'Note Locked');
+      }
+      return true;
+    } catch (_) {
+      _dirty = true;
+      if (mounted && !_disposing) showToast(context, 'Couldn’t change note lock');
+      return false;
     }
   }
 
-  List<MenuAction<String>> _menuActions(Note note) {
-    final checked = !note.readOnly && hasCheckedItems(_currentNote().document);
-    return [
-      const MenuAction('find', 'Find in Note', icon: CupertinoIcons.search),
-      const MenuAction('move', 'Move', icon: NotesIcons.move),
-      const MenuAction('options', 'Note Options', icon: CupertinoIcons.slider_horizontal_3),
-      const MenuAction('duplicate', 'Duplicate', icon: CupertinoIcons.square_on_square),
-      const MenuAction('markdown', 'Copy as Markdown', icon: CupertinoIcons.doc_on_doc),
-      if (checked)
-        const MenuAction('uncheck', 'Uncheck All', icon: CupertinoIcons.checkmark_circle),
-      if (checked)
-        const MenuAction(
-          'sortChecked',
-          'Move Checked to Bottom',
-          icon: CupertinoIcons.arrow_down_to_line,
-        ),
-      const MenuAction(
-        'delete',
-        'Delete',
-        icon: NotesIcons.trash,
-        destructive: true,
-        dividerBefore: true,
-      ),
-    ];
-  }
+  List<MenuAction<String>> _menuActions(Note note) => [
+    const MenuAction('find', 'Find in Note', icon: CupertinoIcons.search),
+    const MenuAction(
+      'moveNote',
+      'Move Note',
+      icon: NotesIcons.move,
+      submenu: [
+        MenuAction('move', 'Choose Folder', icon: NotesIcons.move),
+        MenuAction('duplicate', 'Duplicate', icon: CupertinoIcons.square_on_square),
+      ],
+    ),
+    const MenuAction('overview', 'Note Overview', icon: CupertinoIcons.doc_text),
+    MenuAction(
+      'options',
+      'Note Options',
+      icon: CupertinoIcons.slider_horizontal_3,
+      submenu: noteOptions(note),
+    ),
+    MenuAction(
+      'attachment',
+      'Attachment View',
+      icon: CupertinoIcons.photo_on_rectangle,
+      subtitle: note.attachmentView.label,
+      submenu: [
+        for (final view in AttachmentView.values)
+          MenuAction('attachment:${view.name}', view.label, checked: note.attachmentView == view),
+      ],
+    ),
+    MenuAction(
+      'math',
+      'Math Results',
+      icon: CupertinoIcons.equal_circle,
+      subtitle: note.mathResults.label,
+      submenu: [
+        for (final math in MathResults.values)
+          MenuAction('math:${math.name}', math.label, checked: note.mathResults == math),
+      ],
+    ),
+    const MenuAction(
+      'delete',
+      'Delete',
+      icon: NotesIcons.trash,
+      destructive: true,
+      dividerBefore: true,
+    ),
+  ];
 
   /// The icon row at the top of the menu.
   List<MenuAction<String>> _headerActions(Note note) => [
-    const MenuAction('share', 'Share', icon: NotesIcons.share),
+    if (canCaptureAttachments && !note.readOnly)
+      const MenuAction('scan', 'Scan', icon: CupertinoIcons.doc_text_viewfinder)
+    else
+      const MenuAction('share', 'Share', icon: NotesIcons.share),
     MenuAction(
       'pin',
       note.pinned ? 'Unpin' : 'Pin',
@@ -535,26 +762,46 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     ),
   ];
 
-  Future<void> _setOptions({bool? readOnly, NoteTextSize? textSize}) async {
+  Future<void> _setOptions({
+    bool? readOnly,
+    NoteTextSize? textSize,
+    NoteFont? font,
+    AttachmentView? attachmentView,
+    MathResults? mathResults,
+  }) async {
+    await _save();
     final updated = await _scope.store.setNoteOptions(
       widget.noteId,
       readOnly: readOnly,
       textSize: textSize,
+      font: font,
+      attachmentView: attachmentView,
+      mathResults: mathResults,
     );
     _scope.sync.noteLocalChange();
-    final note = _note;
-    if (!mounted || updated == null || note == null) return;
-    if (updated.readOnly) {
-      _editor?.selection = null;
-      FocusManager.instance.primaryFocus?.unfocus();
+    if (mounted && updated != null) _applyNoteOptions(updated);
+  }
+
+  void _applyNoteOptions(Note updated) {
+    final previous = _note;
+    if (updated.readOnly && previous?.readOnly != true) _done();
+    _attachmentView.value = updated.attachmentView;
+    setState(() => _note = updated);
+    _updateChrome();
+    if (previous?.font == updated.font &&
+        previous?.textSize == updated.textSize &&
+        previous?.readOnly == updated.readOnly) {
+      return;
     }
-    setState(() {
-      _formatOpen = false;
-      _note = note.copyWith(
-        readOnly: updated.readOnly,
-        textSize: updated.textSize,
-        updatedAt: updated.updatedAt,
-      );
+    final editor = _editor;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || editor == null || !identical(editor, _editor)) return;
+      void redraw(Node node) {
+        if (node.key.currentContext != null) node.notify();
+        node.children.forEach(redraw);
+      }
+
+      redraw(editor.document.root);
     });
   }
 
@@ -568,12 +815,20 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   Future<void> _onMenuChoice(String choice, Note note) async {
     if (!mounted) return;
     switch (choice) {
+      case 'scan':
+        final editor = _editor;
+        if (editor != null) {
+          await _addAttachment(editor, AttachSource.scan, caret: editor.selection);
+        }
       case 'share':
-        await shareNote(context, _currentNote(), unlocked: true);
+        final format = await showActionMenu(context, title: 'Share As', actions: _shareActions);
+        if (format != null && mounted) await _onMenuChoice(format, _note!);
       case 'find':
         _openFind();
-      case 'options':
-        await showNoteOptions(context, note: note, onChanged: _setOptions);
+      case 'overview':
+        await showNoteOverview(context, _currentNote());
+      case 'readOnly':
+        await _setOptions(readOnly: !note.readOnly);
       case 'duplicate':
         await _duplicate();
       case 'pin':
@@ -581,15 +836,25 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         final updated = await _scope.store.note(note.id);
         if (mounted && updated != null) setState(() => _note = updated);
       case 'lock':
-        await (note.locked ? _removeLock() : _lockNote());
-      case 'uncheck':
-        await _rewriteDocument(uncheckAll);
-      case 'sortChecked':
-        await _rewriteDocument(moveCheckedToBottom);
+        await (note.locked ? _setLock(null) : _lockNote());
       case 'move':
         await moveNoteToFolder(context, note);
-      case 'markdown':
+      case 'copyMarkdown':
         await copyNoteAsMarkdown(context, _currentNote());
+      case 'shareText':
+        await shareNoteAs(context, _currentNote(), ShareFormat.text);
+      case 'shareMarkdown':
+        await shareNoteAs(context, _currentNote(), ShareFormat.markdown);
+      case 'sharePDF':
+        await shareNoteAs(context, _currentNote(), ShareFormat.pdf);
+      case _ when choice.startsWith('size:'):
+        await _setOptions(textSize: NoteTextSize.values.byName(choice.substring(5)));
+      case _ when choice.startsWith('font:'):
+        await _setOptions(font: NoteFont.values.byName(choice.substring(5)));
+      case _ when choice.startsWith('attachment:'):
+        await _setOptions(attachmentView: AttachmentView.values.byName(choice.substring(11)));
+      case _ when choice.startsWith('math:'):
+        await _setOptions(mathResults: MathResults.values.byName(choice.substring(5)));
       case 'delete':
         await _save();
         if (!mounted) return;
@@ -610,25 +875,39 @@ bool _hasBlock(Map<String, Object?> document, Set<String> types) {
   return visit(document['document']);
 }
 
+const _shareActions = <MenuAction<String>>[
+  MenuAction('shareText', 'Text', icon: CupertinoIcons.textformat),
+  MenuAction('shareMarkdown', 'Markdown', icon: CupertinoIcons.chevron_left_slash_chevron_right),
+  MenuAction('sharePDF', 'PDF', icon: CupertinoIcons.doc_richtext),
+  MenuAction(
+    'copyMarkdown',
+    'Copy as Markdown',
+    icon: CupertinoIcons.doc_on_doc,
+    dividerBefore: true,
+  ),
+];
+
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.editing,
     required this.editor,
+    required this.canUndo,
+    required this.canRedo,
     required this.onBack,
     required this.menuActions,
     required this.headerActions,
     required this.onMenuChoice,
-    required this.onShare,
     required this.onDone,
   });
 
   final bool editing;
   final EditorState editor;
+  final bool canUndo;
+  final bool canRedo;
   final VoidCallback onBack;
   final List<MenuAction<String>> menuActions;
   final List<MenuAction<String>> headerActions;
   final ValueChanged<String> onMenuChoice;
-  final ValueChanged<ShareFormat> onShare;
   final VoidCallback onDone;
 
   @override
@@ -641,21 +920,13 @@ class _TopBar extends StatelessWidget {
         GlassButtonGroup(
           children: [
             if (editing) ...[
-              BarIcon(
-                icon: NotesIcons.undo,
-                label: 'Undo',
-                onPressed: undo.undoStack.isEmpty ? null : undo.undo,
-              ),
-              BarIcon(
-                icon: NotesIcons.redo,
-                label: 'Redo',
-                onPressed: undo.redoStack.isEmpty ? null : undo.redo,
-              ),
+              BarIcon(icon: NotesIcons.undo, label: 'Undo', onPressed: canUndo ? undo.undo : null),
+              BarIcon(icon: NotesIcons.redo, label: 'Redo', onPressed: canRedo ? undo.redo : null),
             ],
             // Share As grows out of the share button, like the More menu.
-            ActionMenu<ShareFormat>(
-              actions: shareFormats,
-              onSelected: onShare,
+            ActionMenu<String>(
+              actions: _shareActions,
+              onSelected: onMenuChoice,
               builder: (context, open) =>
                   BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
             ),

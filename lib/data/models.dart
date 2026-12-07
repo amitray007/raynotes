@@ -96,6 +96,9 @@ class Note {
     this.lock,
     this.readOnly = false,
     this.textSize = NoteTextSize.standard,
+    this.font = NoteFont.inter,
+    this.attachmentView = AttachmentView.large,
+    this.mathResults = MathResults.suggest,
   });
 
   final String id;
@@ -128,6 +131,9 @@ class Note {
 
   /// Note Options: the size of the text in this note.
   final NoteTextSize textSize;
+  final NoteFont font;
+  final AttachmentView attachmentView;
+  final MathResults mathResults;
 
   bool get locked => lock != null;
 
@@ -149,6 +155,9 @@ class Note {
     Map<String, Object?>? Function()? lock,
     bool? readOnly,
     NoteTextSize? textSize,
+    NoteFont? font,
+    AttachmentView? attachmentView,
+    MathResults? mathResults,
   }) => Note(
     id: id,
     folderId: folderId ?? this.folderId,
@@ -166,6 +175,9 @@ class Note {
     lock: lock != null ? lock() : this.lock,
     readOnly: readOnly ?? this.readOnly,
     textSize: textSize ?? this.textSize,
+    font: font ?? this.font,
+    attachmentView: attachmentView ?? this.attachmentView,
+    mathResults: mathResults ?? this.mathResults,
   );
 
   Map<String, Object?> toJson() => {
@@ -185,6 +197,9 @@ class Note {
     if (lock != null) 'lock': lock,
     if (readOnly) 'readOnly': true,
     if (textSize != NoteTextSize.standard) 'textSize': textSize.name,
+    if (font != NoteFont.inter) 'font': font.name,
+    if (attachmentView != AttachmentView.large) 'attachmentView': attachmentView.name,
+    if (mathResults != MathResults.suggest) 'mathResults': mathResults.name,
   };
 
   factory Note.fromJson(Map<String, Object?> json) => Note(
@@ -204,6 +219,10 @@ class Note {
     lock: (json['lock'] as Map?)?.cast<String, Object?>(),
     readOnly: json['readOnly'] as bool? ?? false,
     textSize: NoteTextSize.values.asNameMap()[json['textSize']] ?? NoteTextSize.standard,
+    font: NoteFont.values.asNameMap()[json['font']] ?? NoteFont.inter,
+    attachmentView:
+        AttachmentView.values.asNameMap()[json['attachmentView']] ?? AttachmentView.large,
+    mathResults: MathResults.values.asNameMap()[json['mathResults']] ?? MathResults.suggest,
   );
 }
 
@@ -217,6 +236,35 @@ enum NoteTextSize {
 
   final String label;
   final double scale;
+}
+
+enum NoteFont {
+  inter('Inter', 'Inter'),
+  serif('Serif', 'serif'),
+  monospace('Monospace', 'monospace');
+
+  const NoteFont(this.label, this.family);
+
+  final String label;
+  final String family;
+}
+
+enum AttachmentView {
+  small('Small'),
+  large('Large');
+
+  const AttachmentView(this.label);
+
+  final String label;
+}
+
+enum MathResults {
+  suggest('Suggest Result'),
+  off('Off');
+
+  const MathResults(this.label);
+
+  final String label;
 }
 
 /// How a note list is sorted. Matches the Notes setting "Sort Notes By".

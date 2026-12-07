@@ -405,11 +405,14 @@ Future<void> insertDivider(EditorState state) async {
 }
 
 /// Inserts a photo (base64 JPEG or PNG) below the current line.
-Future<void> insertImage(EditorState state, String base64) async {
-  final selection = state.selection;
-  final path = selection?.end.path ?? [state.document.root.children.length - 1];
+Future<void> insertImage(EditorState state, String base64) =>
+    insertMediaBlock(state, imageNode(url: base64));
+
+Future<void> insertMediaBlock(EditorState state, Node media) async {
+  final line = state.selection?.end.path.firstOrNull;
+  final path = [line ?? state.document.root.children.length - 1];
   final transaction = state.transaction
-    ..insertNodes(path.next, [imageNode(url: base64), paragraphNode()])
+    ..insertNodes(path.next, [media, paragraphNode()])
     ..afterSelection = Selection.collapsed(Position(path: path.next.next));
   await state.apply(transaction);
 }

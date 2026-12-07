@@ -9,6 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  characters: ^1.4.1
   cupertino_icons: ^1.0.8
   cryptography: ^2.9.0
   cryptography_flutter: ^2.3.4
@@ -30,6 +31,9 @@ dependencies:
   liquid_glass_widgets: ^1.25.3
   package_info_plus: ^9.0.1
   file_picker: ^10.3.10
+  open_filex: ^5.0.0
+  record: ^7.2.0
+  google_mlkit_document_scanner: ^0.7.2
   local_auth: ^3.0.2
   pdf: ^3.13.1
 
