@@ -61,6 +61,7 @@ const _sortKey = 'pref.sort';
 const _newNoteKey = 'pref.newNoteStyle';
 const _glassStyleKey = 'pref.glassStyle';
 const _reduceTransparencyKey = 'pref.reduceTransparency';
+const _glassGateKey = 'pref.glassGateRan';
 const _sortOrderKey = 'pref.sortOrder';
 const _checkedSortKey = 'pref.checkedSort';
 const _appLockKey = 'pref.appLock';
@@ -142,6 +143,11 @@ extension Preferences on NotesStore {
       watchMeta<bool>(_reduceTransparencyKey).map((value) => value ?? false);
 
   Future<void> setReduceTransparency(bool value) => writeMeta(_reduceTransparencyKey, value);
+
+  /// Whether the slow-device check already ran, so it never runs twice.
+  Future<bool> glassGateRan() async => await readMeta<bool>(_glassGateKey) ?? false;
+
+  Future<void> setGlassGateRan() => writeMeta(_glassGateKey, true);
 }
 
 GlassStylePref _glassStyleFrom(String? name) =>
