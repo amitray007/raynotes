@@ -80,15 +80,45 @@ Future<void> duplicateNote(BuildContext context, Note note) async {
   scope.sync.noteLocalChange();
 }
 
-/// Locks a note from a list: asks for the notes password when the session has none.
+/// Locks a note from a list using the same password flow as bulk lock.
 Future<void> lockNote(BuildContext context, Note note) async {
+  try {
+    await lockNotes(context, [note]);
+  } catch (_) {
+    if (context.mounted) await showNotice(context, title: 'Couldn’t Lock Note');
+  }
+}
+
+/// Locks the selected notes, prompting for the notes password once.
+Future<bool> lockNotes(BuildContext context, List<Note> notes) async {
   final scope = AppScope.of(context);
-  if (!await ensureNotesPassword(context)) return;
-  final key = await scope.locker.newKey();
-  final envelope = await scope.locker.seal(note.document, key);
-  await scope.store.saveLocked(note.id, envelope, note.title, edited: false);
-  scope.sync.noteLocalChange();
-  if (context.mounted) showToast(context, 'Note Locked');
+  final ids = [
+    for (final note in notes)
+      if (!note.locked) note.id,
+  ];
+  if (ids.isEmpty) return false;
+  if (!await ensureNotesPassword(context) || !context.mounted) return false;
+
+  var count = 0;
+  for (final id in ids) {
+    final note = await scope.store.note(id);
+    if (note == null || !note.visible || note.locked) continue;
+    final key = await scope.locker.newKey();
+    final envelope = await scope.locker.seal(note.document, key);
+    final saved = await scope.store.saveLocked(
+      id,
+      envelope,
+      note.title,
+      edited: false,
+      expected: note,
+    );
+    if (saved == null) throw StateError('Note changed while being locked');
+    scope.sync.noteLocalChange();
+    count++;
+  }
+  if (count == 0) return false;
+  if (context.mounted) showToast(context, count == 1 ? 'Note Locked' : '$count Notes Locked');
+  return true;
 }
 
 /// Removes the lock of a note from a list, asking for the password when needed.

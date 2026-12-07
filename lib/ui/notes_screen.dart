@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show MaterialPageRoute;
+import 'package:flutter/material.dart' show DateUtils, MaterialPageRoute;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../app.dart';
 import '../data/models.dart';
@@ -8,7 +9,6 @@ import '../data/preferences.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
 import 'folder_editor.dart';
-import 'import_markdown.dart';
 import 'note_actions.dart';
 import 'note_sharing.dart';
 import 'settings_screen.dart';
@@ -47,13 +47,10 @@ class TagScope extends NotesScope {
   final String tag;
 }
 
-/// The page for [scope]. Lists other than Recently Deleted carry the fixed
-/// bottom bar, and New Note from it creates in the open folder.
+/// The page for [scope]. New Note creates in the open folder.
 Route<void> notesRoute(NotesScope scope) => MaterialPageRoute<void>(
   settings: RouteSettings(
-    arguments: scope is TrashScope
-        ? null
-        : ChromeBarSpec(folderId: scope is FolderScope ? scope.folder.id : null),
+    arguments: ChromeBarSpec(folderId: scope is FolderScope ? scope.folder.id : null),
   ),
   builder: (_) => NotesScreen(scope: scope),
 );
@@ -75,6 +72,49 @@ class _NotesScreenState extends State<NotesScreen> {
   final _collapsed = <String>{};
   final _selected = <String>{};
   bool _selecting = false;
+  bool _selectionBusy = false;
+  NotesStore? _store;
+  late Stream<List<Note>> _notes;
+  late Stream<NoteSort> _sort;
+  late Stream<SortDirection> _order;
+  late Stream<Map<String, String>> _folderNames;
+  final _rows = <String, _CachedRow>{};
+  (List<Note>, NoteSort, SortDirection, DateTime)? _groupInputs;
+  List<NoteGroup> _grouped = const [];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _rows.clear();
+    final store = AppScope.of(context).store;
+    if (_store == store) return;
+    _store = store;
+    _sort = store.watchSort();
+    _order = store.watchSortOrder();
+    _folderNames = store.watchFolders().map((folders) => {for (final f in folders) f.id: f.name});
+    _subscribeNotes(store);
+  }
+
+  @override
+  void didUpdateWidget(NotesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scope != scope) {
+      _collapsed.clear();
+      _selected.clear();
+      _selecting = false;
+      _rows.clear();
+      _subscribeNotes(_store!);
+    }
+  }
+
+  void _subscribeNotes(NotesStore store) {
+    _notes = _watch(store).map((notes) {
+      final ids = notes.map((note) => note.id).toSet();
+      _rows.removeWhere((id, _) => !ids.contains(id));
+      _selected.retainAll(ids);
+      return notes;
+    });
+  }
 
   NotesScope get scope => widget.scope;
   bool get _isTrash => scope is TrashScope;
@@ -89,22 +129,25 @@ class _NotesScreenState extends State<NotesScreen> {
   void _toggleSelected(String id) =>
       setState(() => _selected.contains(id) ? _selected.remove(id) : _selected.add(id));
 
-  List<Note> _selectedNotes(List<Note> notes) => [
-    for (final n in notes)
-      if (_selected.contains(n.id)) n,
-  ];
-
-  Future<void> _moveSelected(List<Note> notes) async {
-    if (await moveNotesToFolder(context, _selectedNotes(notes))) _stopSelecting();
+  Future<void> _runSelectionAction(Future<bool> Function() action) async {
+    if (_selectionBusy) return;
+    setState(() => _selectionBusy = true);
+    try {
+      if (await action() && mounted) _stopSelecting();
+    } catch (_) {
+      if (mounted) await showNotice(context, title: 'Couldn’t Complete Action');
+    } finally {
+      if (mounted) setState(() => _selectionBusy = false);
+    }
   }
 
-  Future<void> _trashSelected(List<Note> notes) async {
-    final scopeData = AppScope.of(context);
-    for (final note in _selectedNotes(notes)) {
-      await scopeData.store.trashNote(note.id);
+  Future<bool> _trashSelected(List<Note> notes) async {
+    final app = AppScope.of(context);
+    for (final note in notes) {
+      await app.store.trashNote(note.id);
+      app.sync.noteLocalChange();
     }
-    scopeData.sync.noteLocalChange();
-    _stopSelecting();
+    return true;
   }
 
   String get _title => switch (scope) {
@@ -131,73 +174,67 @@ class _NotesScreenState extends State<NotesScreen> {
   @override
   Widget build(BuildContext context) {
     final appScope = AppScope.of(context);
-    final store = appScope.store;
     return StreamBuilder<NoteSort>(
-      stream: store.watchSort(),
+      stream: _sort,
       builder: (context, sortSnap) => StreamBuilder<SortDirection>(
-        stream: store.watchSortOrder(),
-        builder: (context, orderSnap) => StreamBuilder<List<Folder>>(
-          stream: store.watchFolders(),
+        stream: _order,
+        builder: (context, orderSnap) => StreamBuilder<Map<String, String>>(
+          stream: _folderNames,
           builder: (context, folderSnap) => StreamBuilder<List<Note>>(
-            stream: _watch(store),
+            stream: _notes,
             builder: (context, snap) {
               final notes = snap.data ?? const <Note>[];
               final sort = sortSnap.data ?? NoteSort.dateEdited;
               final order = orderSnap.data ?? SortDirection.natural;
-              final folderNames = {
-                for (final f in folderSnap.data ?? const <Folder>[]) f.id: f.name,
-              };
+              final folderNames = folderSnap.data ?? const <String, String>{};
+              final picked = [
+                for (final note in notes)
+                  if (_selected.contains(note.id)) note,
+              ];
               return HideChromeBar(
                 active: _selecting,
                 child: NotesPage(
-                  title: _title,
-                  subtitle: noteCountLabel(notes.length),
+                  title: _selecting && picked.isNotEmpty ? '${picked.length} Selected' : _title,
+                  subtitle: _isTrash && notes.isEmpty ? 'No Notes' : noteCountLabel(notes.length),
                   trailing: [
-                    // Lock Now shows while locked notes are open, as in Notes.
-                    ListenableBuilder(
-                      listenable: appScope.locker,
-                      builder: (context, _) => appScope.locker.isUnlocked
-                          ? GlassIconButton(
-                              icon: CupertinoIcons.lock_open,
-                              label: 'Lock Now',
-                              onPressed: appScope.locker.lockAll,
-                            )
-                          : const SizedBox.shrink(),
-                    ),
                     if (_selecting)
-                      GlassTextButton(label: 'Done', onPressed: _stopSelecting)
-                    else
+                      GlassIconButton(
+                        icon: CupertinoIcons.checkmark,
+                        label: 'Done',
+                        filled: true,
+                        onPressed: _selectionBusy ? null : _stopSelecting,
+                      )
+                    else ...[
+                      ListenableBuilder(
+                        listenable: appScope.locker,
+                        builder: (context, _) => appScope.locker.isUnlocked
+                            ? GlassIconButton(
+                                icon: CupertinoIcons.lock_open,
+                                label: 'Lock Now',
+                                onPressed: appScope.locker.lockAll,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                       _menuButton(context, sort, order, notes),
+                    ],
                   ],
-                  bottomBar: _isTrash
-                      ? null
-                      : _selecting
+                  bottomBar: _selecting
                       ? _SelectionBar(
-                          count: _selected.length,
-                          onMove: () => _moveSelected(notes),
-                          onDelete: () => _trashSelected(notes),
+                          enabled: picked.isNotEmpty && !_selectionBusy,
+                          onMove: () =>
+                              _runSelectionAction(() => moveNotesToFolder(context, picked)),
+                          onExport: () => _runSelectionAction(() => exportNotes(context, picked)),
+                          onLock: () => _runSelectionAction(() => lockNotes(context, picked)),
+                          onDelete: () => _runSelectionAction(() => _trashSelected(picked)),
                         )
                       : null,
                   slivers: [
-                    if (!snap.hasData)
-                      const SliverToBoxAdapter(child: SizedBox.shrink())
-                    else if (notes.isEmpty)
-                      const SliverFillRemaining(hasScrollBody: false, child: _EmptyState())
-                    else
-                      ..._groups(context, notes, sort, order, folderNames),
-                    if (_isTrash && notes.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 36),
-                          child: Text(
-                            'Notes are available here for 30 days. After that time, notes will be permanently deleted.',
-                            textAlign: TextAlign.center,
-                            style: NotesText.footnote.copyWith(
-                              color: NotesColors.of(context).secondaryLabel,
-                            ),
-                          ),
-                        ),
-                      ),
+                    if (_isTrash) const SliverToBoxAdapter(child: _TrashExplanation()),
+                    if (notes.isEmpty) ...[
+                      if (snap.hasData && !_isTrash)
+                        const SliverFillRemaining(hasScrollBody: false, child: _EmptyState()),
+                    ] else
+                      ..._groups(notes, sort, order, folderNames),
                   ],
                 ),
               );
@@ -209,53 +246,70 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 
   List<Widget> _groups(
-    BuildContext context,
     List<Note> notes,
     NoteSort sort,
     SortDirection order,
     Map<String, String> folderNames,
   ) {
-    final groups = groupNotes(
-      notes,
-      sort: sort,
-      order: order,
-      now: DateTime.now(),
-      pinnedFirst: !_isTrash,
-    );
+    final now = DateUtils.dateOnly(DateTime.now());
+    final inputs = (notes, sort, order, now);
+    if (inputs != _groupInputs) {
+      _groupInputs = inputs;
+      _grouped = groupNotes(notes, sort: sort, order: order, now: now, pinnedFirst: !_isTrash);
+    }
     return [
-      for (final group in groups)
-        SliverToBoxAdapter(
-          child: InsetGroup(
-            separatorIndent: 20,
-            header: SectionHeader(
-              title: group.title,
-              collapsed: _collapsed.contains(group.title),
-              onToggle: () => setState(() {
-                _collapsed.contains(group.title)
-                    ? _collapsed.remove(group.title)
-                    : _collapsed.add(group.title);
-              }),
+      for (final group in _grouped)
+        SliverMainAxisGroup(
+          key: ValueKey(group.title),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+              sliver: SliverToBoxAdapter(
+                child: SectionHeader(
+                  title: group.title,
+                  collapsed: _collapsed.contains(group.title),
+                  onToggle: () => setState(() {
+                    if (!_collapsed.add(group.title)) _collapsed.remove(group.title);
+                  }),
+                ),
+              ),
             ),
-            children: _collapsed.contains(group.title)
-                ? const []
-                : [
-                    for (final note in group.notes)
-                      _isTrash
-                          ? _trashRow(context, note, folderNames)
-                          : _noteRow(context, note, folderNames[note.folderId]),
-                  ],
-          ),
+            if (!_collapsed.contains(group.title))
+              NoteSliver(
+                notes: group.notes,
+                rowBuilder: (note) => _cachedRow(note, folderNames[note.folderId], now),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 20)),
+          ],
         ),
     ];
   }
 
-  Widget _noteRow(BuildContext context, Note note, String? folderName) {
+  Widget _cachedRow(Note note, String? folderName, DateTime day) {
+    final selected = _selecting ? _selected.contains(note.id) : null;
+    final cached = _rows[note.id];
+    if (cached != null && cached.matches(note, folderName, day, selected)) return cached.widget;
+    final widget = _isTrash
+        ? _trashRow(context, note, folderName)
+        : _noteRow(context, note, folderName, selected);
+    _rows[note.id] = _CachedRow(note, folderName, day, selected, widget);
+    return widget;
+  }
+
+  Widget _noteRow(BuildContext context, Note note, String? folderName, bool? selected) {
     final colors = NotesColors.of(context);
     return NoteRow(
       note: note,
       folderName: folderName,
-      selected: _selecting ? _selected.contains(note.id) : null,
-      onTap: () => _selecting ? _toggleSelected(note.id) : openNote(context, note.id),
+      selected: selected,
+      onTap: () {
+        if (_selectionBusy) return;
+        if (_selecting) {
+          _toggleSelected(note.id);
+        } else {
+          openNote(context, note.id);
+        }
+      },
       menuActions: noteMenuActions(context, note),
       leadingActions: [
         SwipeAction(
@@ -288,7 +342,7 @@ class _NotesScreenState extends State<NotesScreen> {
     );
   }
 
-  Widget _trashRow(BuildContext context, Note note, Map<String, String> folderNames) {
+  Widget _trashRow(BuildContext context, Note note, String? folderName) {
     final scopeData = AppScope.of(context);
     final colors = NotesColors.of(context);
     Future<void> recover() async {
@@ -303,7 +357,7 @@ class _NotesScreenState extends State<NotesScreen> {
 
     return NoteRow(
       note: note,
-      folderName: folderNames[note.folderId],
+      folderName: folderName,
       onTap: () async {
         final choice = await showActionMenu<bool>(
           context,
@@ -334,13 +388,16 @@ class _NotesScreenState extends State<NotesScreen> {
     Widget trigger(BuildContext context, VoidCallback open) =>
         GlassIconButton(icon: NotesIcons.more, label: 'More', onPressed: open);
     if (_isTrash) {
+      if (notes.isEmpty) {
+        return const _SelectionButton(label: 'Edit', height: NotesMetrics.iconButton);
+      }
       return ActionMenu<bool>(
         actions: const [
           MenuAction(true, 'Delete All', icon: CupertinoIcons.trash, destructive: true),
         ],
-        builder: trigger,
+        builder: (context, open) =>
+            _SelectionButton(label: 'Edit', height: NotesMetrics.iconButton, onPressed: open),
         onSelected: (_) async {
-          if (notes.isEmpty) return;
           final ok = await confirmDestructive(
             context,
             title: 'Delete All?',
@@ -376,11 +433,6 @@ class _NotesScreenState extends State<NotesScreen> {
               ),
           ],
         ),
-        const MenuAction(
-          _More.importMarkdown,
-          'Import Markdown…',
-          icon: CupertinoIcons.arrow_down_doc,
-        ),
         const MenuAction(_More.settings, 'Settings', icon: NotesIcons.settings),
       ],
       builder: trigger,
@@ -402,14 +454,6 @@ class _NotesScreenState extends State<NotesScreen> {
             }
           case _More.select:
             _startSelecting();
-          case _More.importMarkdown:
-            importMarkdownFiles(
-              context,
-              folderId: switch (scope) {
-                FolderScope(:final folder) => folder.id,
-                _ => null,
-              },
-            );
           case _More.settings:
             Navigator.of(context)
                 .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
@@ -424,7 +468,6 @@ enum _More {
   addFolder,
   select,
   sortBy,
-  importMarkdown,
   settings,
   sortEdited,
   sortCreated,
@@ -450,74 +493,154 @@ const _sortLabels = {
   NoteSort.title: 'Title',
 };
 
-/// The glass bar of Select Notes: Move, the count, Delete.
-class _SelectionBar extends StatelessWidget {
-  const _SelectionBar({required this.count, required this.onMove, required this.onDelete});
+class _CachedRow {
+  const _CachedRow(this.note, this.folderName, this.day, this.selected, this.widget);
 
-  final int count;
+  final Note note;
+  final String? folderName;
+  final DateTime day;
+  final bool? selected;
+  final Widget widget;
+
+  bool matches(Note next, String? folder, DateTime date, bool? picked) =>
+      folderName == folder &&
+      day == date &&
+      selected == picked &&
+      (identical(note, next) ||
+          (note.updatedAt == next.updatedAt &&
+              note.editedAt == next.editedAt &&
+              note.pinned == next.pinned &&
+              note.title == next.title &&
+              note.preview == next.preview &&
+              _sameJson(note.document, next.document) &&
+              _sameJson(note.lock, next.lock) &&
+              note.textSize == next.textSize));
+}
+
+// The store stamps versions in milliseconds. Two writes within the same
+// millisecond can still change the document or lock envelope.
+bool _sameJson(Object? a, Object? b) {
+  if (a == b) return true;
+  if (a is Map && b is Map && a.length == b.length) {
+    return a.keys.every((key) => b.containsKey(key) && _sameJson(a[key], b[key]));
+  }
+  if (a is List && b is List && a.length == b.length) {
+    for (var i = 0; i < a.length; i++) {
+      if (!_sameJson(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+enum _BulkAction { export, lock }
+
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({
+    required this.enabled,
+    required this.onMove,
+    required this.onExport,
+    required this.onLock,
+    required this.onDelete,
+  });
+
+  final bool enabled;
   final VoidCallback onMove;
+  final VoidCallback onExport;
+  final VoidCallback onLock;
   final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: NotesMetrics.barHeight,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _SelectionButton(label: 'Move', onPressed: enabled ? onMove : null),
+        ),
+        ActionMenu<_BulkAction>(
+          alignment: lg.GlassMenuAlignment.center,
+          actions: const [
+            MenuAction(_BulkAction.export, 'Export', icon: NotesIcons.share),
+            MenuAction(_BulkAction.lock, 'Lock', icon: CupertinoIcons.lock),
+          ],
+          builder: (_, open) => GlassIconButton(
+            icon: NotesIcons.more,
+            label: 'More',
+            size: NotesMetrics.barHeight,
+            onPressed: enabled ? open : null,
+          ),
+          onSelected: (action) {
+            switch (action) {
+              case _BulkAction.export:
+                onExport();
+              case _BulkAction.lock:
+                onLock();
+            }
+          },
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: _SelectionButton(label: 'Delete', onPressed: enabled ? onDelete : null),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SelectionButton extends StatelessWidget {
+  const _SelectionButton({
+    required this.label,
+    this.onPressed,
+    this.height = NotesMetrics.barHeight,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    final enabled = count > 0;
-    return SizedBox(
-      height: NotesMetrics.barHeight,
-      child: GlassSurface(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          children: [
-            _BarAction(label: 'Move', icon: NotesIcons.move, onPressed: enabled ? onMove : null),
-            Expanded(
-              child: Center(
-                child: Text(
-                  count == 0 ? 'Select Notes' : '$count Selected',
-                  style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      child: PressScale(
+        onPressed: onPressed,
+        child: SizedBox(
+          height: height,
+          child: GlassSurface(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: NotesText.body.copyWith(
+                  color: onPressed == null ? colors.tertiaryLabel : colors.label,
                 ),
               ),
             ),
-            _BarAction(
-              label: 'Delete',
-              icon: NotesIcons.trash,
-              onPressed: enabled ? onDelete : null,
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _BarAction extends StatelessWidget {
-  const _BarAction({required this.label, required this.icon, required this.onPressed});
-
-  final String label;
-  final IconData icon;
-  final VoidCallback? onPressed;
+class _TrashExplanation extends StatelessWidget {
+  const _TrashExplanation();
 
   @override
-  Widget build(BuildContext context) {
-    final colors = NotesColors.of(context);
-    final color = onPressed == null ? colors.tertiaryLabel : colors.label;
-    return Semantics(
-      button: true,
-      label: label,
-      child: PressScale(
-        onPressed: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 20, color: color),
-              Text(label, style: NotesText.caption.copyWith(color: color)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 8),
+    child: Text(
+      'Deleted notes are removed from your device after 30 days. '
+      'You can recover or permanently delete them.',
+      style: NotesText.footnote.copyWith(color: NotesColors.of(context).secondaryLabel),
+    ),
+  );
 }
 
 class _EmptyState extends StatelessWidget {

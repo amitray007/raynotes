@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../app.dart';
 import '../data/models.dart';
 import '../data/note_content.dart';
 import 'editor/markdown.dart';
@@ -40,6 +43,69 @@ Future<void> shareNote(BuildContext context, Note note, {bool unlocked = false})
   await shareNoteAs(context, note, format);
 }
 
+/// Exports the selected notes together as one file.
+Future<bool> exportNotes(BuildContext context, List<Note> notes) async {
+  final store = AppScope.of(context).store;
+  final format = await showActionMenu<ShareFormat>(
+    context,
+    title: 'Export As',
+    actions: shareFormats,
+  );
+  if (format == null || !context.mounted) return false;
+
+  final current = <Note>[];
+  for (final note in notes) {
+    final latest = await store.note(note.id);
+    if (latest != null && latest.visible) current.add(latest);
+  }
+  if (!context.mounted || current.isEmpty) return false;
+  if (current.any((note) => note.locked)) {
+    showToast(context, 'Unlock Selected Notes to Export');
+    return false;
+  }
+
+  final file = await buildNotesExport(current, format);
+  if (!context.mounted) return false;
+  return _shareFile(file.name, file.mimeType, file.bytes);
+}
+
+/// Encodes a set of readable notes as one file for the system share sheet.
+Future<({String name, String mimeType, Uint8List bytes})> buildNotesExport(
+  List<Note> notes,
+  ShareFormat format,
+) async {
+  if (notes.isEmpty || notes.any((note) => note.locked)) {
+    throw ArgumentError('Export requires at least one readable note');
+  }
+  final documents = notes.map((note) => note.document);
+  final name = notes.length == 1 ? fileNameFor(notes.single.title) : 'Selected Notes';
+  final (extension, mimeType) = switch (format) {
+    ShareFormat.text => ('txt', 'text/plain'),
+    ShareFormat.markdown => ('md', 'text/markdown'),
+    ShareFormat.pdf => ('pdf', 'application/pdf'),
+  };
+  final bytes = switch (format) {
+    ShareFormat.text => utf8.encode(
+      documents.map((doc) => readNoteText(doc).plainText).join('\n\n'),
+    ),
+    ShareFormat.markdown => utf8.encode(documents.map(noteToMarkdown).join('\n\n---\n\n')),
+    ShareFormat.pdf => await noteToPdf(_combineDocuments(documents)),
+  };
+  return (name: '$name.$extension', mimeType: mimeType, bytes: bytes);
+}
+
+Map<String, Object?> _combineDocuments(Iterable<Map<String, Object?>> documents) => {
+  'document': {
+    'type': 'page',
+    'children': [
+      for (final (index, doc) in documents.indexed) ...[
+        if (index > 0) {'type': 'divider', 'data': <String, Object?>{}},
+        if (doc['document'] case {'children': final List children}) ...children,
+      ],
+    ],
+  },
+};
+
 /// Shares [note] as [format], for a menu that already asked for it.
 Future<void> shareNoteAs(BuildContext context, Note note, ShareFormat format) async {
   switch (format) {
@@ -68,22 +134,31 @@ Future<void> _sharePdf(BuildContext context, Note note) async {
   try {
     await pdf.loadLibrary();
     final bytes = await pdf.noteToPdf(note.document);
-    if (kIsWeb) {
-      await FilePicker.platform.saveFile(dialogTitle: 'Save PDF', fileName: name, bytes: bytes);
-    } else {
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile.fromData(bytes, mimeType: 'application/pdf', name: name)],
-          fileNameOverrides: [name],
-          subject: note.title,
-        ),
-      );
-    }
+    await _shareFile(name, 'application/pdf', bytes, subject: note.title);
   } catch (_) {
     if (context.mounted) {
       await showNotice(context, title: 'Couldn’t Make PDF');
     }
   }
+}
+
+Future<bool> _shareFile(String name, String mimeType, Uint8List bytes, {String? subject}) async {
+  if (kIsWeb) {
+    await FilePicker.platform.saveFile(
+      dialogTitle: mimeType == 'application/pdf' ? 'Save PDF' : 'Save File',
+      fileName: name,
+      bytes: bytes,
+    );
+    return true;
+  }
+  final result = await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile.fromData(bytes, mimeType: mimeType, name: name)],
+      fileNameOverrides: [name],
+      subject: subject ?? name,
+    ),
+  );
+  return result.status != ShareResultStatus.dismissed;
 }
 
 /// A file name from a note title: no path or reserved characters.

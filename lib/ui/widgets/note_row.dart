@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
+import 'package:appflowy_editor/appflowy_editor.dart' as editor;
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show Material, MaterialType;
+import 'package:flutter/material.dart' show Material;
+import 'package:flutter/services.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -11,9 +12,77 @@ import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
 import '../../theme/tokens.dart';
+import '../editor/collapsible.dart';
+import '../editor/editor_style.dart';
 import 'glass.dart';
 
 const _rowHeight = 80.0;
+
+/// A lazy inset card section. Each row keeps its own repaint boundary.
+class NoteSliver extends StatelessWidget {
+  const NoteSliver({super.key, required this.notes, required this.rowBuilder});
+
+  final List<Note> notes;
+  final Widget Function(Note note) rowBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final indices = {for (final (index, note) in notes.indexed) note.id: index};
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+      sliver: SliverFixedExtentList(
+        itemExtent: _rowHeight,
+        delegate: SliverChildBuilderDelegate(
+          (context, index) => _NoteCard(
+            key: ValueKey(notes[index].id),
+            first: index == 0,
+            last: index == notes.length - 1,
+            child: rowBuilder(notes[index]),
+          ),
+          childCount: notes.length,
+          addAutomaticKeepAlives: false,
+          findChildIndexCallback: (key) => indices[(key as ValueKey<String>).value],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoteCard extends StatelessWidget {
+  const _NoteCard({super.key, required this.first, required this.last, required this.child});
+
+  final bool first;
+  final bool last;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = Radius.circular(NotesMetrics.groupRadius);
+    final card = first
+        ? child
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              child,
+              Positioned(
+                top: 0,
+                left: 20,
+                right: 0,
+                height: 0.5,
+                child: IgnorePointer(child: ColoredBox(color: NotesColors.of(context).separator)),
+              ),
+            ],
+          );
+    if (!first && !last) return card;
+    return ClipRRect(
+      borderRadius: BorderRadius.vertical(
+        top: first ? radius : Radius.zero,
+        bottom: last ? radius : Radius.zero,
+      ),
+      child: card,
+    );
+  }
+}
 
 /// One swipe action: a round colored button with a caption, as in iOS 26+.
 class SwipeAction {
@@ -43,6 +112,7 @@ class NoteRow extends StatefulWidget {
     this.trailingActions = const [],
     this.selected,
     this.now,
+    this.highlight = '',
   });
 
   final Note note;
@@ -57,6 +127,7 @@ class NoteRow extends StatefulWidget {
   /// Null outside selection mode; otherwise whether this row is picked.
   final bool? selected;
   final DateTime? now;
+  final String highlight;
 
   @override
   State<NoteRow> createState() => _NoteRowState();
@@ -64,6 +135,18 @@ class NoteRow extends StatefulWidget {
 
 class _NoteRowState extends State<NoteRow> {
   bool _pressed = false;
+  late String? _image = _imageOf(widget.note);
+
+  @override
+  void didUpdateWidget(NoteRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.note.document, widget.note.document) ||
+        oldWidget.note.locked != widget.note.locked) {
+      _image = _imageOf(widget.note);
+    }
+  }
+
+  String? _imageOf(Note note) => note.locked ? null : firstImage(note.document);
 
   @override
   Widget build(BuildContext context) {
@@ -79,12 +162,12 @@ class _NoteRowState extends State<NoteRow> {
         duration: const Duration(milliseconds: 150),
         height: _rowHeight,
         color: _pressed ? colors.cellPressed : colors.cell,
-        padding: EdgeInsets.fromLTRB(selecting ? 12 : 20, 0, 16, 0),
+        padding: EdgeInsets.fromLTRB(selecting ? 16 : 28, 0, 20, 0),
         child: Row(
           children: [
             if (selecting) ...[
               _SelectCircle(selected: widget.selected!),
-              const SizedBox(width: 12),
+              const SizedBox(width: 26),
             ],
             Expanded(child: _text(colors)),
             ..._thumbnail(),
@@ -97,7 +180,7 @@ class _NoteRowState extends State<NoteRow> {
         : lg.GlassContextMenu(
             longPressDuration: const Duration(milliseconds: 450),
             originSlotColor: colors.groupedBackground,
-            previewBorderRadius: 20,
+            previewBorderRadius: NotesMetrics.groupRadius,
             previewBuilder: (context) => _NotePreview(note: widget.note),
             actions: widget.menuActions,
             child: content,
@@ -122,8 +205,8 @@ class _NoteRowState extends State<NoteRow> {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          note.title.isEmpty ? 'New Note' : note.title,
+        Text.rich(
+          _title(colors),
           style: NotesText.headline.copyWith(color: colors.label),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -171,8 +254,29 @@ class _NoteRowState extends State<NoteRow> {
     );
   }
 
+  TextSpan _title(NotesColors colors) {
+    final title = widget.note.title.isEmpty ? 'New Note' : widget.note.title;
+    final query = widget.highlight.toLowerCase();
+    if (query.isEmpty) return TextSpan(text: title);
+    final folded = title.toLowerCase();
+    if (folded.length != title.length) return TextSpan(text: title);
+    final start = folded.indexOf(query);
+    if (start == -1) return TextSpan(text: title);
+    final end = min(title.length, start + query.length);
+    return TextSpan(
+      children: [
+        TextSpan(text: title.substring(0, start)),
+        TextSpan(
+          text: title.substring(start, end),
+          style: TextStyle(backgroundColor: colors.accent, color: const Color(0xFF000000)),
+        ),
+        TextSpan(text: title.substring(end)),
+      ],
+    );
+  }
+
   List<Widget> _thumbnail() {
-    final base64 = firstImage(widget.note.document);
+    final base64 = _image;
     if (base64 == null) return const [];
     return [
       const SizedBox(width: 12),
@@ -233,15 +337,29 @@ class _Thumbnail extends StatelessWidget {
   final String noteKey;
   final String base64;
 
-  static final _cache = <String, Uint8List>{};
+  static final _cache = <String, ({String base64, Uint8List bytes})>{};
+  static const _size = 56.0;
+  static const _maxBytes = 8 * 1024 * 1024;
+  static int _cacheBytes = 0;
 
   Uint8List? _bytes() {
-    final cached = _cache[noteKey];
-    if (cached != null) return cached;
+    final cached = _cache.remove(noteKey);
+    if (cached != null) {
+      if (cached.base64 == base64) {
+        _cache[noteKey] = cached;
+        return cached.bytes;
+      }
+      _cacheBytes -= cached.bytes.length;
+    }
     try {
-      final bytes = base64Decode(base64);
-      if (_cache.length > 64) _cache.remove(_cache.keys.first);
-      return _cache[noteKey] = bytes;
+      final bytes = base64Decode(base64.substring(base64.indexOf(',') + 1));
+      if (bytes.length > _maxBytes) return bytes;
+      while (_cache.length >= 64 || _cacheBytes + bytes.length > _maxBytes) {
+        _cacheBytes -= _cache.remove(_cache.keys.first)!.bytes.length;
+      }
+      _cache[noteKey] = (base64: base64, bytes: bytes);
+      _cacheBytes += bytes.length;
+      return bytes;
     } on FormatException {
       return null;
     }
@@ -251,14 +369,20 @@ class _Thumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final bytes = _bytes();
     if (bytes == null) return const SizedBox.shrink();
+    final decodeSize = (_size * MediaQuery.devicePixelRatioOf(context)).round();
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.memory(
-        bytes,
-        width: 40,
-        height: 40,
+      child: Image(
+        image: ResizeImage(
+          MemoryImage(bytes),
+          width: decodeSize,
+          height: decodeSize,
+          policy: ResizeImagePolicy.fit,
+        ),
+        width: _size,
+        height: _size,
         fit: BoxFit.cover,
-        cacheWidth: 120,
+        errorBuilder: (_, _, _) => const SizedBox.square(dimension: _size),
         gaplessPlayback: true,
       ),
     );
@@ -289,47 +413,65 @@ class _SelectCircle extends StatelessWidget {
   }
 }
 
-/// The lifted card of the long-press menu: the title and the first lines.
-class _NotePreview extends StatelessWidget {
+/// The lifted card uses the editor's read-only block renderers.
+class _NotePreview extends StatefulWidget {
   const _NotePreview({required this.note});
 
   final Note note;
 
   @override
+  State<_NotePreview> createState() => _NotePreviewState();
+}
+
+class _NotePreviewState extends State<_NotePreview> {
+  late final editor.EditorState? _editor = widget.note.locked
+      ? null
+      : editor.EditorState(
+          document: editor.Document.fromJson(Map<String, dynamic>.from(widget.note.document)),
+        );
+
+  @override
+  void dispose() {
+    _editor?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    final lines = note.plainText.split('\n');
-    final body = note.locked ? 'This note is locked.' : lines.skip(1).join('\n').trim();
+    final media = MediaQuery.of(context);
+    final height = media.size.height - media.padding.vertical;
+    final state = _editor;
+    final scale = widget.note.textSize.scale;
     return Material(
-      type: MaterialType.transparency,
-      child: Container(
-        width: min(MediaQuery.sizeOf(context).width - 48, 340),
-        constraints: const BoxConstraints(maxHeight: 300),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: colors.cell, borderRadius: BorderRadius.circular(20)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              note.title.isEmpty ? 'New Note' : note.title,
-              style: NotesText.title3.copyWith(color: colors.label),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (body.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Flexible(
+      color: colors.editorBackground,
+      child: SizedBox(
+        width: media.size.width - 2 * NotesMetrics.gutter,
+        height: min(height * 0.55, max(96, height - 270)),
+        child: state == null
+            ? Padding(
+                padding: const EdgeInsets.all(20),
                 child: Text(
-                  body,
-                  style: NotesText.body.copyWith(color: colors.label),
-                  maxLines: 10,
-                  overflow: TextOverflow.fade,
+                  widget.note.title.isEmpty ? 'Locked Note' : widget.note.title,
+                  style: NotesText.title3.copyWith(color: colors.label),
+                ),
+              )
+            : ExcludeFocus(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: editor.AppFlowyEditor(
+                    editorState: state,
+                    editable: false,
+                    editorStyle: notesEditorStyle(colors, scale: scale),
+                    blockComponentBuilders: notesBlockBuilders(
+                      colors,
+                      scale: scale,
+                      readOnly: true,
+                    ),
+                    blockWrapper: collapsibleBlockWrapper(state),
+                  ),
                 ),
               ),
-            ],
-          ],
-        ),
       ),
     );
   }

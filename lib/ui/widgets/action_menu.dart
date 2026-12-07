@@ -110,7 +110,7 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       lg.GlassMenuItem(
         title: action.label,
         subtitle: action.subtitle,
-        height: 42,
+        height: action.subtitle == null ? 42 : 60,
         enablePressScale: false,
         icon: action.icon == null ? null : Icon(action.icon),
         isDestructive: action.destructive,

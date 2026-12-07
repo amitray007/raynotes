@@ -20,6 +20,23 @@ class ChromeBarController extends NavigatorObserver {
   /// The bar of the top page, or null when that page has none.
   final spec = ValueNotifier<ChromeBarSpec?>(null);
 
+  /// The modal search layer replaces the fixed bar while it is on screen.
+  final searching = ValueNotifier(false);
+  Route<dynamic>? _searchRoute;
+
+  bool beginSearch(Route<dynamic> route) {
+    if (_searchRoute != null) return false;
+    _searchRoute = route;
+    searching.value = true;
+    return true;
+  }
+
+  void endSearch(Route<dynamic> route) {
+    if (!identical(_searchRoute, route)) return;
+    _searchRoute = null;
+    searching.value = false;
+  }
+
   int _hiders = 0;
 
   /// True while a page shows its own bottom bar in place of this one.
@@ -75,7 +92,8 @@ class _HideChromeBarState extends State<HideChromeBar> {
     if (widget.active == _applied) return;
     _applied = widget.active;
     // The bar listens to this value while the tree builds.
-    WidgetsBinding.instance.addPostFrameCallback((_) => chromeBar.hide(_applied));
+    final applied = _applied;
+    WidgetsBinding.instance.addPostFrameCallback((_) => chromeBar.hide(applied));
   }
 
   @override
@@ -118,10 +136,10 @@ class ChromeBarHost extends StatelessWidget {
           right: NotesMetrics.gutter,
           bottom: bottom,
           child: ListenableBuilder(
-            listenable: Listenable.merge([chromeBar.spec, chromeBar.hidden]),
+            listenable: Listenable.merge([chromeBar.spec, chromeBar.hidden, chromeBar.searching]),
             builder: (context, _) {
               final spec = chromeBar.spec.value;
-              final visible = spec != null && !chromeBar.hidden.value;
+              final visible = spec != null && !chromeBar.hidden.value && !chromeBar.searching.value;
               return IgnorePointer(
                 ignoring: !visible,
                 child: TweenAnimationBuilder<double>(

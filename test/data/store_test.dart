@@ -122,6 +122,22 @@ void main() {
     expect(stored.updatedAt, 3000);
   });
 
+  test('locking from a snapshot preserves a concurrent edit in the same millisecond', () async {
+    final original = await store.createNote(document: noteDocumentFromLines(['Original']));
+    await store.updateDocument(original.id, noteDocumentFromLines(['Latest']));
+    final saved = await store.saveLocked(
+      original.id,
+      const {'data': 'sealed'},
+      original.title,
+      edited: false,
+      expected: original,
+    );
+    expect(saved, isNull);
+    final latest = (await store.note(original.id))!;
+    expect(latest.title, 'Latest');
+    expect(latest.locked, isFalse);
+  });
+
   test('a record without editedAt falls back to updatedAt', () async {
     final json = (await store.createNote()).toJson()
       ..remove('editedAt')

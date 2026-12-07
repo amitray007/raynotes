@@ -1,0 +1,187 @@
+import 'dart:convert';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/app.dart';
+import 'package:raynotes/data/note_content.dart';
+import 'package:raynotes/data/note_lock.dart';
+import 'package:raynotes/data/preferences.dart';
+import 'package:raynotes/data/store.dart';
+import 'package:raynotes/sync/sync_engine.dart';
+import 'package:raynotes/ui/note_sharing.dart';
+import 'package:raynotes/ui/search_screen.dart';
+import 'package:raynotes/ui/widgets/glass.dart';
+import 'package:raynotes/ui/widgets/note_row.dart';
+import 'package:sembast/sembast_memory.dart' show newDatabaseFactoryMemory;
+
+Finder _icon(String label) =>
+    find.byWidgetPredicate((widget) => widget is GlassIconButton && widget.label == label);
+
+Future<NotesStore> _launch(WidgetTester tester) async {
+  final (db, store) = (await tester.runAsync(() async {
+    final db = await newDatabaseFactoryMemory().openDatabase('list.db');
+    final store = await NotesStore.open(db);
+    await store.setReduceTransparency(true);
+    await store.createNote(document: noteDocumentFromLines(['Trip Photos', 'Pack bags #travel']));
+    await store.createNote(document: noteDocumentFromLines(['Trip Budget', 'Book the hotel']));
+    await store.createNote(document: noteDocumentFromLines(['Groceries', 'Get milk']));
+    return (db, store);
+  }))!;
+  final locker = NoteLocker(iterations: 1)..setPassword('test-notes-password');
+  final sync = SyncEngine(store);
+  addTearDown(() async {
+    sync.dispose();
+    locker.dispose();
+    await db.close();
+  });
+  await tester.pumpWidget(RaynotesApp(store: store, sync: sync, locker: locker));
+  await tester.pumpAndSettle();
+  return store;
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('search opens in place, follows the keyboard, and updates its headers', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, find.text('Search').hitTestable());
+    final search = find.byType(SearchScreen);
+    final cards = find.descendant(of: search, matching: find.byType(NoteRow));
+    expect(search, findsOneWidget);
+    expect(find.text('Recent Notes'), findsOneWidget);
+    expect(cards, findsNWidgets(3));
+    expect(tester.getSize(cards.first).height, 80);
+
+    final close = _icon('Close Search');
+    expect(tester.getSize(close), const Size.square(48));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pumpAndSettle();
+    expect(tester.getBottomRight(close).dy, closeTo(844 - 320 - 8, 0.01));
+
+    final field = find.byType(CupertinoSearchTextField);
+    await tester.enterText(field, 'Trip');
+    await tester.pumpAndSettle();
+    expect(find.text('Notes'), findsWidgets);
+    expect(find.text('2 Found'), findsOneWidget);
+    expect(cards, findsNWidgets(2));
+
+    await tester.enterText(field, '#trav');
+    await tester.pumpAndSettle();
+    expect(find.text('1 Found'), findsOneWidget);
+    expect(tester.widget<NoteRow>(cards).note.title, 'Trip Photos');
+
+    await tester.enterText(field, 'zzzz');
+    await tester.pumpAndSettle();
+    expect(find.text('No result found'), findsOneWidget);
+    expect(cards, findsNothing);
+
+    await _tap(tester, close);
+    expect(find.byType(SearchScreen), findsNothing);
+    expect(find.text('All Notes'), findsWidgets);
+  });
+
+  testWidgets('selection offers export and lock for only the selected notes', (tester) async {
+    final store = await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, _icon('More'));
+    expect(find.text('Import Markdown…'), findsNothing);
+    await _tap(tester, find.text('Select Notes'));
+    await _tap(tester, find.text('Trip Photos'));
+    await _tap(tester, find.text('Trip Budget'));
+    expect(find.text('2 Selected'), findsWidgets);
+    expect(tester.widget<GlassIconButton>(_icon('Done')).icon, CupertinoIcons.checkmark);
+    expect(find.text('Move'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+
+    await _tap(tester, _icon('More'));
+    await _tap(tester, find.text('Export'));
+    expect(find.text('Export As'), findsOneWidget);
+    expect(find.text('Markdown'), findsOneWidget);
+    expect(find.text('Text'), findsOneWidget);
+    expect(find.text('PDF'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('2 Selected'), findsWidgets);
+
+    await _tap(tester, _icon('More'));
+    await _tap(tester, find.text('Lock'));
+    final notes = (await tester.runAsync(() => store.watchNotes().first))!;
+    expect(
+      notes.where((note) => note.locked).map((note) => note.title),
+      unorderedEquals(['Trip Photos', 'Trip Budget']),
+    );
+    expect(find.text('2 Selected'), findsNothing);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+  });
+
+  test('exports the selected notes as one file in each format', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('export.db');
+    addTearDown(db.close);
+    final store = await NotesStore.open(db);
+    final photos = await store.createNote(
+      document: noteDocumentFromLines(['Trip Photos', 'Pack bags']),
+    );
+    final budget = await store.createNote(
+      document: noteDocumentFromLines(['Trip Budget', 'Book hotel']),
+    );
+    await store.createNote(document: noteDocumentFromLines(['Groceries']));
+
+    final file = await buildNotesExport([photos, budget], ShareFormat.markdown);
+    expect(file.name, 'Selected Notes.md');
+    expect(file.mimeType, 'text/markdown');
+    final text = utf8.decode(file.bytes);
+    expect(text, contains('Trip Photos'));
+    expect(text, contains('Trip Budget'));
+    expect(text, isNot(contains('Groceries')));
+
+    final plain = await buildNotesExport([photos, budget], ShareFormat.text);
+    expect(plain.name, 'Selected Notes.txt');
+    expect(utf8.decode(plain.bytes), 'Trip Photos\nPack bags\n\nTrip Budget\nBook hotel');
+
+    final pdf = await buildNotesExport([photos, budget], ShareFormat.pdf);
+    expect(pdf.name, 'Selected Notes.pdf');
+    expect(ascii.decode(pdf.bytes.take(4).toList()), '%PDF');
+  });
+
+  testWidgets('an edit keeps the other row widgets in place', (tester) async {
+    final store = await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    final before = {
+      for (final row in tester.widgetList<NoteRow>(find.byType(NoteRow))) row.note.title: row,
+    };
+    await tester.runAsync(
+      () => store.updateDocument(
+        before['Trip Photos']!.note.id,
+        noteDocumentFromLines(['Edited Photos', 'Pack bags #travel']),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final after = {
+      for (final row in tester.widgetList<NoteRow>(find.byType(NoteRow))) row.note.title: row,
+    };
+    expect(after['Edited Photos'], isNotNull);
+    expect(after['Trip Budget'], same(before['Trip Budget']));
+    expect(after['Groceries'], same(before['Groceries']));
+  });
+
+  testWidgets('empty Recently Deleted shows its retention and bottom bar', (tester) async {
+    await _launch(tester);
+    await _tap(tester, find.text('Recently Deleted').first);
+    expect(find.text('No Notes'), findsWidgets);
+    expect(find.textContaining('after 30 days'), findsOneWidget);
+    expect(find.text('Search').hitTestable(), findsOneWidget);
+    expect(_icon('New Note'), findsOneWidget);
+  });
+}

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
 
@@ -228,9 +230,18 @@ class NotesStore {
     Map<String, Object?> lock,
     String title, {
     bool edited = true,
+    Note? expected,
   }) => _update(
     id,
     edited: edited,
+    where: expected == null
+        ? null
+        : (note) =>
+              note.visible &&
+              !note.locked &&
+              note.updatedAt == expected.updatedAt &&
+              note.title == expected.title &&
+              jsonEncode(note.document) == jsonEncode(expected.document),
     (note) => note.copyWith(
       lock: () => lock,
       document: noteDocumentFromLines([title]),
@@ -511,13 +522,20 @@ class NotesStore {
   Future<Note?> _editContent(String id, Note Function(Note) change) =>
       _update(id, change, edited: true);
 
-  Future<Note?> _update(String id, Note Function(Note) change, {bool edited = false}) async {
+  Future<Note?> _update(
+    String id,
+    Note Function(Note) change, {
+    bool edited = false,
+    bool Function(Note)? where,
+  }) async {
     Note? updated;
     await _db.transaction((txn) async {
       final json = await _notes.record(id).get(txn);
       if (json == null) return;
+      final note = Note.fromJson(json);
+      if (where != null && !where(note)) return;
       final now = _now();
-      updated = change(Note.fromJson(json)).copyWith(updatedAt: now, editedAt: edited ? now : null);
+      updated = change(note).copyWith(updatedAt: now, editedAt: edited ? now : null);
       await _putNote(updated!, txn);
     });
     return updated;
