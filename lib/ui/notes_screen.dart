@@ -34,6 +34,10 @@ class TrashScope extends NotesScope {
   const TrashScope();
 }
 
+class PinnedScope extends NotesScope {
+  const PinnedScope();
+}
+
 class TagScope extends NotesScope {
   const TagScope(this.tag);
   final String tag;
@@ -58,6 +62,7 @@ class _NotesScreenState extends State<NotesScreen> {
     FolderScope(:final folder) => folder.name,
     AllNotesScope() => 'All Notes',
     TrashScope() => 'Recently Deleted',
+    PinnedScope() => 'Pinned',
     TagScope(:final tag) => '#$tag',
   };
 
@@ -65,6 +70,12 @@ class _NotesScreenState extends State<NotesScreen> {
     FolderScope(:final folder) => store.watchNotes(folderId: folder.id),
     AllNotesScope() => store.watchNotes(),
     TrashScope() => store.watchNotes(trash: true),
+    PinnedScope() => store.watchNotes().map(
+      (n) => [
+        for (final x in n)
+          if (x.pinned) x,
+      ],
+    ),
     TagScope(:final tag) => store.watchNotes(tag: tag),
   };
 
