@@ -7,6 +7,7 @@ import 'data/preferences.dart';
 import 'data/store.dart';
 import 'sync/sync_engine.dart';
 import 'theme/tokens.dart';
+import 'ui/app_lock.dart';
 import 'ui/folders_screen.dart';
 import 'ui/shortcuts.dart';
 
@@ -64,7 +65,10 @@ class RaynotesApp extends StatelessWidget {
                 value: _systemBars(Theme.of(context).brightness),
                 child: _GlassTheming(
                   store: store,
-                  child: AppShortcuts(navigator: _navigator, child: child!),
+                  child: AppLockGate(
+                    store: store,
+                    child: AppShortcuts(navigator: _navigator, child: child!),
+                  ),
                 ),
               ),
               home: const FoldersScreen(),

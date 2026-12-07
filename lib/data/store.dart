@@ -277,6 +277,54 @@ class NotesStore {
     return _notesWhere(_db, (n) => n.visible && n.plainText.toLowerCase().contains(needle));
   }
 
+  // Backup
+
+  /// Every folder, removed ones included, for a backup.
+  Future<List<Folder>> allFolders() async =>
+      (await _folders.find(_db)).map((r) => Folder.fromJson(r.value)).toList();
+
+  /// Every note that still holds content, Recently Deleted included.
+  Future<List<Note>> allNotes() => _notesWhere(_db, (n) => !n.purged);
+
+  /// The meta entries whose key starts with [prefix], such as the `pref.` settings.
+  Future<Map<String, Object?>> metaEntries(String prefix) async => {
+    for (final r in await _meta.find(
+      _db,
+      finder: Finder(filter: Filter.custom((r) => (r.key as String).startsWith(prefix))),
+    ))
+      r.key: r.value,
+  };
+
+  /// Adds records from a backup. For an id the store already holds, the newer
+  /// `updatedAt` wins. Imported records become pending, so sync sends them.
+  /// Settings fill only the keys not set yet. Returns how many records changed.
+  Future<int> mergeBackup({
+    required Iterable<Folder> folders,
+    required Iterable<Note> notes,
+    Map<String, Object?> settings = const {},
+  }) async {
+    var changed = 0;
+    await _db.transaction((txn) async {
+      for (final folder in folders) {
+        final local = await _folders.record(folder.id).get(txn);
+        if (local != null && (local['updatedAt'] as int) >= folder.updatedAt) continue;
+        await _putFolder(folder, txn);
+        changed++;
+      }
+      for (final note in notes) {
+        final local = await _notes.record(note.id).get(txn);
+        if (local != null && (local['updatedAt'] as int) >= note.updatedAt) continue;
+        await _putNote(note, txn);
+        changed++;
+      }
+      for (final entry in settings.entries) {
+        if (await _meta.record(entry.key).exists(txn)) continue;
+        await _meta.record(entry.key).put(txn, entry.value);
+      }
+    });
+    return changed;
+  }
+
   // Settings and sync state
 
   Future<T?> readMeta<T>(String key) async => await _meta.record(key).get(_db) as T?;

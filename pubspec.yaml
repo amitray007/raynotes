@@ -28,6 +28,8 @@ dependencies:
   uuid: ^4.6.0
   liquid_glass_widgets: ^1.25.3
   package_info_plus: ^9.0.1
+  file_picker: ^10.3.10
+  local_auth: ^3.0.2
 
 dev_dependencies:
   flutter_test:
@@ -36,6 +38,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon.png
   fonts:
     - family: Inter
       fonts:
