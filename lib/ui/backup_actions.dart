@@ -1,3 +1,4 @@
+import 'dart:async' show DeferredLoadException;
 import 'dart:convert';
 
 import 'package:flutter/cupertino.dart';
@@ -6,7 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../app.dart';
-import '../data/backup.dart';
+import '../data/backup.dart' deferred as backup;
 import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
 
@@ -15,11 +16,12 @@ import 'widgets/dialogs.dart';
 Future<void> exportBackup(BuildContext context) async {
   final scope = AppScope.of(context);
   final now = DateTime.now();
-  final bytes = Uint8List.fromList(utf8.encode(await createBackup(scope.store, now: now)));
   try {
+    await backup.loadLibrary();
+    final bytes = Uint8List.fromList(utf8.encode(await backup.createBackup(scope.store, now: now)));
     final path = await FilePicker.platform.saveFile(
       dialogTitle: 'Export Backup',
-      fileName: backupFileName(now),
+      fileName: backup.backupFileName(now),
       bytes: bytes,
     );
     if (context.mounted && (kIsWeb || path != null)) showToast(context, 'Backup Saved');
@@ -46,11 +48,14 @@ Future<void> importBackup(BuildContext context) async {
   if (bytes == null || !context.mounted) return;
   if (!await _confirmImport(context)) return;
   try {
-    final changed = await restoreBackup(scope.store, utf8.decode(bytes));
+    await backup.loadLibrary();
+    final changed = await backup.restoreBackup(scope.store, utf8.decode(bytes));
     scope.sync.noteLocalChange();
     if (context.mounted) {
       showToast(context, changed == 0 ? 'Already Up to Date' : 'Backup Imported');
     }
+  } on DeferredLoadException {
+    if (context.mounted) showToast(context, 'Couldn’t Load Backup Import');
   } on FormatException catch (e) {
     if (context.mounted) await showNotice(context, title: 'Couldn’t Import', message: e.message);
   }

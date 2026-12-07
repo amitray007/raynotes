@@ -20,7 +20,7 @@ import 'widgets/action_menu.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/inset_group.dart';
 import 'storage_screen.dart';
-import 'user_guide_screen.dart';
+import 'user_guide_screen.dart' deferred as guide;
 import 'widgets/notes_page.dart';
 
 const _sortLabels = {
@@ -126,7 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             header: const SectionHeader(title: 'Help'),
             separatorIndent: 16,
             children: [
-              ListRow(title: 'User Guide', onTap: () => _open(const UserGuideScreen())),
+              ListRow(title: 'User Guide', onTap: _openGuide),
               ListRow(
                 title: 'Send Feedback',
                 onTap: () => safeLaunchUrl('https://github.com/amitray007/raynotes/issues'),
@@ -278,6 +278,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
       },
     );
+  }
+
+  Future<void> _openGuide() async {
+    try {
+      await guide.loadLibrary();
+    } catch (_) {
+      if (mounted) showToast(context, 'Couldn’t Load User Guide');
+      return;
+    }
+    if (mounted) _open(guide.UserGuideScreen());
   }
 
   void _open(Widget screen) =>

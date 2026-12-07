@@ -7,7 +7,7 @@ import 'package:share_plus/share_plus.dart';
 import '../data/models.dart';
 import '../data/note_content.dart';
 import 'editor/markdown.dart';
-import 'editor/pdf_export.dart';
+import 'editor/pdf_export.dart' deferred as pdf;
 import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
 
@@ -66,7 +66,8 @@ Future<void> _shareText(BuildContext context, Note note, String text, String cop
 Future<void> _sharePdf(BuildContext context, Note note) async {
   final name = '${fileNameFor(note.title)}.pdf';
   try {
-    final bytes = await noteToPdf(note.document);
+    await pdf.loadLibrary();
+    final bytes = await pdf.noteToPdf(note.document);
     if (kIsWeb) {
       await FilePicker.platform.saveFile(dialogTitle: 'Save PDF', fileName: name, bytes: bytes);
     } else {

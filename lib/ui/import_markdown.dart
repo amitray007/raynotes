@@ -5,7 +5,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../app.dart';
 import '../data/store.dart';
-import 'editor/markdown_import.dart';
+import 'editor/markdown_import.dart' deferred as markdown;
 import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
 
@@ -28,14 +28,20 @@ Future<void> importMarkdownFiles(BuildContext context, {String? folderId}) async
     return;
   }
   final files = picked?.files.where((f) => f.bytes != null) ?? const <PlatformFile>[];
+  if (files.isEmpty) return;
+  try {
+    await markdown.loadLibrary();
+  } catch (_) {
+    if (context.mounted) showToast(context, 'Couldn’t Load Markdown Import');
+    return;
+  }
   for (final file in files) {
     final text = utf8.decode(file.bytes!, allowMalformed: true);
     await scope.store.createNote(
       folderId: folderId ?? defaultFolderId,
-      document: markdownToNote(text),
+      document: markdown.markdownToNote(text),
     );
   }
-  if (files.isEmpty) return;
   scope.sync.noteLocalChange();
   if (!context.mounted) return;
   showToast(context, files.length == 1 ? 'Note Imported' : '${files.length} Notes Imported');

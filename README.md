@@ -45,9 +45,16 @@ themselves.
 
 ## Install
 
-Each `v*` tag builds a signed APK and a web build and attaches them to a
-[GitHub release](https://github.com/amitray007/raynotes/releases). Download the APK on the phone
-and open it to install. A later release installs over it and keeps the notes.
+Open the [latest release](https://github.com/amitray007/raynotes/releases/latest) on your Android phone.
+Choose the signed APK for your device and open it to install.
+
+| Device | APK file ending |
+| --- | --- |
+| 64-bit ARM (most phones) | `-arm64-v8a.apk` |
+| 32-bit ARM | `-armeabi-v7a.apk` |
+| Other or unknown | `raynotes-v<version>.apk` (universal) |
+
+Installing a later release keeps your notes. The same release includes the web app as a ZIP.
 
 To cut a release, set `version` in `pubspec.yaml`, merge it, then push a tag such as `v0.1.0`.
 The release workflow signs with the key in the `RAYNOTES_KEYSTORE_BASE64` and
