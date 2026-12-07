@@ -9,11 +9,13 @@ import 'package:uuid/uuid.dart';
 import 'folder_tree.dart';
 import 'models.dart';
 import 'note_content.dart';
+import 'preferences.dart' show defaultMathResultsKey;
 import 'sync_record.dart';
 
 /// Every device creates the default folder with this id, so sync never
 /// duplicates it.
 const defaultFolderId = 'notes';
+const _welcomeKey = 'device.welcome';
 const notePasswordCheckKey = 'lock.passwordCheck';
 const trashRetention = Duration(days: 30);
 
@@ -312,25 +314,50 @@ class NotesStore {
   }
 
   Future<Note> createNote({String folderId = defaultFolderId, Map<String, Object?>? document}) =>
-      _db.transaction((txn) async {
-        final now = _now();
-        final doc = document ?? emptyNoteDocument();
-        final text = readNoteText(doc);
-        final note = Note(
-          id: _uuid.v4(),
-          folderId: await _liveDestination(folderId, txn),
-          document: doc,
-          title: text.title,
-          preview: text.preview,
-          plainText: text.plainText,
-          tags: text.tags,
-          createdAt: now,
-          updatedAt: now,
-          editedAt: now,
-        );
-        await _putNote(note, txn);
-        return note;
-      });
+      _db.transaction((txn) => _createNote(txn, folderId, document ?? emptyNoteDocument()));
+
+  Future<Note> _createNote(Transaction txn, String folderId, Map<String, Object?> document) async {
+    final now = _now();
+    final text = readNoteText(document);
+    final math = await _meta.record(defaultMathResultsKey).get(txn);
+    final note = Note(
+      id: _uuid.v4(),
+      folderId: await _liveDestination(folderId, txn),
+      document: document,
+      title: text.title,
+      preview: text.preview,
+      plainText: text.plainText,
+      tags: text.tags,
+      createdAt: now,
+      updatedAt: now,
+      editedAt: now,
+      mathResults: MathResults.values.asNameMap()[math] ?? MathResults.suggest,
+    );
+    await _putNote(note, txn);
+    return note;
+  }
+
+  Future<bool> welcomeNeeded() async => await readMeta<String>(_welcomeKey) != 'complete';
+
+  /// Seeds the welcome note and records its creation together, so quitting
+  /// during onboarding can show the page again without creating another note.
+  Future<bool> prepareWelcome(Map<String, Object?> document) => _db.transaction((txn) async {
+    switch (await _meta.record(_welcomeKey).get(txn)) {
+      case 'complete':
+        return false;
+      case 'pending':
+        return true;
+    }
+    if ((await _notes.findKeys(txn, finder: Finder(limit: 1))).isNotEmpty) {
+      await _meta.record(_welcomeKey).put(txn, 'complete');
+      return false;
+    }
+    await _createNote(txn, defaultFolderId, document);
+    await _meta.record(_welcomeKey).put(txn, 'pending');
+    return true;
+  });
+
+  Future<void> completeWelcome() => writeMeta(_welcomeKey, 'complete');
 
   /// Copies a note into its folder under the same title, as Notes does.
   Future<Note?> duplicateNote(String id) async {
@@ -355,6 +382,7 @@ class NotesStore {
       font: copy.font,
       attachmentView: copy.attachmentView,
       mathResults: copy.mathResults,
+      pageBackground: copy.pageBackground,
     );
     await _putNote(created);
     return created;
@@ -546,6 +574,7 @@ class NotesStore {
     NoteFont? font,
     AttachmentView? attachmentView,
     MathResults? mathResults,
+    PageBackground? pageBackground,
   }) => _update(
     id,
     (n) => n.copyWith(
@@ -554,6 +583,7 @@ class NotesStore {
       font: font,
       attachmentView: attachmentView,
       mathResults: mathResults,
+      pageBackground: pageBackground,
     ),
   );
 
@@ -582,6 +612,25 @@ class NotesStore {
   Future<void> trashNote(String id) =>
       _update(id, (n) => n.copyWith(deletedAt: () => _now(), pinned: false));
 
+  /// Moves the selected live notes to Recently Deleted in one transaction.
+  Future<void> trashSelectedNotes(Set<String> ids) => _db.transaction((txn) async {
+    final now = _now();
+    for (final id in ids) {
+      final json = await _notes.record(id).get(txn);
+      if (json == null) continue;
+      final note = Note.fromJson(json);
+      if (!note.visible) continue;
+      await _putNote(
+        note.copyWith(
+          deletedAt: () => now,
+          updatedAt: _nextVersion(now, note.updatedAt),
+          pinned: false,
+        ),
+        txn,
+      );
+    }
+  });
+
   Future<void> restoreNote(String id) => _db.transaction((txn) async {
     final json = await _notes.record(id).get(txn);
     if (json == null) return;
@@ -606,6 +655,7 @@ class NotesStore {
 
   Note _purgedNote(Note note) => note.copyWith(
     purged: true,
+    pageBackground: PageBackground.none,
     trashRootId: () => null,
     lock: () => null,
     document: const {},

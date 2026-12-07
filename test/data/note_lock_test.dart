@@ -90,6 +90,20 @@ void main() {
     expect(await store.anyLockedNote(), isNull);
   });
 
+  test('locking a note seals its cover along with its content', () async {
+    final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('cover'));
+    final document = noteDocumentFromLines(['Trip']);
+    (document['document'] as Map)['data'] = {pageCoverAttribute: 'QUJDREVGR0g='};
+    final note = await store.createNote(document: document);
+    final a = locker()..setPassword('pw');
+    addTearDown(a.dispose);
+    final key = await a.newKey();
+    final envelope = await a.seal(document, key);
+    final locked = (await store.saveLocked(note.id, envelope, 'Trip'))!;
+    expect(readPageCover(locked.document), isNull);
+    expect(readPageCover((await a.open(locked.lock!, key))!), 'QUJDREVGR0g=');
+  });
+
   test('changing the password re-seals every locked note', () async {
     final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('pw'));
     final a = locker()..setPassword('old');

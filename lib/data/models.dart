@@ -123,6 +123,7 @@ class Note {
     this.font = NoteFont.inter,
     this.attachmentView = AttachmentView.large,
     this.mathResults = MathResults.suggest,
+    this.pageBackground = PageBackground.none,
   });
 
   final String id;
@@ -161,6 +162,7 @@ class Note {
   final NoteFont font;
   final AttachmentView attachmentView;
   final MathResults mathResults;
+  final PageBackground pageBackground;
 
   bool get locked => lock != null;
 
@@ -186,6 +188,7 @@ class Note {
     NoteFont? font,
     AttachmentView? attachmentView,
     MathResults? mathResults,
+    PageBackground? pageBackground,
   }) => Note(
     id: id,
     folderId: folderId ?? this.folderId,
@@ -207,6 +210,7 @@ class Note {
     font: font ?? this.font,
     attachmentView: attachmentView ?? this.attachmentView,
     mathResults: mathResults ?? this.mathResults,
+    pageBackground: pageBackground ?? this.pageBackground,
   );
 
   Map<String, Object?> toJson() => {
@@ -230,6 +234,7 @@ class Note {
     if (font != NoteFont.inter) 'font': font.name,
     if (attachmentView != AttachmentView.large) 'attachmentView': attachmentView.name,
     if (mathResults != MathResults.suggest) 'mathResults': mathResults.name,
+    if (pageBackground != PageBackground.none) 'pageBackground': pageBackground.name,
   };
 
   factory Note.fromJson(Map<String, Object?> json) => Note(
@@ -254,6 +259,8 @@ class Note {
     attachmentView:
         AttachmentView.values.asNameMap()[json['attachmentView']] ?? AttachmentView.large,
     mathResults: MathResults.values.asNameMap()[json['mathResults']] ?? MathResults.suggest,
+    pageBackground:
+        PageBackground.values.asNameMap()[json['pageBackground']] ?? PageBackground.none,
   );
 }
 
@@ -289,7 +296,20 @@ enum AttachmentView {
   final String label;
 }
 
+enum PageBackground {
+  none('None'),
+  cream('Cream'),
+  rose('Rose'),
+  sage('Sage'),
+  blue('Blue');
+
+  const PageBackground(this.label);
+
+  final String label;
+}
+
 enum MathResults {
+  insert('Insert Results'),
   suggest('Suggest Result'),
   off('Off');
 

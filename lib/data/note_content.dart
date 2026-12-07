@@ -67,6 +67,28 @@ NoteOverview readNoteOverview(Map<String, Object?> document) {
 
 const attachmentBlockType = 'attachment';
 
+/// The cover is stored inside the editable document so Note Lock seals it.
+const pageCoverAttribute = 'raynotesPageCover';
+
+String? readPageCover(Map<String, Object?> document) => switch (document['document']) {
+  {'data': {pageCoverAttribute: final String cover}} => cover,
+  _ => null,
+};
+
+Iterable<String> notePhotos(Object? node) sync* {
+  if (node is! Map) return;
+  final data = node['data'];
+  if (node['type'] == 'image' && data is Map && data['url'] is String) {
+    yield data['url'] as String;
+  }
+  final children = node['children'];
+  if (children is List) {
+    for (final child in children) {
+      yield* notePhotos(child);
+    }
+  }
+}
+
 /// Attachments travel with the document as base64, like photos. The UI can
 /// use the name and size without decoding bytes until the file is opened.
 class NoteAttachment {

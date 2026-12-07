@@ -4,8 +4,10 @@ import '../app.dart';
 import '../data/backup.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
-import 'note_actions.dart' show showToast;
+import 'note_actions.dart' show openNote, showToast;
+import 'widgets/action_menu.dart';
 import 'widgets/dialogs.dart';
+import 'widgets/glass.dart';
 import 'widgets/inset_group.dart';
 import 'widgets/notes_page.dart';
 
@@ -13,6 +15,16 @@ String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+enum _StorageSort {
+  size('Size'),
+  date('Date Edited'),
+  title('Title');
+
+  const _StorageSort(this.label);
+
+  final String label;
 }
 
 /// Counts and sizes of what Raynotes keeps on this device.
@@ -26,6 +38,11 @@ class StorageScreen extends StatefulWidget {
 class _StorageScreenState extends State<StorageScreen> {
   StorageUsage? _usage;
   NotesStore? _store;
+  var _sort = _StorageSort.size;
+  List<NoteStorage> _ordered = const [];
+  var _selecting = false;
+  var _deleting = false;
+  final _selected = <String>{};
 
   @override
   void didChangeDependencies() {
@@ -38,7 +55,14 @@ class _StorageScreenState extends State<StorageScreen> {
 
   Future<void> _measure() async {
     final usage = await measureStorage(_store!);
-    if (mounted) setState(() => _usage = usage);
+    if (!mounted) return;
+    setState(() {
+      _usage = usage;
+      _reorder();
+      if (_selected.isNotEmpty) {
+        _selected.retainAll(usage.noteSizes.where((note) => !note.inTrash).map((note) => note.id));
+      }
+    });
   }
 
   Future<void> _empty() async {
@@ -56,12 +80,100 @@ class _StorageScreenState extends State<StorageScreen> {
     if (mounted) showToast(context, 'Recently Deleted Emptied');
   }
 
+  void _finishSelection() => setState(() {
+    _selecting = false;
+    _selected.clear();
+  });
+
+  void _select(String id) => setState(() {
+    if (!_selected.remove(id)) _selected.add(id);
+  });
+
+  Future<void> _trashSelected() async {
+    final scope = AppScope.of(context);
+    final ids = Set<String>.of(_selected);
+    final ok = await confirmDestructive(
+      context,
+      title: 'Move ${ids.length} ${ids.length == 1 ? "Note" : "Notes"} to Recently Deleted?',
+      message: 'You can recover these notes for 30 days.',
+      actionLabel: 'Move',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      await scope.store.trashSelectedNotes(ids);
+      scope.sync.noteLocalChange();
+      if (!mounted) return;
+      _finishSelection();
+      await _measure();
+    } catch (_) {
+      if (mounted) await showNotice(context, title: 'Couldn’t Move Notes');
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  void _reorder() {
+    _ordered = [...?_usage?.noteSizes]
+      ..sort((a, b) {
+        final order = switch (_sort) {
+          _StorageSort.size => b.bytes.compareTo(a.bytes),
+          _StorageSort.date => b.editedAt.compareTo(a.editedAt),
+          _StorageSort.title => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        };
+        return order == 0 ? a.id.compareTo(b.id) : order;
+      });
+  }
+
+  Widget _storageMenu(bool canSelect) => ActionMenu<String>(
+    actions: [
+      if (canSelect)
+        const MenuAction('select', 'Select Notes', icon: CupertinoIcons.checkmark_circle),
+      MenuAction(
+        'sort',
+        'Sort By',
+        icon: CupertinoIcons.sort_down,
+        submenu: [
+          for (final sort in _StorageSort.values)
+            MenuAction(sort.name, sort.label, checked: _sort == sort),
+        ],
+      ),
+    ],
+    onSelected: (option) => setState(() {
+      if (option == 'select') {
+        _selecting = true;
+      } else {
+        _sort = _StorageSort.values.byName(option);
+        _reorder();
+      }
+    }),
+    builder: (_, open) => GlassIconButton(icon: NotesIcons.more, label: 'More', onPressed: open),
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final usage = _usage;
+    final notes = _ordered;
     return NotesPage(
       title: 'Storage',
+      subtitle: _selecting ? '${_selected.length} Selected' : null,
+      trailing: [
+        if (_selecting)
+          GlassTextButton(label: 'Done', onPressed: _finishSelection)
+        else if (notes.isNotEmpty)
+          _storageMenu(notes.any((note) => !note.inTrash)),
+      ],
+      bottomBar: _selecting && _selected.isNotEmpty
+          ? Align(
+              alignment: Alignment.centerRight,
+              child: GlassIconButton(
+                icon: NotesIcons.trash,
+                label: 'Move Selected to Recently Deleted',
+                onPressed: _deleting ? null : _trashSelected,
+              ),
+            )
+          : null,
       slivers: [
         SliverToBoxAdapter(
           child: InsetGroup(
@@ -123,7 +235,7 @@ class _StorageScreenState extends State<StorageScreen> {
             ],
           ),
         ),
-        if (usage != null && usage.noteSizes.isNotEmpty) ...[
+        if (notes.isNotEmpty) ...[
           const SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverToBoxAdapter(child: SectionHeader(title: 'Notes')),
@@ -131,20 +243,37 @@ class _StorageScreenState extends State<StorageScreen> {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
             sliver: SliverList.builder(
-              itemCount: usage.noteSizes.length,
+              itemCount: notes.length,
               itemBuilder: (_, i) {
-                final note = usage.noteSizes[i];
+                final note = notes[i];
+                final selectable = _selecting && !note.inTrash;
+                final selected = _selected.contains(note.id);
                 return ClipRRect(
                   borderRadius: BorderRadius.vertical(
                     top: i == 0 ? const Radius.circular(24) : Radius.zero,
-                    bottom: i == usage.noteSizes.length - 1
-                        ? const Radius.circular(24)
-                        : Radius.zero,
+                    bottom: i == notes.length - 1 ? const Radius.circular(24) : Radius.zero,
                   ),
-                  child: ListRow(
-                    title: note.title.isEmpty ? 'New Note' : note.title,
-                    value: formatBytes(note.bytes),
-                    chevron: false,
+                  child: Semantics(
+                    selected: selectable ? selected : null,
+                    child: ListRow(
+                      title: note.title.isEmpty ? 'New Note' : note.title,
+                      subtitle: note.inTrash ? 'Recently Deleted' : null,
+                      value: formatBytes(note.bytes),
+                      icon: !selectable
+                          ? null
+                          : selected
+                          ? CupertinoIcons.checkmark_circle_fill
+                          : CupertinoIcons.circle,
+                      chevron: !_selecting && !note.inTrash,
+                      onTap: note.inTrash
+                          ? null
+                          : selectable
+                          ? () => _select(note.id)
+                          : () async {
+                              await openNote(context, note.id);
+                              if (mounted) await _measure();
+                            },
+                    ),
                   ),
                 );
               },

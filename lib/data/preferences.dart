@@ -49,6 +49,17 @@ enum CheckedSort {
   final String label;
 }
 
+enum BackupSchedule {
+  off('Off', null),
+  daily('Daily', Duration(days: 1)),
+  weekly('Weekly', Duration(days: 7));
+
+  const BackupSchedule(this.label, this.interval);
+
+  final String label;
+  final Duration? interval;
+}
+
 extension ThemeModeLabel on ThemeMode {
   String get label => switch (this) {
     ThemeMode.system => 'System',
@@ -64,6 +75,8 @@ const _reduceTransparencyKey = 'pref.reduceTransparency';
 const _adaptiveGlassKey = 'device.adaptiveGlassFrosted';
 const _sortOrderKey = 'pref.sortOrder';
 const _checkedSortKey = 'pref.checkedSort';
+const defaultMathResultsKey = 'pref.mathResults';
+const _backupScheduleKey = 'backup.schedule';
 const _appLockKey = 'pref.appLock';
 const _appLockDelayKey = 'pref.appLockDelay';
 const _themeModeKey = 'pref.themeMode';
@@ -116,6 +129,19 @@ extension Preferences on NotesStore {
           .map((name) => _enumFrom(SortDirection.values, name, SortDirection.natural));
 
   Future<void> setSortOrder(SortDirection order) => writeMeta(_sortOrderKey, order.name);
+
+  Stream<MathResults> watchDefaultMathResults() =>
+      watchMeta<String>(defaultMathResultsKey)
+          .map((value) => _enumFrom(MathResults.values, value, MathResults.suggest));
+
+  Future<void> setDefaultMathResults(MathResults value) =>
+      writeMeta(defaultMathResultsKey, value.name);
+
+  Stream<BackupSchedule> watchBackupSchedule() =>
+      watchMeta<String>(_backupScheduleKey)
+          .map((value) => _enumFrom(BackupSchedule.values, value, BackupSchedule.off));
+
+  Future<void> setBackupSchedule(BackupSchedule value) => writeMeta(_backupScheduleKey, value.name);
 
   Stream<CheckedSort> watchCheckedSort() =>
       watchMeta<String>(_checkedSortKey)

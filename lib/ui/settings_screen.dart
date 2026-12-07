@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../data/preferences.dart';
 import 'widgets/notes_page.dart';
 import 'settings/appearance.dart';
+import 'settings/backup_page.dart';
 import 'settings/details.dart';
 import 'settings/lock_pages.dart';
 import 'settings/page.dart';
@@ -60,6 +61,16 @@ class SettingsScreen extends StatelessWidget {
                 CheckedSort.manual,
                 {for (final v in CheckedSort.values) v: v.label},
                 store.setCheckedSort,
+              ),
+              _preference(
+                'Math Results',
+                CupertinoIcons.equal_circle_fill,
+                const Color(0xff6188e4),
+                store.watchDefaultMathResults,
+                MathResults.suggest,
+                {for (final value in MathResults.values) value: value.label},
+                store.setDefaultMathResults,
+                footer: 'Applies to new notes. Change the setting for a note in its More menu.',
               ),
             ],
           ),
@@ -134,15 +145,16 @@ class SettingsScreen extends StatelessWidget {
     Stream<T> Function() watch,
     T initial,
     Map<T, String> options,
-    ValueChanged<T> set,
-  ) => StreamBuilder<T>(
+    ValueChanged<T> set, {
+    String? footer,
+  }) => StreamBuilder<T>(
     stream: watch(),
     initialData: initial,
     builder: (_, snap) => DestinationRow(
       title,
       icon,
       color,
-      SelectionPage(title, watch, snap.requireData, options, set),
+      SelectionPage(title, watch, snap.requireData, options, set, footer: footer),
       value: options[snap.data],
     ),
   );

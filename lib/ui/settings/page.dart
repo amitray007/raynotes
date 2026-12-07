@@ -87,14 +87,17 @@ class ChoiceGroup<T> extends StatelessWidget {
     required this.current,
     required this.options,
     required this.onChanged,
+    this.footer,
     super.key,
   });
   final T current;
   final Map<T, String> options;
   final ValueChanged<T> onChanged;
+  final String? footer;
   @override
   Widget build(BuildContext context) => InsetGroup(
     separatorIndent: 16,
+    footer: footer,
     children: [
       for (final option in options.entries)
         Semantics(
@@ -119,6 +122,7 @@ class SelectionPage<T> extends StatelessWidget {
     this.initial,
     this.options,
     this.onChanged, {
+    this.footer,
     super.key,
   });
   final String title;
@@ -126,13 +130,18 @@ class SelectionPage<T> extends StatelessWidget {
   final T initial;
   final Map<T, String> options;
   final ValueChanged<T> onChanged;
+  final String? footer;
   @override
   Widget build(BuildContext context) => SettingsPage(title, [
     StreamBuilder<T>(
       stream: watch(),
       initialData: initial,
-      builder: (_, snap) =>
-          ChoiceGroup(current: snap.requireData, options: options, onChanged: onChanged),
+      builder: (_, snap) => ChoiceGroup(
+        current: snap.requireData,
+        options: options,
+        onChanged: onChanged,
+        footer: footer,
+      ),
     ),
   ]);
 }

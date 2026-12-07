@@ -1,47 +1,13 @@
 import 'package:appflowy_editor/appflowy_editor.dart' show safeLaunchUrl;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show LicensePage, Theme;
-import 'package:intl/intl.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-import '../../app.dart';
 import '../../theme/tokens.dart';
-import '../backup_actions.dart';
-import '../import_markdown.dart';
 import '../note_actions.dart' show showToast;
 import '../user_guide_screen.dart' deferred as guide;
 import '../widgets/inset_group.dart';
 import 'page.dart';
-
-class BackupPage extends StatelessWidget {
-  const BackupPage({super.key});
-  @override
-  Widget build(BuildContext context) => SettingsPage('Backup', [
-    InsetGroup(
-      header: const SectionHeader(title: 'Local Backup'),
-      separatorIndent: 16,
-      children: [
-        StreamBuilder(
-          stream: AppScope.of(context).store.watchMeta<int>('backup.lastExport'),
-          builder: (_, snap) => ListRow(
-            title: 'Last Export',
-            value: snap.data == null
-                ? 'Never'
-                : DateFormat.yMMMd().add_jm().format(
-                    DateTime.fromMillisecondsSinceEpoch(snap.data!),
-                  ),
-            chevron: false,
-          ),
-        ),
-        ListRow(title: 'Export Backup', onTap: () => exportBackup(context)),
-        ListRow(title: 'Import Backup', onTap: () => importBackup(context)),
-      ],
-    ),
-    InsetGroup(
-      children: [ListRow(title: 'Import Markdown…', onTap: () => importMarkdownFiles(context))],
-    ),
-  ]);
-}
 
 class HelpGroup extends StatelessWidget {
   const HelpGroup({super.key});
@@ -54,11 +20,6 @@ class HelpGroup extends StatelessWidget {
         title: 'User Guide',
         leading: const SettingsIcon(CupertinoIcons.book_fill, Color(0xff565ed3)),
         onTap: () => _openGuide(context),
-      ),
-      ListRow(
-        title: 'Send Feedback',
-        leading: const SettingsIcon(CupertinoIcons.envelope_fill, Color(0xff2488f8)),
-        onTap: () => safeLaunchUrl('https://github.com/amitray007/raynotes/issues'),
       ),
     ],
   );
@@ -74,26 +35,96 @@ Future<void> _openGuide(BuildContext context) async {
   if (context.mounted) openSettingsPage(context, guide.UserGuideScreen());
 }
 
-class AboutPage extends StatelessWidget {
+const _repository = 'https://github.com/amitray007/raynotes';
+
+class AboutPage extends StatefulWidget {
   const AboutPage({super.key});
+
   @override
-  Widget build(BuildContext context) => SettingsPage('About', [
-    InsetGroup(
-      separatorIndent: 16,
-      children: [
-        FutureBuilder(
-          future: PackageInfo.fromPlatform(),
-          builder: (_, info) =>
-              ListRow(title: 'Version', value: info.data?.version, chevron: false),
+  State<AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends State<AboutPage> {
+  late final _info = PackageInfo.fromPlatform();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return SettingsPage('About', [
+      Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 26),
+        child: Column(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Image.asset('assets/icon.png', width: 80, height: 80),
+            ),
+            const SizedBox(height: 12),
+            Text('Raynotes', style: NotesText.title1.copyWith(color: colors.label)),
+            FutureBuilder(
+              future: _info,
+              builder: (_, info) {
+                final version = info.data?.version;
+                return Text(
+                  version == null ? 'Version unavailable' : 'Version $version',
+                  style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
+                );
+              },
+            ),
+          ],
         ),
-        const ListRow(title: 'Storage', value: 'On this device', chevron: false),
-        const ListRow(title: 'Sync', value: 'Cloudflare R2', chevron: false),
-        const ListRow(title: 'Font', value: 'Inter', chevron: false),
-        const DestinationRow(
-          'Licenses',
-          CupertinoIcons.doc_text_fill,
-          Color(0xff75808e),
-          _Licenses(),
+      ),
+      InsetGroup(
+        children: [
+          ListRow(
+            title: 'What’s New',
+            leading: const SettingsIcon(CupertinoIcons.sparkles, Color(0xffbd8e18)),
+            onTap: () => safeLaunchUrl('$_repository/releases'),
+          ),
+        ],
+      ),
+      InsetGroup(
+        header: const SectionHeader(title: 'Contact'),
+        children: [
+          ListRow(
+            title: 'Send Feedback',
+            leading: const SettingsIcon(CupertinoIcons.envelope_fill, Color(0xff2488f8)),
+            onTap: () => safeLaunchUrl('$_repository/issues'),
+          ),
+          ListRow(
+            title: 'Source Code',
+            leading: const SettingsIcon(
+              CupertinoIcons.chevron_left_slash_chevron_right,
+              Color(0xff565ed3),
+            ),
+            onTap: () => safeLaunchUrl(_repository),
+          ),
+        ],
+      ),
+      const InsetGroup(
+        header: SectionHeader(title: 'Legal'),
+        children: [
+          DestinationRow('Privacy', CupertinoIcons.lock_shield_fill, Color(0xff565ed3), _Privacy()),
+          DestinationRow('Licenses', CupertinoIcons.doc_text_fill, Color(0xff75808e), _Licenses()),
+        ],
+      ),
+    ]);
+  }
+}
+
+class _Privacy extends StatelessWidget {
+  const _Privacy();
+
+  @override
+  Widget build(BuildContext context) => SettingsPage('Privacy', [
+    InsetGroup(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            'Raynotes stores notes on this device and syncs them to your configured storage when enabled.',
+            style: NotesText.body.copyWith(color: NotesColors.of(context).label),
+          ),
         ),
       ],
     ),

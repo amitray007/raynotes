@@ -36,7 +36,7 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
           if (!state.hasData) return const Center(child: CupertinoActivityIndicator());
           return InsetGroup(
             separatorIndent: 16,
-            footer: 'A forgotten password cannot be recovered.',
+            footer: 'If you forget your password, you’ll lose access to locked notes.',
             children: [
               if (!state.requireData) ...[
                 Padding(
@@ -101,57 +101,82 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
   }
 }
 
-class AppLockSettings extends StatelessWidget {
+class AppLockSettings extends StatefulWidget {
   const AppLockSettings({super.key});
+
+  @override
+  State<AppLockSettings> createState() => _AppLockSettingsState();
+}
+
+class _AppLockSettingsState extends State<AppLockSettings> {
+  bool _changing = false;
+
+  Future<void> _change(bool enable) async {
+    final store = AppScope.of(context).store;
+    setState(() => _changing = true);
+    try {
+      if (enable && !await deviceCanAuthenticate()) {
+        if (mounted) {
+          await showNotice(
+            context,
+            title: 'Set a Screen Lock',
+            message: 'Open your device settings and set a screen lock to use App Lock.',
+          );
+        }
+        return;
+      }
+      if (enable && !await authenticateDevice('Turn on App Lock')) return;
+      await store.setAppLock(enable);
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
+    final colors = NotesColors.of(context);
     return SettingsPage('App Lock', [
       StreamBuilder(
         stream: store.watchAppLock(),
-        initialData: false,
-        builder: (_, on) => InsetGroup(
-          separatorIndent: 16,
-          children: [
-            ListRow(
-              title: 'Require Unlock',
-              chevron: false,
-              trailing: CupertinoSwitch(
-                value: on.requireData,
-                activeTrackColor: NotesColors.of(context).accent,
-                onChanged: (value) async {
-                  if (value && !await deviceCanAuthenticate()) {
-                    if (context.mounted) {
-                      await showNotice(
-                        context,
-                        title: 'No Screen Lock',
-                        message: 'Set a screen lock in your device settings.',
-                      );
-                    }
-                    return;
-                  }
-                  if (value && !await authenticateDevice('Turn on App Lock')) return;
-                  await store.setAppLock(value);
-                },
+        builder: (_, snap) {
+          if (!snap.hasData) return const Center(child: CupertinoActivityIndicator());
+          final enabled = snap.requireData;
+          return InsetGroup(
+            separatorIndent: 16,
+            footer: 'App Lock uses your device’s biometrics or screen lock.',
+            children: [
+              ListRow(
+                title: 'App Lock',
+                value: enabled ? 'On' : 'Off',
+                leading: const SettingsIcon(CupertinoIcons.lock_shield_fill, Color(0xff2488f8)),
+                chevron: false,
               ),
-            ),
-            if (on.requireData)
-              StreamBuilder(
-                stream: store.watchAppLockDelay(),
-                initialData: AppLockDelay.immediately,
-                builder: (_, snap) => ListRow(
-                  title: 'Lock After',
-                  value: snap.requireData.label,
-                  onTap: () => openSettingsPage(
-                    context,
-                    SelectionPage('Lock After', store.watchAppLockDelay, snap.requireData, {
-                      for (final v in AppLockDelay.values) v: v.label,
-                    }, store.setAppLockDelay),
+              if (enabled)
+                StreamBuilder(
+                  stream: store.watchAppLockDelay(),
+                  initialData: AppLockDelay.immediately,
+                  builder: (_, snap) => ListRow(
+                    title: 'Lock After',
+                    value: snap.requireData.label,
+                    onTap: () => openSettingsPage(
+                      context,
+                      SelectionPage('Lock After', store.watchAppLockDelay, snap.requireData, {
+                        for (final v in AppLockDelay.values) v: v.label,
+                      }, store.setAppLockDelay),
+                    ),
                   ),
                 ),
+              ListRow(
+                title: enabled ? 'Turn Off App Lock' : 'Set Up App Lock',
+                titleColor: _changing ? colors.secondaryLabel : colors.accent,
+                chevron: false,
+                trailing: _changing ? const CupertinoActivityIndicator() : null,
+                onTap: _changing ? null : () => _change(!enabled),
               ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     ]);
   }

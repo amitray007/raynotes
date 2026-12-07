@@ -16,6 +16,8 @@ import 'ui/shortcuts.dart';
 
 final _navigator = GlobalKey<NavigatorState>();
 
+NavigatorState? get raynotesNavigator => _navigator.currentState;
+
 /// Gives every screen the store and the sync engine.
 class AppScope extends InheritedWidget {
   const AppScope({

@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
+
 import 'models.dart';
+import 'note_content.dart';
 import 'store.dart';
 
 const backupExtension = 'raynotes';
@@ -28,7 +31,7 @@ Future<String> createBackup(NotesStore store, {required DateTime now}) async {
         if (!e.key.startsWith('pref.appLock')) e.key: e.value,
     },
   };
-  return jsonEncode(backup);
+  return compute(jsonEncode, backup);
 }
 
 /// Reads a backup and merges it into [store]: by id, the newer version wins.
@@ -62,6 +65,8 @@ Future<int> restoreBackup(NotesStore store, String text) async {
   return store.mergeBackup(folders: folders, notes: notes, settings: settings);
 }
 
+typedef NoteStorage = ({String id, String title, int bytes, int editedAt, bool inTrash});
+
 /// Counts and sizes for the Storage page.
 class StorageUsage {
   const StorageUsage({
@@ -80,25 +85,32 @@ class StorageUsage {
   final int photoBytes;
   final int folders;
   final int deleted;
-  final List<({String title, int bytes})> noteSizes;
+  final List<NoteStorage> noteSizes;
 }
 
 Future<StorageUsage> measureStorage(NotesStore store) async {
   var notes = 0, noteBytes = 0, photos = 0, photoBytes = 0, deleted = 0;
-  final sizes = <({String title, int bytes})>[];
+  final sizes = <NoteStorage>[];
   for (final note in await store.allNotes()) {
     if (note.inTrash) deleted++;
     if (note.visible) notes++;
     var size = utf8.encode(jsonEncode(note.toJson())).length;
     var mediaBytes = 0;
-    for (final photo in _photos(note.document['document'])) {
+    final cover = readPageCover(note.document);
+    for (final photo in [?cover, ...notePhotos(note.document['document'])]) {
       photos++;
       mediaBytes += photo.length * 3 ~/ 4;
       size -= photo.length;
     }
     photoBytes += mediaBytes;
     noteBytes += size;
-    if (!note.purged) sizes.add((title: note.title, bytes: size + mediaBytes));
+    sizes.add((
+      id: note.id,
+      title: note.title,
+      bytes: size + mediaBytes,
+      editedAt: note.editedAt,
+      inTrash: note.inTrash,
+    ));
   }
   final folders = await store.allFolders();
   deleted += folders.where((f) => f.inTrash).length;
@@ -111,18 +123,4 @@ Future<StorageUsage> measureStorage(NotesStore store) async {
     deleted: deleted,
     noteSizes: sizes..sort((a, b) => b.bytes.compareTo(a.bytes)),
   );
-}
-
-Iterable<String> _photos(Object? node) sync* {
-  if (node is! Map) return;
-  final data = node['data'];
-  if (node['type'] == 'image' && data is Map && data['url'] is String) {
-    yield data['url'] as String;
-  }
-  final children = node['children'];
-  if (children is List) {
-    for (final child in children) {
-      yield* _photos(child);
-    }
-  }
 }

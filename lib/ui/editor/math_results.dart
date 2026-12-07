@@ -107,6 +107,46 @@ MathSuggestion? mathSuggestionAt(EditorState editor) {
   return result == null ? null : (node: node, caret: caret, input: input, result: result);
 }
 
+/// Insert on the typed "=" only. Cursor movement, paste, undo and redo
+/// do not run this shortcut.
+final insertMathResultEvent = CharacterShortcutEvent(
+  key: 'insert math result',
+  character: '=',
+  handler: (editor) async {
+    final selection = editor.selection;
+    if (selection == null || !selection.isCollapsed) return false;
+    final caret = selection.end;
+    if (caret.offset == 0 || caret.offset >= 120) return false;
+    final node = editor.getNodeAtPath(caret.path);
+    final delta = node?.delta;
+    if (node == null || delta == null || delta.length != caret.offset) return false;
+    final result = mathResult('${delta.toPlainText()}=');
+    if (result == null) return false;
+
+    final afterEquals = caret.copyWith(offset: caret.offset + 1);
+    await editor.apply(
+      editor.transaction
+        ..insertText(node, caret.offset, '=')
+        ..afterSelection = Selection.collapsed(afterEquals),
+      skipHistoryDebounce: true,
+    );
+    await _insertResult(editor, node, afterEquals, result);
+    return true;
+  },
+);
+
+Future<void> _insertResult(EditorState editor, Node node, Position caret, String result) {
+  final history = editor.undoManager.undoStack;
+  if (history.isNonEmpty) history.last.seal();
+  final text = ' $result';
+  return editor.apply(
+    editor.transaction
+      ..insertText(node, caret.offset, text)
+      ..afterSelection = Selection.collapsed(caret.copyWith(offset: caret.offset + text.length)),
+    skipHistoryDebounce: true,
+  );
+}
+
 class MathSuggestionOverlay extends StatefulWidget {
   const MathSuggestionOverlay({
     super.key,
@@ -185,13 +225,7 @@ class _MathSuggestionOverlayState extends State<MathSuggestionOverlay> {
     final editor = widget.editor;
     final previous = widget.suggestion;
     if (mathSuggestionAt(editor) != previous) return;
-    final text = ' ${previous.result}';
-    final transaction = editor.transaction
-      ..insertText(previous.node, previous.caret.offset, text)
-      ..afterSelection = Selection.collapsed(
-        previous.caret.copyWith(offset: previous.caret.offset + text.length),
-      );
-    editor.apply(transaction);
+    _insertResult(editor, previous.node, previous.caret, previous.result);
   }
 
   @override

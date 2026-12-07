@@ -48,7 +48,7 @@ Future<void> importBackup(BuildContext context) async {
   }
   final bytes = picked?.files.firstOrNull?.bytes;
   if (bytes == null || !context.mounted) return;
-  if (!await _confirmImport(context)) return;
+  if (!await confirmBackupMerge(context, action: 'Import')) return;
   try {
     await backup.loadLibrary();
     final changed = await backup.restoreBackup(scope.store, utf8.decode(bytes));
@@ -63,10 +63,10 @@ Future<void> importBackup(BuildContext context) async {
   }
 }
 
-Future<bool> _confirmImport(BuildContext context) async {
+Future<bool> confirmBackupMerge(BuildContext context, {required String action}) async {
   final result = await lg.GlassDialog.show<bool>(
     context: context,
-    title: 'Import Backup?',
+    title: '$action Backup?',
     message: 'This keeps the newest version of each note.',
     barrierDismissible: true,
     actions: [
@@ -75,7 +75,7 @@ Future<bool> _confirmImport(BuildContext context) async {
         onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
       ),
       lg.GlassDialogAction(
-        label: 'Import',
+        label: action,
         isPrimary: true,
         onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
       ),

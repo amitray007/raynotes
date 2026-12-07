@@ -477,8 +477,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final keyboard = media.viewInsets.bottom;
     final find = _find;
     final scale = effectiveNoteScale(note?.textSize ?? NoteTextSize.standard, _fontStep);
+    final background = pageBackgroundColor(context, note?.pageBackground ?? PageBackground.none);
     final page = Scaffold(
-      backgroundColor: colors.editorBackground,
+      backgroundColor: background,
       resizeToAvoidBottomInset: false,
       body: note == null
           ? const SizedBox.shrink()
@@ -517,6 +518,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           currentNoteId: widget.noteId,
                         ),
                       ),
+                      if (note.mathResults == MathResults.insert) insertMathResultEvent,
                       ...standardCharacterShortcutEvents,
                     ],
                     blockComponentBuilders: notesBlockBuilders(
@@ -536,14 +538,19 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       }
                       return _folds!.wrap(context, node: node, child: child);
                     },
-                    header: ValueListenableBuilder(
-                      valueListenable: _editedAt,
-                      builder: (context, date, _) => _DateLine(
-                        text: editorDate(date),
-                        readOnly: note.readOnly,
-                        top: media.padding.top + 64,
-                        colors: colors,
-                      ),
+                    header: Column(
+                      children: [
+                        ValueListenableBuilder(
+                          valueListenable: _editedAt,
+                          builder: (context, date, _) => _DateLine(
+                            text: editorDate(date),
+                            readOnly: note.readOnly,
+                            top: media.padding.top + 64,
+                            colors: colors,
+                          ),
+                        ),
+                        PageCoverHeader(root: editor.document.root),
+                      ],
                     ),
                     footer: Listener(
                       behavior: HitTestBehavior.opaque,
@@ -555,7 +562,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                     ),
                   ),
                 ),
-                _TopFade(height: media.padding.top + 64, color: colors.editorBackground),
+                _TopFade(height: media.padding.top + 64, color: background),
                 Positioned(
                   top: media.padding.top + 8,
                   left: NotesMetrics.gutter,
@@ -859,6 +866,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     NoteFont? font,
     AttachmentView? attachmentView,
     MathResults? mathResults,
+    PageBackground? pageBackground,
   }) async {
     await _save();
     final updated = await _scope.store.setNoteOptions(
@@ -868,6 +876,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       font: font,
       attachmentView: attachmentView,
       mathResults: mathResults,
+      pageBackground: pageBackground,
     );
     _scope.sync.noteLocalChange();
     if (mounted && updated != null) _applyNoteOptions(updated);
@@ -896,6 +905,26 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     });
   }
 
+  Future<void> _setPageCover() async {
+    final editor = _editor;
+    if (editor == null || _note?.readOnly == true) return;
+    final root = editor.document.root;
+    final cover = await choosePageCover(context, root);
+    if (!mounted || !identical(editor, _editor) || _note?.readOnly != false || cover == null) {
+      return;
+    }
+    if (root.attributes[pageCoverAttribute] == cover.photo) return;
+    final history = editor.undoManager.undoStack;
+    if (history.isNonEmpty) history.last.seal();
+    await editor.apply(
+      editor.transaction
+        ..updateNode(root, {pageCoverAttribute: cover.photo})
+        ..afterSelection = editor.selection,
+      skipHistoryDebounce: true,
+    );
+    await _save();
+  }
+
   Future<void> _duplicate() async {
     await _save();
     final copy = await _scope.store.duplicateNote(widget.noteId);
@@ -918,6 +947,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         _openFind();
       case 'overview':
         await showNoteOverview(context, _currentNote());
+      case 'pageCover':
+        await _setPageCover();
+      case _ when choice.startsWith('background:'):
+        await _setOptions(pageBackground: PageBackground.values.byName(choice.substring(11)));
       case 'readOnly':
         await _setOptions(readOnly: !note.readOnly);
       case 'duplicate':

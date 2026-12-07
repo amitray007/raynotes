@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/folder_tree.dart';
 import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
+import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/data/sync_record.dart';
 import 'package:sembast/sembast_memory.dart';
@@ -27,6 +28,55 @@ void main() {
     final folders = await store.folders();
     expect(folders.map((f) => f.id), [defaultFolderId]);
     expect(folders.single.name, 'Notes');
+  });
+
+  test('new notes inherit the math default and explicit note settings persist', () async {
+    final existing = await store.createNote();
+    await store.setDefaultMathResults(MathResults.insert);
+    final note = await store.createNote();
+    expect(note.mathResults, MathResults.insert);
+    expect((await store.note(existing.id))?.mathResults, MathResults.suggest);
+
+    await store.setNoteOptions(note.id, mathResults: MathResults.off);
+    await store.setDefaultMathResults(MathResults.suggest);
+    expect((await store.note(note.id))?.mathResults, MathResults.off);
+    expect((await store.duplicateNote(note.id))?.mathResults, MathResults.off);
+  });
+
+  test('page background survives reload, duplication, sync, and clearing', () async {
+    final old = await store.createNote();
+    expect(old.pageBackground, PageBackground.none);
+    clock.now += 1;
+    await store.setNoteOptions(old.id, pageBackground: PageBackground.sage);
+    final updated = (await store.note(old.id))!;
+    expect(updated.pageBackground, PageBackground.sage);
+    expect(updated.editedAt, old.editedAt);
+    expect(updated.updatedAt, greaterThan(old.updatedAt));
+    expect((await store.duplicateNote(old.id))?.pageBackground, PageBackground.sage);
+
+    final remote = await openStore(clock, 'remote');
+    await remote.applyRemote(await store.pendingChanges());
+    expect((await remote.note(old.id))?.pageBackground, PageBackground.sage);
+    await store.setNoteOptions(old.id, pageBackground: PageBackground.none);
+    await remote.applyRemote(await store.pendingChanges());
+    expect((await remote.note(old.id))?.pageBackground, PageBackground.none);
+  });
+
+  test('welcome seeds once across interrupted and completed setup', () async {
+    final welcome = noteDocumentFromLines(['Welcome to Raynotes', 'Tips']);
+    expect(await store.prepareWelcome(welcome), isTrue);
+    expect(await store.prepareWelcome(welcome), isTrue);
+    expect((await store.allNotes()).single.title, 'Welcome to Raynotes');
+    await store.completeWelcome();
+    expect(await store.welcomeNeeded(), isFalse);
+    expect(await store.prepareWelcome(welcome), isFalse);
+    expect(await store.allNotes(), hasLength(1));
+  });
+
+  test('welcome does not seed notes in an existing library', () async {
+    final old = await store.createNote();
+    expect(await store.prepareWelcome(noteDocumentFromLines(['Welcome'])), isFalse);
+    expect((await store.allNotes()).single.id, old.id);
   });
 
   test('custom folders round-trip and legacy folders use the default appearance', () {

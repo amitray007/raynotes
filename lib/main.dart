@@ -10,11 +10,13 @@ import 'app.dart';
 import 'bench/benchmark.dart';
 import 'data/database.dart';
 import 'data/demo_seed.dart';
+import 'data/local_backups.dart' deferred as backups;
 import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
 import 'platform/attachment_open.dart';
 import 'sync/sync_engine.dart';
+import 'ui/onboarding/welcome.dart' deferred as onboarding;
 
 Future<void> main() async {
   if (benchEnabled) {
@@ -57,9 +59,36 @@ Future<void> _launch(NotesStore store) async {
     afterFirstFrame(() async {
       unawaited(LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true));
       if (!benchEnabled && demoMode) await seedDemoNotes(store);
+      if (!benchEnabled && !demoMode) {
+        unawaited(_showWelcome(store, sync));
+        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+          unawaited(_startLocalBackups(store));
+        }
+      }
       await sync.start();
     }),
   );
+}
+
+Future<void> _showWelcome(NotesStore store, SyncEngine sync) async {
+  try {
+    if (!await store.welcomeNeeded()) return;
+    await onboarding.loadLibrary();
+    final navigator = raynotesNavigator;
+    if (navigator == null) return;
+    await onboarding.showWelcome(navigator, store, onSeeded: sync.noteLocalChange);
+  } catch (error) {
+    debugPrint('Couldn’t open Welcome: ${error.runtimeType}');
+  }
+}
+
+Future<void> _startLocalBackups(NotesStore store) async {
+  try {
+    await backups.loadLibrary();
+    backups.localBackups(store).startAutomatic();
+  } catch (error) {
+    debugPrint('Couldn’t start local backups: ${error.runtimeType}');
+  }
 }
 
 /// Queues work after the first framework frame, even if the page remains idle.
