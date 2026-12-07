@@ -213,16 +213,27 @@ class NotesStore {
   }
 
   Future<Note?> updateDocument(String id, Map<String, Object?> document) =>
-      _editContent(id, (note) {
-        final text = readNoteText(document);
-        return note.copyWith(
-          document: document,
-          title: text.title,
-          preview: text.preview,
-          plainText: text.plainText,
-          tags: text.tags,
-        );
-      });
+      _editContent(id, (note) => _withDocument(note, document));
+
+  /// Appends an external edit against the latest record, including its current permissions.
+  Future<Note?> editWritableDocument(
+    String id,
+    Map<String, Object?> Function(Map<String, Object?>) edit,
+  ) => _update(id, (note) {
+    if (!note.visible || note.locked || note.readOnly) return null;
+    return _withDocument(note, edit(note.document));
+  }, edited: true);
+
+  Note _withDocument(Note note, Map<String, Object?> document) {
+    final text = readNoteText(document);
+    return note.copyWith(
+      document: document,
+      title: text.title,
+      preview: text.preview,
+      plainText: text.plainText,
+      tags: text.tags,
+    );
+  }
 
   /// Stores a locked note: the envelope, and the title in the clear so lists
   /// and search can show it.
@@ -542,7 +553,7 @@ class NotesStore {
 
   Future<Note?> _update(
     String id,
-    Note Function(Note) change, {
+    Note? Function(Note) change, {
     bool edited = false,
     bool Function(Note)? where,
   }) async {
@@ -553,7 +564,9 @@ class NotesStore {
       final note = Note.fromJson(json);
       if (where != null && !where(note)) return;
       final now = _now();
-      updated = change(note).copyWith(updatedAt: now, editedAt: edited ? now : null);
+      final changed = change(note);
+      if (changed == null) return;
+      updated = changed.copyWith(updatedAt: now, editedAt: edited ? now : null);
       await _putNote(updated!, txn);
     });
     return updated;

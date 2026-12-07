@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cryptography_flutter/cryptography_flutter.dart';
 import 'package:flutter/services.dart';
@@ -32,6 +33,13 @@ void _launch(NotesStore store) {
   final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
-  runApp(RaynotesApp(store: store, sync: sync, locker: NoteLocker()));
+  runApp(
+    RaynotesApp(
+      store: store,
+      sync: sync,
+      locker: NoteLocker(),
+      androidEntries: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+    ),
+  );
   sync.start();
 }

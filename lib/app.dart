@@ -6,6 +6,7 @@ import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
 import 'sync/sync_engine.dart';
+import 'platform/android_entries.dart';
 import 'theme/tokens.dart';
 import 'ui/app_lock.dart';
 import 'ui/folders_screen.dart';
@@ -38,7 +39,15 @@ class AppScope extends InheritedWidget {
 }
 
 class RaynotesApp extends StatelessWidget {
-  const RaynotesApp({super.key, required this.store, required this.sync, required this.locker});
+  const RaynotesApp({
+    super.key,
+    required this.store,
+    required this.sync,
+    required this.locker,
+    this.androidEntries = false,
+  });
+
+  final bool androidEntries;
 
   final NotesStore store;
   final SyncEngine sync;
@@ -70,6 +79,14 @@ class RaynotesApp extends StatelessWidget {
                   store: store,
                   child: AppLockGate(
                     store: store,
+                    wrapChild: androidEntries
+                        ? (locked, child) => AndroidEntries(
+                            locked: locked,
+                            navigator: _navigator,
+                            store: store,
+                            child: child,
+                          )
+                        : null,
                     child: AppShortcuts(
                       navigator: _navigator,
                       child: ChromeBarHost(navigator: _navigator, child: child!),

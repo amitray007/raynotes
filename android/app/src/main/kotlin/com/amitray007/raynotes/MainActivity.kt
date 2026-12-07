@@ -1,5 +1,88 @@
 package com.amitray007.raynotes
 
+import android.content.Intent
+import android.os.Bundle
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.util.ArrayDeque
+import java.util.concurrent.Executors
 
-class MainActivity : FlutterFragmentActivity()
+class MainActivity : FlutterFragmentActivity() {
+    private val entries = ArrayDeque<Intent>()
+    private val reader = Executors.newSingleThreadExecutor()
+    private var channel: MethodChannel? = null
+    private var returnAfterWidgetUpdate = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            enqueue(intent)
+        } else {
+            @Suppress("DEPRECATION")
+            savedInstanceState?.getParcelableArrayList<Intent>("entries")?.let(entries::addAll)
+        }
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (entries.isNotEmpty()) outState.putParcelableArrayList("entries", ArrayList(entries))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        returnAfterWidgetUpdate = false
+        enqueue(intent)
+    }
+
+    private fun enqueue(intent: Intent) {
+        if (intent.action !in listOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE) &&
+            intent.component?.className != "$packageName.SystemEntry") return
+        entries.add(intent)
+        channel?.invokeMethod("entryAvailable", intent.action)
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "raynotes/android").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "nextEntry" -> {
+                        val next = entries.poll()
+                        if (next == null) result.success(null)
+                        else reader.execute {
+                            try {
+                                val entry = readEntry(this@MainActivity, next)
+                                runOnUiThread { result.success(entry) }
+                            } catch (e: Exception) {
+                                runOnUiThread { result.error("share", "Couldn’t read this share", null) }
+                            }
+                        }
+                    }
+                    "selections" -> result.success(NotesWidget.selections(this@MainActivity))
+                    "select" -> {
+                        val id = call.argument<Int>("widget")!!
+                        returnAfterWidgetUpdate = NotesWidget.select(this@MainActivity, id, call.argument<String>("id")!!)
+                        result.success(null)
+                    }
+                    "snapshot" -> {
+                        NotesWidget.publish(this@MainActivity, call.arguments as String)
+                        if (returnAfterWidgetUpdate && entries.isEmpty()) moveTaskToBack(true)
+                        returnAfterWidgetUpdate = false
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+        NotesWidget.onSelectionChange = { channel?.invokeMethod("selectionsChanged", null) }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        NotesWidget.onSelectionChange = null
+        channel?.setMethodCallHandler(null)
+        channel = null
+        reader.shutdown()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+}

@@ -30,10 +30,11 @@ Future<bool> deviceCanAuthenticate() async {
 /// Covers the app with [AppLockView] while App Lock is on and the app opened
 /// fresh or came back after the chosen delay. Does nothing on the web.
 class AppLockGate extends StatefulWidget {
-  const AppLockGate({super.key, required this.store, required this.child});
+  const AppLockGate({super.key, required this.store, required this.child, this.wrapChild});
 
   final NotesStore store;
   final Widget child;
+  final Widget Function(bool locked, Widget child)? wrapChild;
 
   @override
   State<AppLockGate> createState() => _AppLockGateState();
@@ -105,7 +106,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     return Stack(
       fit: StackFit.expand,
       children: [
-        widget.child,
+        widget.wrapChild?.call(_locked, widget.child) ?? widget.child,
         if (_locked) Positioned.fill(child: AppLockView(onUnlock: _unlock)),
       ],
     );
