@@ -279,11 +279,26 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     await command(_editor!);
   }
 
+  /// Rewrites the whole note, saves it and reloads the editor with it.
+  Future<void> _rewriteDocument(Map<String, Object?> Function(Map<String, Object?>) change) async {
+    final editor = _editor;
+    if (editor == null) return;
+    _saveTimer?.cancel();
+    _dirty = false;
+    final next = change(Map<String, Object?>.from(editor.document.toJson()));
+    final updated = await _scope.store.updateDocument(widget.noteId, next);
+    _scope.sync.noteLocalChange();
+    if (mounted && updated != null) _attach(updated);
+  }
+
   Future<void> _showMenu(Note note) async {
+    final checked = hasCheckedItems(_currentNote().document);
     final choice = await showActionMenu<String>(
       context,
       actions: [
         MenuAction('pin', note.pinned ? 'Unpin Note' : 'Pin Note'),
+        if (checked) const MenuAction('uncheck', 'Uncheck All'),
+        if (checked) const MenuAction('sortChecked', 'Move Checked to Bottom'),
         const MenuAction('move', 'Move'),
         const MenuAction('markdown', 'Copy as Markdown'),
         const MenuAction('delete', 'Delete', destructive: true),
@@ -295,6 +310,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         await togglePin(context, note);
         final updated = await _scope.store.note(note.id);
         if (mounted && updated != null) setState(() => _note = updated);
+      case 'uncheck':
+        await _rewriteDocument(uncheckAll);
+      case 'sortChecked':
+        await _rewriteDocument(moveCheckedToBottom);
       case 'move':
         await moveNoteToFolder(context, note);
       case 'markdown':

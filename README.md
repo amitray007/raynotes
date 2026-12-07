@@ -12,6 +12,7 @@ Notes live on the device and sync through your own Cloudflare R2 bucket.
 - Editor with Title, Heading, Subheading and Body styles, bold, italic, underline,
   strikethrough, highlight, lists, checklists, quotes, dividers and tables
 - Photos from the camera or gallery, with thumbnails in the note list
+- Uncheck All and Move Checked to Bottom for checklists
 - Copy a note as Markdown
 - Light and dark appearance, glass bars, and iOS page transitions on Android and web
 
