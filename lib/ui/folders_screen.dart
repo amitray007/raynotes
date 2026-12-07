@@ -684,12 +684,10 @@ class _FolderPreview extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: FolderGlyph(
-                    appearance: FolderAppearance(
-                      icon: folder.appearance.icon,
-                      emoji: folder.appearance.emoji,
-                      color: folder.appearance.color,
-                      background: true,
-                    ),
+                    appearance: folder.appearance,
+                    defaultTint: folder.appearance.background
+                        ? colors.accent
+                        : colors.tertiaryLabel,
                     size: 96,
                   ),
                 ),

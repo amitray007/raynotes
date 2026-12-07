@@ -172,12 +172,28 @@ class _FolderEditorState extends State<_FolderEditor> {
         onBack: _customizing ? () => _customize(false) : null,
         done: ValueListenableBuilder(
           valueListenable: _name,
-          builder: (context, value, _) => GlassIconButton(
-            icon: NotesIcons.done,
-            label: 'Done',
-            filled: value.text.trim().isNotEmpty,
-            onPressed: value.text.trim().isEmpty ? null : _submit,
-          ),
+          builder: (context, value, _) {
+            if (value.text.trim().isNotEmpty) {
+              return GlassIconButton(
+                icon: NotesIcons.done,
+                label: 'Done',
+                filled: true,
+                onPressed: _submit,
+              );
+            }
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            return IconButton.filled(
+              onPressed: null,
+              tooltip: 'Done',
+              icon: const Icon(NotesIcons.done, size: 22),
+              style: IconButton.styleFrom(
+                fixedSize: const Size.square(NotesMetrics.iconButton),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                disabledBackgroundColor: dark ? const Color(0xFF505052) : const Color(0xFFD1D1D4),
+                disabledForegroundColor: dark ? const Color(0xFF838385) : const Color(0xFF8C8C8C),
+              ),
+            );
+          },
         ),
         children: [
           if (_customizing)

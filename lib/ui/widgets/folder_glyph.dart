@@ -46,14 +46,17 @@ Color folderTint(BuildContext context, FolderColor? color) => switch (color) {
 
 /// One appearance for folder rows, previews and destination sheets.
 class FolderGlyph extends StatelessWidget {
-  const FolderGlyph({super.key, required this.appearance, this.size = 28});
+  const FolderGlyph({super.key, required this.appearance, this.size = 28, this.defaultTint});
 
   final FolderAppearance appearance;
   final double size;
+  final Color? defaultTint;
 
   @override
   Widget build(BuildContext context) {
-    final tint = folderTint(context, appearance.color);
+    final tint = appearance.color == null
+        ? defaultTint ?? NotesColors.of(context).accent
+        : folderTint(context, appearance.color);
     final emoji = appearance.emoji;
     final foreground = appearance.background ? Colors.white : tint;
     final glyphSize = size * (appearance.background ? 0.63 : 0.86);
