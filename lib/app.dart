@@ -47,20 +47,30 @@ class RaynotesApp extends StatelessWidget {
       store: store,
       sync: sync,
       locker: locker,
-      child: MaterialApp(
-        title: 'Raynotes',
-        debugShowCheckedModeBanner: false,
-        theme: notesTheme(Brightness.light),
-        darkTheme: notesTheme(Brightness.dark),
-        navigatorKey: _navigator,
-        builder: (context, child) => AnnotatedRegion(
-          value: _systemBars(Theme.of(context).brightness),
-          child: _GlassTheming(
-            store: store,
-            child: AppShortcuts(navigator: _navigator, child: child!),
-          ),
+      child: StreamBuilder<ThemeMode>(
+        stream: store.watchThemeMode(),
+        builder: (context, mode) => StreamBuilder<AccentPreset>(
+          stream: store.watchAccent(),
+          builder: (context, accent) {
+            final preset = accent.data ?? AccentPreset.yellow;
+            return MaterialApp(
+              title: 'Raynotes',
+              debugShowCheckedModeBanner: false,
+              theme: notesTheme(Brightness.light, accent: preset),
+              darkTheme: notesTheme(Brightness.dark, accent: preset),
+              themeMode: mode.data ?? ThemeMode.system,
+              navigatorKey: _navigator,
+              builder: (context, child) => AnnotatedRegion(
+                value: _systemBars(Theme.of(context).brightness),
+                child: _GlassTheming(
+                  store: store,
+                  child: AppShortcuts(navigator: _navigator, child: child!),
+                ),
+              ),
+              home: const FoldersScreen(),
+            );
+          },
         ),
-        home: const FoldersScreen(),
       ),
     );
   }
@@ -83,9 +93,12 @@ class _GlassTheming extends StatelessWidget {
           adaptiveQuality: true,
           respectSystemAccessibility: true,
           brightnessResolver: Theme.maybeBrightnessOf,
-          theme: style.data == GlassStylePref.classic
-              ? const GlassThemeData.classic()
-              : const GlassThemeData.ios27(),
+          theme: _tinted(
+            style.data == GlassStylePref.classic
+                ? const GlassThemeData.classic()
+                : const GlassThemeData.ios27(),
+            NotesColors.of(context).accent,
+          ),
           child: GlassAccessibilityScope(
             reduceTransparency: reduce.data == true ? true : null,
             child: child,
@@ -94,6 +107,15 @@ class _GlassTheming extends StatelessWidget {
       ),
     );
   }
+}
+
+/// [theme] with the accent as the primary color of every glass widget.
+GlassThemeData _tinted(GlassThemeData theme, Color accent) {
+  final glow = GlassGlowColors(primary: accent);
+  return theme.copyWith(
+    light: theme.light.copyWith(glowColors: glow),
+    dark: theme.dark.copyWith(glowColors: glow),
+  );
 }
 
 /// Transparent status and navigation bars with icons that contrast the page.

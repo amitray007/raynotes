@@ -52,3 +52,29 @@ Future<String?> _setNotesPassword(BuildContext context) async {
   );
   return values?.first;
 }
+
+/// Asks for the old password and a new one, then re-seals every locked note.
+/// Returns true when the password changed.
+Future<bool> changeNotesPassword(BuildContext context) async {
+  final scope = AppScope.of(context);
+  final values = await showFieldsDialog(
+    context,
+    title: 'Change Password',
+    message: 'Locked notes use the new password on all your devices.',
+    fields: const [
+      DialogField(placeholder: 'Old Password', secure: true),
+      DialogField(placeholder: 'New Password', secure: true),
+      DialogField(placeholder: 'Verify', secure: true),
+    ],
+    confirmLabel: 'Done',
+    isValid: (v) => v.every((value) => value.isNotEmpty) && v[1] == v[2],
+  );
+  if (values == null) return false;
+  final changed = await scope.locker.changePassword(scope.store, values[0], values[1]);
+  if (!changed && context.mounted) {
+    await showWrongPassword(context);
+    return false;
+  }
+  scope.sync.noteLocalChange();
+  return true;
+}

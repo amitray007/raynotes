@@ -1,3 +1,6 @@
+import 'package:flutter/material.dart' show ThemeMode;
+
+import '../theme/tokens.dart';
 import 'models.dart';
 import 'store.dart';
 
@@ -24,10 +27,32 @@ enum GlassStylePref {
   final String label;
 }
 
+/// Whether ticking a checklist item moves it below the unticked ones.
+enum CheckedSort {
+  manual('Manually'),
+  automatic('Automatically');
+
+  const CheckedSort(this.label);
+
+  final String label;
+}
+
+extension ThemeModeLabel on ThemeMode {
+  String get label => switch (this) {
+    ThemeMode.system => 'System',
+    ThemeMode.light => 'Light',
+    ThemeMode.dark => 'Dark',
+  };
+}
+
 const _sortKey = 'pref.sort';
 const _newNoteKey = 'pref.newNoteStyle';
 const _glassStyleKey = 'pref.glassStyle';
 const _reduceTransparencyKey = 'pref.reduceTransparency';
+const _sortOrderKey = 'pref.sortOrder';
+const _checkedSortKey = 'pref.checkedSort';
+const _themeModeKey = 'pref.themeMode';
+const _accentKey = 'pref.accent';
 
 extension Preferences on NotesStore {
   Stream<NoteSort> watchSort() => watchMeta<String>(_sortKey).map(_sortFrom);
@@ -35,6 +60,30 @@ extension Preferences on NotesStore {
   Future<NoteSort> sort() async => _sortFrom(await readMeta<String>(_sortKey));
 
   Future<void> setSort(NoteSort sort) => writeMeta(_sortKey, sort.name);
+
+  Stream<SortDirection> watchSortOrder() =>
+      watchMeta<String>(_sortOrderKey)
+          .map((name) => _enumFrom(SortDirection.values, name, SortDirection.natural));
+
+  Future<void> setSortOrder(SortDirection order) => writeMeta(_sortOrderKey, order.name);
+
+  Stream<CheckedSort> watchCheckedSort() =>
+      watchMeta<String>(_checkedSortKey)
+          .map((name) => _enumFrom(CheckedSort.values, name, CheckedSort.manual));
+
+  Future<void> setCheckedSort(CheckedSort value) => writeMeta(_checkedSortKey, value.name);
+
+  Stream<ThemeMode> watchThemeMode() =>
+      watchMeta<String>(_themeModeKey)
+          .map((name) => _enumFrom(ThemeMode.values, name, ThemeMode.system));
+
+  Future<void> setThemeMode(ThemeMode mode) => writeMeta(_themeModeKey, mode.name);
+
+  Stream<AccentPreset> watchAccent() =>
+      watchMeta<String>(_accentKey)
+          .map((name) => _enumFrom(AccentPreset.values, name, AccentPreset.yellow));
+
+  Future<void> setAccent(AccentPreset accent) => writeMeta(_accentKey, accent.name);
 
   Future<NewNoteStyle> newNoteStyle() async {
     final name = await readMeta<String>(_newNoteKey);
@@ -67,3 +116,6 @@ GlassStylePref _glassStyleFrom(String? name) =>
     GlassStylePref.values.asNameMap()[name] ?? GlassStylePref.glass;
 
 NoteSort _sortFrom(String? name) => NoteSort.values.asNameMap()[name] ?? NoteSort.dateEdited;
+
+T _enumFrom<T extends Enum>(List<T> values, String? name, T fallback) =>
+    values.asNameMap()[name] ?? fallback;

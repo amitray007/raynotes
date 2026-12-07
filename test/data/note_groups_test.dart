@@ -65,4 +65,21 @@ void main() {
     expect(noteCountLabel(1), '1 Note');
     expect(noteCountLabel(3), '3 Notes');
   });
+
+  test('a reversed order flips dates and titles', () {
+    final notes = [
+      note('b', DateTime(2026, 12, 7, 9)),
+      note('a', DateTime(2026, 12, 6)),
+      note('c', DateTime(2026, 12, 7, 12)),
+    ];
+    List<String> titles(NoteSort sort, SortDirection order) =>
+        sortNotes(notes, sort, order: order).map((n) => n.title).toList();
+
+    expect(titles(NoteSort.dateEdited, SortDirection.natural), ['c', 'b', 'a']);
+    expect(titles(NoteSort.dateEdited, SortDirection.reversed), ['a', 'b', 'c']);
+    expect(titles(NoteSort.title, SortDirection.natural), ['a', 'b', 'c']);
+    expect(titles(NoteSort.title, SortDirection.reversed), ['c', 'b', 'a']);
+    expect(SortDirection.natural.label(NoteSort.title), 'A to Z');
+    expect(SortDirection.reversed.label(NoteSort.dateCreated), 'Oldest First');
+  });
 }

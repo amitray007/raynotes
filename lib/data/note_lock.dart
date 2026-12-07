@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/widgets.dart';
 
+import 'store.dart';
+
 /// The key for one locked note, derived from the notes password and the
 /// note's own salt.
 class NoteKey {
@@ -43,9 +45,11 @@ class NoteLocker extends ChangeNotifier {
 
   bool get isUnlocked => _password != null;
 
-  /// Starts a session with a new password, when no note is locked yet.
+  /// Starts a session with a new password: when no note is locked yet, or after
+  /// every locked note was re-sealed.
   void setPassword(String password) {
     _password = password;
+    _keys.clear();
     notifyListeners();
   }
 
@@ -76,6 +80,27 @@ class NoteLocker extends ChangeNotifier {
     final key = await _derive(password, salt, iterations);
     _keys[base64Encode(salt)] = key;
     return key;
+  }
+
+  /// Re-seals every locked note under [newPassword] with fresh keys, all or
+  /// nothing. Returns false, changing nothing, when [oldPassword] does not open
+  /// them. The session continues with the new password.
+  Future<bool> changePassword(NotesStore store, String oldPassword, String newPassword) async {
+    final notes = await store.lockedNotes();
+    if (notes.isEmpty || await unlock(notes.first.lock!, oldPassword) == null) return false;
+    final documents = <String, Map<String, Object?>>{};
+    for (final note in notes) {
+      final document = await open(note.lock!, (await keyFor(note.lock!))!);
+      if (document == null) return false;
+      documents[note.id] = document;
+    }
+    setPassword(newPassword);
+    final envelopes = <String, Map<String, Object?>>{};
+    for (final entry in documents.entries) {
+      envelopes[entry.key] = await seal(entry.value, await newKey());
+    }
+    await store.replaceLocks(envelopes);
+    return true;
   }
 
   /// Closes the session: locked notes need the password again.

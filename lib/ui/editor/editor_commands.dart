@@ -320,6 +320,55 @@ Future<void> toggleChecked(EditorState state) async {
   await state.apply(transaction);
 }
 
+/// Moves a just-ticked checklist item, with its nested lines, below the
+/// unticked items that follow it in its run. The caret keeps its place in the text.
+Future<void> sinkCheckedItem(EditorState state, Node item) async {
+  final parent = item.parent;
+  if (parent == null || item.attributes[TodoListBlockKeys.checked] != true) return;
+  final siblings = parent.children.toList();
+  final from = siblings.indexOf(item);
+  var to = from;
+  for (var i = from + 1; i < siblings.length && siblings[i].type == TodoListBlockKeys.type; i++) {
+    if (siblings[i].attributes[TodoListBlockKeys.checked] != true) to = i;
+  }
+  if (to == from) return;
+  final target = [...item.path.sublist(0, item.path.length - 1), to];
+  final selection = state.selection;
+  final transaction = state.transaction
+    ..deleteNode(item)
+    ..insertNode(Path.from(target).next, item.copyWith());
+  transaction.afterSelection = selection == null ? null : _followMove(selection, item.path, target);
+  await state.apply(transaction);
+}
+
+/// [selection] after the node at [from] moved to [to], among the same siblings.
+Selection _followMove(Selection selection, Path from, Path to) {
+  Position follow(Position position) {
+    final depth = from.length;
+    final path = position.path;
+    if (path.length < depth || !_sameParent(path, from)) return position;
+    final index = path[depth - 1];
+    final moved = index == from.last
+        ? to.last
+        : index > from.last && index <= to.last
+        ? index - 1
+        : index;
+    return Position(
+      path: [...path.sublist(0, depth - 1), moved, ...path.sublist(depth)],
+      offset: position.offset,
+    );
+  }
+
+  return Selection(start: follow(selection.start), end: follow(selection.end));
+}
+
+bool _sameParent(Path path, Path sibling) {
+  for (var i = 0; i < sibling.length - 1; i++) {
+    if (path[i] != sibling[i]) return false;
+  }
+  return true;
+}
+
 Future<void> toggleBulletedList(EditorState state) =>
     _toggleType(state, BulletedListBlockKeys.type);
 

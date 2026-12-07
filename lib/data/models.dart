@@ -185,3 +185,16 @@ enum NoteTextSize {
 
 /// How a note list is sorted. Matches the Notes setting "Sort Notes By".
 enum NoteSort { dateEdited, dateCreated, title }
+
+/// The direction of a [NoteSort]: [natural] is newest first for dates and A to Z for titles.
+enum SortDirection {
+  natural,
+  reversed;
+
+  String label(NoteSort sort) => switch ((sort, this)) {
+    (NoteSort.title, natural) => 'A to Z',
+    (NoteSort.title, reversed) => 'Z to A',
+    (_, natural) => 'Newest First',
+    (_, reversed) => 'Oldest First',
+  };
+}

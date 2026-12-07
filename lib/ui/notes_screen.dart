@@ -121,72 +121,78 @@ class _NotesScreenState extends State<NotesScreen> {
     final store = appScope.store;
     return StreamBuilder<NoteSort>(
       stream: store.watchSort(),
-      builder: (context, sortSnap) => StreamBuilder<List<Folder>>(
-        stream: store.watchFolders(),
-        builder: (context, folderSnap) => StreamBuilder<List<Note>>(
-          stream: _watch(store),
-          builder: (context, snap) {
-            final notes = snap.data ?? const <Note>[];
-            final sort = sortSnap.data ?? NoteSort.dateEdited;
-            final folderNames = {for (final f in folderSnap.data ?? const <Folder>[]) f.id: f.name};
-            return NotesPage(
-              title: _title,
-              subtitle: noteCountLabel(notes.length),
-              trailing: [
-                // Lock Now shows while locked notes are open, as in Notes.
-                ListenableBuilder(
-                  listenable: appScope.locker,
-                  builder: (context, _) => appScope.locker.isUnlocked
-                      ? GlassIconButton(
-                          icon: CupertinoIcons.lock_open,
-                          label: 'Lock Now',
-                          onPressed: appScope.locker.lockAll,
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                if (_selecting)
-                  GlassTextButton(label: 'Done', onPressed: _stopSelecting)
-                else
-                  _menuButton(context, sort, notes),
-              ],
-              bottomBar: _isTrash
-                  ? null
-                  : _selecting
-                  ? _SelectionBar(
-                      count: _selected.length,
-                      onMove: () => _moveSelected(notes),
-                      onDelete: () => _trashSelected(notes),
-                    )
-                  : SearchComposeBar(
-                      onSearch: () => openSearch(context),
-                      onCompose: () => createAndOpenNote(
-                        context,
-                        folderId: scope is FolderScope ? (scope as FolderScope).folder.id : null,
+      builder: (context, sortSnap) => StreamBuilder<SortDirection>(
+        stream: store.watchSortOrder(),
+        builder: (context, orderSnap) => StreamBuilder<List<Folder>>(
+          stream: store.watchFolders(),
+          builder: (context, folderSnap) => StreamBuilder<List<Note>>(
+            stream: _watch(store),
+            builder: (context, snap) {
+              final notes = snap.data ?? const <Note>[];
+              final sort = sortSnap.data ?? NoteSort.dateEdited;
+              final order = orderSnap.data ?? SortDirection.natural;
+              final folderNames = {
+                for (final f in folderSnap.data ?? const <Folder>[]) f.id: f.name,
+              };
+              return NotesPage(
+                title: _title,
+                subtitle: noteCountLabel(notes.length),
+                trailing: [
+                  // Lock Now shows while locked notes are open, as in Notes.
+                  ListenableBuilder(
+                    listenable: appScope.locker,
+                    builder: (context, _) => appScope.locker.isUnlocked
+                        ? GlassIconButton(
+                            icon: CupertinoIcons.lock_open,
+                            label: 'Lock Now',
+                            onPressed: appScope.locker.lockAll,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  if (_selecting)
+                    GlassTextButton(label: 'Done', onPressed: _stopSelecting)
+                  else
+                    _menuButton(context, sort, order, notes),
+                ],
+                bottomBar: _isTrash
+                    ? null
+                    : _selecting
+                    ? _SelectionBar(
+                        count: _selected.length,
+                        onMove: () => _moveSelected(notes),
+                        onDelete: () => _trashSelected(notes),
+                      )
+                    : SearchComposeBar(
+                        onSearch: () => openSearch(context),
+                        onCompose: () => createAndOpenNote(
+                          context,
+                          folderId: scope is FolderScope ? (scope as FolderScope).folder.id : null,
+                        ),
                       ),
-                    ),
-              slivers: [
-                if (!snap.hasData)
-                  const SliverToBoxAdapter(child: SizedBox.shrink())
-                else if (notes.isEmpty)
-                  const SliverFillRemaining(hasScrollBody: false, child: _EmptyState())
-                else
-                  ..._groups(context, notes, sort, folderNames),
-                if (_isTrash && notes.isNotEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 36),
-                      child: Text(
-                        'Notes are available here for 30 days. After that time, notes will be permanently deleted.',
-                        textAlign: TextAlign.center,
-                        style: NotesText.footnote.copyWith(
-                          color: NotesColors.of(context).secondaryLabel,
+                slivers: [
+                  if (!snap.hasData)
+                    const SliverToBoxAdapter(child: SizedBox.shrink())
+                  else if (notes.isEmpty)
+                    const SliverFillRemaining(hasScrollBody: false, child: _EmptyState())
+                  else
+                    ..._groups(context, notes, sort, order, folderNames),
+                  if (_isTrash && notes.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 36),
+                        child: Text(
+                          'Notes are available here for 30 days. After that time, notes will be permanently deleted.',
+                          textAlign: TextAlign.center,
+                          style: NotesText.footnote.copyWith(
+                            color: NotesColors.of(context).secondaryLabel,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -196,9 +202,16 @@ class _NotesScreenState extends State<NotesScreen> {
     BuildContext context,
     List<Note> notes,
     NoteSort sort,
+    SortDirection order,
     Map<String, String> folderNames,
   ) {
-    final groups = groupNotes(notes, sort: sort, now: DateTime.now(), pinnedFirst: !_isTrash);
+    final groups = groupNotes(
+      notes,
+      sort: sort,
+      order: order,
+      now: DateTime.now(),
+      pinnedFirst: !_isTrash,
+    );
     return [
       for (final group in groups)
         SliverToBoxAdapter(
@@ -306,7 +319,7 @@ class _NotesScreenState extends State<NotesScreen> {
     );
   }
 
-  Widget _menuButton(BuildContext context, NoteSort sort, List<Note> notes) {
+  Widget _menuButton(BuildContext context, NoteSort sort, SortDirection order, List<Note> notes) {
     final appScope = AppScope.of(context);
     Widget trigger(BuildContext context, VoidCallback open) =>
         GlassIconButton(icon: NotesIcons.more, label: 'More', onPressed: open);
@@ -342,6 +355,13 @@ class _NotesScreenState extends State<NotesScreen> {
           submenu: [
             for (final entry in _sortChoices.entries)
               MenuAction(entry.value, _sortLabels[entry.key]!, checked: sort == entry.key),
+            for (final (index, entry) in _orderChoices.entries.indexed)
+              MenuAction(
+                entry.value,
+                entry.key.label(sort),
+                checked: order == entry.key,
+                dividerBefore: index == 0,
+              ),
           ],
         ),
         const MenuAction(_More.settings, 'Settings', icon: NotesIcons.settings),
@@ -351,6 +371,11 @@ class _NotesScreenState extends State<NotesScreen> {
         final newSort = _sortChoices.entries.where((e) => e.value == choice).firstOrNull?.key;
         if (newSort != null) {
           appScope.store.setSort(newSort);
+          return;
+        }
+        final newOrder = _orderChoices.entries.where((e) => e.value == choice).firstOrNull?.key;
+        if (newOrder != null) {
+          appScope.store.setSortOrder(newOrder);
           return;
         }
         switch (choice) {
@@ -366,12 +391,26 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 }
 
-enum _More { select, sortBy, settings, sortEdited, sortCreated, sortTitle }
+enum _More {
+  select,
+  sortBy,
+  settings,
+  sortEdited,
+  sortCreated,
+  sortTitle,
+  orderNatural,
+  orderReversed,
+}
 
 const _sortChoices = {
   NoteSort.dateEdited: _More.sortEdited,
   NoteSort.dateCreated: _More.sortCreated,
   NoteSort.title: _More.sortTitle,
+};
+
+const _orderChoices = {
+  SortDirection.natural: _More.orderNatural,
+  SortDirection.reversed: _More.orderReversed,
 };
 
 const _sortLabels = {

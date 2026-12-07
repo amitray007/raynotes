@@ -244,4 +244,36 @@ void main() {
     find.setQuery('zzz');
     expect(find.count, 'No results');
   });
+
+  group('sinkCheckedItem', () {
+    EditorState checklist(List<(String, bool)> items) => EditorState(
+      document: Document.blank()
+        ..insert([0], [for (final (text, done) in items) todoListNode(checked: done, text: text)]),
+    );
+    List<String> texts(EditorState e) =>
+        e.document.root.children.map((n) => n.delta!.toPlainText()).toList();
+
+    test('moves a ticked item below the unticked ones and keeps the caret in it', () async {
+      final editor = checklist([('A', false), ('B', true), ('C', false), ('D', true)]);
+      editor.selection = Selection.collapsed(Position(path: [1], offset: 1));
+      await sinkCheckedItem(editor, editor.getNodeAtPath([1])!);
+      expect(texts(editor), ['A', 'C', 'B', 'D']);
+      expect(editor.selection, Selection.collapsed(Position(path: [2], offset: 1)));
+    });
+
+    test('keeps a caret in a line it moved past', () async {
+      final editor = checklist([('A', true), ('B', false), ('C', false)]);
+      editor.selection = Selection.collapsed(Position(path: [2], offset: 1));
+      await sinkCheckedItem(editor, editor.getNodeAtPath([0])!);
+      expect(texts(editor), ['B', 'C', 'A']);
+      expect(editor.selection, Selection.collapsed(Position(path: [1], offset: 1)));
+    });
+
+    test('leaves an unticked item and a last item where they are', () async {
+      final editor = checklist([('A', false), ('B', true)]);
+      await sinkCheckedItem(editor, editor.getNodeAtPath([0])!);
+      await sinkCheckedItem(editor, editor.getNodeAtPath([1])!);
+      expect(texts(editor), ['A', 'B']);
+    });
+  });
 }

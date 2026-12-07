@@ -197,11 +197,23 @@ class NotesStore {
         );
       });
 
+  Future<List<Note>> lockedNotes() => _notesWhere(_db, (n) => n.locked && !n.purged);
+
   /// Any locked note, to check the notes password against.
-  Future<Note?> anyLockedNote() async {
-    final locked = await _notesWhere(_db, (n) => n.locked && !n.purged);
-    return locked.isEmpty ? null : locked.first;
-  }
+  Future<Note?> anyLockedNote() async => (await lockedNotes()).firstOrNull;
+
+  /// Swaps the envelopes of locked notes, keyed by note id, in one transaction.
+  /// A password change is not an edit: titles and Date Edited stay.
+  Future<void> replaceLocks(Map<String, Map<String, Object?>> envelopes) => _db.transaction((
+    txn,
+  ) async {
+    final now = _now();
+    for (final entry in envelopes.entries) {
+      final json = await _notes.record(entry.key).get(txn);
+      if (json == null) continue;
+      await _putNote(Note.fromJson(json).copyWith(lock: () => entry.value, updatedAt: now), txn);
+    }
+  });
 
   /// Note Options. Not a content edit, so Date Edited stays.
   Future<Note?> setNoteOptions(String id, {bool? readOnly, NoteTextSize? textSize}) =>
