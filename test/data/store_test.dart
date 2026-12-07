@@ -1,0 +1,122 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/data/note_content.dart';
+import 'package:raynotes/data/store.dart';
+import 'package:raynotes/data/sync_record.dart';
+import 'package:sembast/sembast_memory.dart';
+
+class FakeClock {
+  int now = 1000;
+  int call() => now;
+}
+
+Future<NotesStore> openStore(FakeClock clock, [String name = 'test.db']) async =>
+    NotesStore.open(await newDatabaseFactoryMemory().openDatabase(name), now: clock.call);
+
+void main() {
+  late FakeClock clock;
+  late NotesStore store;
+
+  setUp(() async {
+    clock = FakeClock();
+    store = await openStore(clock);
+  });
+
+  test('opens with the default Notes folder', () async {
+    final folders = await store.folders();
+    expect(folders.map((f) => f.id), [defaultFolderId]);
+    expect(folders.single.name, 'Notes');
+  });
+
+  test('editing a note derives its text and marks it pending', () async {
+    final note = await store.createNote();
+    clock.now = 2000;
+    final updated = await store.updateDocument(
+      note.id,
+      noteDocumentFromLines(['Trip', 'Pack #travel bags']),
+    );
+    expect(updated!.title, 'Trip');
+    expect(updated.preview, 'Pack #travel bags');
+    expect(updated.tags, ['travel']);
+    expect(updated.updatedAt, 2000);
+    final pending = await store.pendingChanges();
+    expect(pending.map((r) => r.key), contains(SyncKey(SyncKind.note, note.id)));
+  });
+
+  test('trash, restore and purge', () async {
+    final note = await store.createNote();
+    await store.trashNote(note.id);
+    expect((await store.note(note.id))!.inTrash, isTrue);
+    expect(await store.watchNotes().first, isEmpty);
+    expect(await store.watchNotes(trash: true).first, hasLength(1));
+
+    await store.restoreNote(note.id);
+    expect((await store.note(note.id))!.visible, isTrue);
+
+    await store.trashNote(note.id);
+    await store.emptyTrash();
+    final purged = await store.note(note.id);
+    expect(purged!.purged, isTrue);
+    expect(purged.document, isEmpty);
+    expect(await store.watchNotes(trash: true).first, isEmpty);
+  });
+
+  test('notes in the trash for 30 days are purged on open', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('old.db');
+    final first = await NotesStore.open(db, now: clock.call);
+    final note = await first.createNote();
+    await first.trashNote(note.id);
+    clock.now += const Duration(days: 31).inMilliseconds;
+    final reopened = await NotesStore.open(db, now: clock.call);
+    expect((await reopened.note(note.id))!.purged, isTrue);
+  });
+
+  test('removing a folder moves its notes to the trash in Notes', () async {
+    final folder = await store.createFolder('Work');
+    final note = await store.createNote(folderId: folder.id);
+    await store.removeFolder(folder.id);
+    final moved = await store.note(note.id);
+    expect(moved!.inTrash, isTrue);
+    expect(moved.folderId, defaultFolderId);
+    expect((await store.folders()).map((f) => f.name), ['Notes']);
+  });
+
+  test('the default folder cannot be removed', () async {
+    await store.removeFolder(defaultFolderId);
+    expect(await store.folders(), hasLength(1));
+  });
+
+  test('search matches note text case-insensitively', () async {
+    await store.createNote(document: noteDocumentFromLines(['Shopping', 'Oat Milk']));
+    await store.createNote(document: noteDocumentFromLines(['Ideas']));
+    final results = await store.search('milk');
+    expect(results.map((n) => n.title), ['Shopping']);
+  });
+
+  test('a remote record applies only when it is newer', () async {
+    final note = await store.createNote(document: noteDocumentFromLines(['Local']));
+    final older = note.copyWith(title: 'Older', updatedAt: 500).toJson();
+    final newer = note.copyWith(title: 'Newer', updatedAt: 5000).toJson();
+    final key = SyncKey(SyncKind.note, note.id);
+
+    expect(await store.applyRemote([SyncRecord(key: key, updatedAt: 500, data: older)]), 0);
+    expect((await store.note(note.id))!.title, 'Local');
+
+    expect(await store.applyRemote([SyncRecord(key: key, updatedAt: 5000, data: newer)]), 1);
+    expect((await store.note(note.id))!.title, 'Newer');
+    expect(
+      await store.pendingChanges(),
+      isNot(contains(predicate<SyncRecord>((r) => r.key == key))),
+    );
+  });
+
+  test('markSynced keeps a change made after the push', () async {
+    final note = await store.createNote();
+    final key = SyncKey(SyncKind.note, note.id);
+    clock.now = 3000;
+    await store.updateDocument(note.id, noteDocumentFromLines(['Edited after push']));
+    await store.markSynced(key, note.updatedAt);
+    expect((await store.pendingChanges()).map((r) => r.key), contains(key));
+    await store.markSynced(key, 3000);
+    expect((await store.pendingChanges()).map((r) => r.key), isNot(contains(key)));
+  });
+}

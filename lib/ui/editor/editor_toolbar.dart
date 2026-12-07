@@ -1,0 +1,321 @@
+import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter/cupertino.dart';
+
+import '../../theme/tokens.dart';
+import '../widgets/glass.dart';
+import 'editor_commands.dart';
+
+/// The bar above the keyboard: Aa (format panel), checklist, table, divider,
+/// list, and hide keyboard. The format panel opens above it.
+class KeyboardToolbar extends StatelessWidget {
+  const KeyboardToolbar({
+    super.key,
+    required this.editor,
+    required this.formatOpen,
+    required this.onToggleFormat,
+    required this.onDismiss,
+  });
+
+  final EditorState editor;
+  final bool formatOpen;
+  final VoidCallback onToggleFormat;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          child: formatOpen
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: FormatPanel(editor: editor),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+        SizedBox(
+          height: NotesMetrics.barHeight,
+          child: GlassSurface(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _ToolButton(
+                  label: 'Format',
+                  active: formatOpen,
+                  onPressed: onToggleFormat,
+                  child: Text(
+                    'Aa',
+                    style: NotesText.headline.copyWith(
+                      color: formatOpen ? const Color(0xFFFFFFFF) : colors.label,
+                    ),
+                  ),
+                ),
+                _ToolButton.icon(
+                  CupertinoIcons.checkmark_circle,
+                  'Checklist',
+                  () => toggleChecklist(editor),
+                ),
+                _ToolButton.icon(CupertinoIcons.table, 'Table', () => insertTable(editor)),
+                _ToolButton.icon(CupertinoIcons.minus, 'Divider', () => insertDivider(editor)),
+                _ToolButton.icon(
+                  CupertinoIcons.list_bullet,
+                  'Bulleted List',
+                  () => toggleBulletedList(editor),
+                ),
+                _ToolButton.icon(NotesIcons.keyboardDown, 'Hide Keyboard', onDismiss),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Paragraph styles, inline marks, lists and indentation.
+class FormatPanel extends StatelessWidget {
+  const FormatPanel({super.key, required this.editor});
+
+  final EditorState editor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return ListenableBuilder(
+      listenable: editor.selectionNotifier,
+      builder: (context, _) {
+        final style = blockStyleOf(currentNode(editor));
+        return GlassSurface(
+          radius: 26,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  for (final s in BlockStyle.values)
+                    Expanded(
+                      child: _StyleChip(
+                        style: s,
+                        selected: s == style,
+                        onTap: () => applyBlockStyle(editor, s),
+                        colors: colors,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  for (final mark in TextMark.values)
+                    _ToolButton(
+                      label: mark.name,
+                      active: isMarkActive(editor, mark),
+                      onPressed: () => toggleMark(editor, mark),
+                      child: Icon(
+                        _markIcon(mark),
+                        size: 20,
+                        color: isMarkActive(editor, mark) ? const Color(0xFFFFFFFF) : colors.label,
+                      ),
+                    ),
+                  _ToolButton.icon(
+                    CupertinoIcons.paintbrush,
+                    'Highlight',
+                    () => toggleHighlight(editor),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _ToolButton.icon(
+                    CupertinoIcons.list_bullet,
+                    'Bulleted List',
+                    () => toggleBulletedList(editor),
+                  ),
+                  _ToolButton.icon(
+                    CupertinoIcons.list_number,
+                    'Numbered List',
+                    () => toggleNumberedList(editor),
+                  ),
+                  _ToolButton.icon(
+                    CupertinoIcons.text_quote,
+                    'Block Quote',
+                    () => toggleQuote(editor),
+                  ),
+                  _ToolButton.icon(
+                    CupertinoIcons.decrease_indent,
+                    'Decrease Indent',
+                    () => outdent(editor),
+                  ),
+                  _ToolButton.icon(
+                    CupertinoIcons.increase_indent,
+                    'Increase Indent',
+                    () => indent(editor),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  IconData _markIcon(TextMark mark) => switch (mark) {
+    TextMark.bold => CupertinoIcons.bold,
+    TextMark.italic => CupertinoIcons.italic,
+    TextMark.underline => CupertinoIcons.underline,
+    TextMark.strikethrough => CupertinoIcons.strikethrough,
+  };
+}
+
+/// The floating bar shown in a note when the keyboard is down.
+class IdleToolbar extends StatelessWidget {
+  const IdleToolbar({
+    super.key,
+    required this.onChecklist,
+    required this.onTable,
+    required this.onCompose,
+  });
+
+  final VoidCallback onChecklist;
+  final VoidCallback onTable;
+  final VoidCallback onCompose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter / 2),
+      child: Row(
+        children: [
+          SizedBox(
+            height: NotesMetrics.barHeight,
+            child: GlassSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  _ToolButton.icon(CupertinoIcons.checkmark_circle, 'Checklist', onChecklist),
+                  _ToolButton.icon(CupertinoIcons.table, 'Table', onTable),
+                ],
+              ),
+            ),
+          ),
+          const Spacer(),
+          SizedBox.square(
+            dimension: NotesMetrics.barHeight,
+            child: GlassIconButton(
+              icon: NotesIcons.compose,
+              label: 'New Note',
+              onPressed: onCompose,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ToolButton extends StatelessWidget {
+  const _ToolButton({
+    required this.label,
+    required this.onPressed,
+    required this.child,
+    this.active = false,
+  });
+
+  _ToolButton.icon(IconData icon, String label, VoidCallback onPressed)
+    : this(label: label, onPressed: onPressed, child: _ThemedIcon(icon));
+
+  final String label;
+  final VoidCallback onPressed;
+  final Widget child;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: PressScale(
+        onPressed: onPressed,
+        child: Container(
+          width: 44,
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? colors.accent : null,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _ThemedIcon extends StatelessWidget {
+  const _ThemedIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Icon(icon, size: 22, color: NotesColors.of(context).label);
+}
+
+class _StyleChip extends StatelessWidget {
+  const _StyleChip({
+    required this.style,
+    required this.selected,
+    required this.onTap,
+    required this.colors,
+  });
+
+  final BlockStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+  final NotesColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = switch (style) {
+      BlockStyle.title => NotesText.headline.copyWith(fontSize: 18, fontWeight: FontWeight.w700),
+      BlockStyle.heading => NotesText.headline,
+      BlockStyle.subheading => NotesText.subheadline.copyWith(fontWeight: FontWeight.w600),
+      BlockStyle.body => NotesText.subheadline,
+    };
+    return PressScale(
+      onPressed: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        height: 34,
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? colors.accent : colors.fill,
+          borderRadius: BorderRadius.circular(17),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              style.label,
+              style: text.copyWith(color: selected ? const Color(0xFFFFFFFF) : colors.label),
+              maxLines: 1,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

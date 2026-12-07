@@ -1,0 +1,140 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../data/store.dart';
+import 'sync_backend.dart';
+import 'worker_backend.dart';
+
+const _endpointKey = 'sync.endpoint';
+const _tokenKey = 'sync.token';
+const _cursorKey = 'sync.cursor';
+const _lastSyncedKey = 'sync.lastSyncedAt';
+const _pushBatch = 100;
+
+enum SyncPhase { off, idle, syncing, failed }
+
+@immutable
+class SyncStatus {
+  const SyncStatus(this.phase, {this.lastSyncedAt, this.error});
+
+  final SyncPhase phase;
+  final int? lastSyncedAt;
+  final String? error;
+}
+
+class SyncSettings {
+  const SyncSettings({required this.endpoint, required this.token});
+
+  final String endpoint;
+  final String token;
+
+  bool get complete => endpoint.isNotEmpty && token.isNotEmpty;
+}
+
+typedef BackendFactory = SyncBackend Function(SyncSettings settings);
+
+SyncBackend workerBackend(SyncSettings settings) =>
+    WorkerSyncBackend(endpoint: Uri.parse(settings.endpoint), token: settings.token);
+
+/// Pushes pending local changes, then pulls remote ones. Runs on a timer, after
+/// local edits, and on request. One run at a time.
+class SyncEngine {
+  SyncEngine(
+    this._store, {
+    this.backendFactory = workerBackend,
+    this.interval = const Duration(minutes: 1),
+    this.editDelay = const Duration(seconds: 3),
+  });
+
+  final NotesStore _store;
+  final BackendFactory backendFactory;
+  final Duration interval;
+  final Duration editDelay;
+
+  final status = ValueNotifier(const SyncStatus(SyncPhase.off));
+  Timer? _timer;
+  Timer? _editTimer;
+  Future<void>? _running;
+
+  Future<SyncSettings> settings() async => SyncSettings(
+    endpoint: await _store.readMeta<String>(_endpointKey) ?? '',
+    token: await _store.readMeta<String>(_tokenKey) ?? '',
+  );
+
+  /// Saves new settings. A different server starts again from the beginning.
+  Future<void> saveSettings(SyncSettings next) async {
+    final current = await settings();
+    await _store.writeMeta(_endpointKey, next.endpoint.trim());
+    await _store.writeMeta(_tokenKey, next.token.trim());
+    if (current.endpoint != next.endpoint.trim()) {
+      await _store.writeMeta(_cursorKey, 0);
+    }
+    await syncNow();
+  }
+
+  Future<void> start() async {
+    _timer?.cancel();
+    _timer = Timer.periodic(interval, (_) => syncNow());
+    final last = await _store.readMeta<int>(_lastSyncedKey);
+    final configured = (await settings()).complete;
+    status.value = SyncStatus(configured ? SyncPhase.idle : SyncPhase.off, lastSyncedAt: last);
+    await syncNow();
+  }
+
+  /// Schedules a sync shortly after the user stops editing.
+  void noteLocalChange() {
+    _editTimer?.cancel();
+    _editTimer = Timer(editDelay, syncNow);
+  }
+
+  Future<void> syncNow() => _running ??= _run().whenComplete(() => _running = null);
+
+  void dispose() {
+    _timer?.cancel();
+    _editTimer?.cancel();
+  }
+
+  Future<void> _run() async {
+    final config = await settings();
+    final last = await _store.readMeta<int>(_lastSyncedKey);
+    if (!config.complete) {
+      status.value = SyncStatus(SyncPhase.off, lastSyncedAt: last);
+      return;
+    }
+    status.value = SyncStatus(SyncPhase.syncing, lastSyncedAt: last);
+    try {
+      final backend = backendFactory(config);
+      await _push(backend);
+      await _pull(backend);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await _store.writeMeta(_lastSyncedKey, now);
+      status.value = SyncStatus(SyncPhase.idle, lastSyncedAt: now);
+    } on SyncException catch (e) {
+      status.value = SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: e.message);
+    }
+  }
+
+  Future<void> _push(SyncBackend backend) async {
+    final pending = await _store.pendingChanges();
+    for (var i = 0; i < pending.length; i += _pushBatch) {
+      final batch = pending.sublist(i, (i + _pushBatch).clamp(0, pending.length));
+      final result = await backend.push(batch);
+      for (final accepted in result.accepted) {
+        await _store.markSynced(accepted.key, accepted.updatedAt);
+      }
+      await _store.applyRemote(result.newer);
+    }
+  }
+
+  Future<void> _pull(SyncBackend backend) async {
+    var cursor = await _store.readMeta<int>(_cursorKey) ?? 0;
+    PullPage page;
+    do {
+      page = await backend.pull(cursor);
+      await _store.applyRemote(page.records);
+      cursor = page.cursor;
+      await _store.writeMeta(_cursorKey, cursor);
+    } while (page.hasMore);
+  }
+}

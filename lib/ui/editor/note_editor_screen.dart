@@ -1,0 +1,362 @@
+import 'dart:async';
+
+import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter/material.dart';
+
+import '../../app.dart';
+import '../../data/models.dart';
+import '../../data/note_content.dart';
+import '../../data/note_groups.dart';
+import '../../theme/tokens.dart';
+import '../note_actions.dart';
+import '../widgets/dialogs.dart';
+import '../widgets/glass.dart';
+import 'editor_commands.dart';
+import 'editor_style.dart';
+import 'editor_toolbar.dart';
+
+const _saveDelay = Duration(milliseconds: 400);
+
+class NoteEditorScreen extends StatefulWidget {
+  const NoteEditorScreen({super.key, required this.noteId, this.isNew = false});
+
+  final String noteId;
+  final bool isNew;
+
+  @override
+  State<NoteEditorScreen> createState() => _NoteEditorScreenState();
+}
+
+class _NoteEditorScreenState extends State<NoteEditorScreen> {
+  EditorState? _editor;
+  Note? _note;
+  StreamSubscription<EditorTransactionValue>? _changes;
+  Timer? _saveTimer;
+  bool _dirty = false;
+  bool _formatOpen = false;
+  final _scroll = ScrollController();
+  late AppScope _scope;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = AppScope.of(context);
+    if (_note == null) _load();
+  }
+
+  Future<void> _load() async {
+    final note = await _scope.store.note(widget.noteId);
+    if (!mounted) return;
+    if (note == null || !note.visible) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    final editor = EditorState(
+      document: Document.fromJson(Map<String, dynamic>.from(note.document)),
+    );
+    _changes = editor.transactionStream.listen((_) => _scheduleSave());
+    editor.selectionNotifier.addListener(_onSelection);
+    setState(() {
+      _note = note;
+      _editor = editor;
+    });
+    if (widget.isNew) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        editor.selection = Selection.collapsed(Position(path: [0]));
+      });
+    }
+  }
+
+  void _onSelection() {
+    if (_editor?.selection == null && _formatOpen) {
+      setState(() => _formatOpen = false);
+    } else {
+      setState(() {});
+    }
+  }
+
+  void _scheduleSave() {
+    _dirty = true;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(_saveDelay, _save);
+  }
+
+  Future<void> _save() async {
+    final editor = _editor;
+    if (editor == null || !_dirty) return;
+    _dirty = false;
+    final updated = await _scope.store.updateDocument(
+      widget.noteId,
+      Map<String, Object?>.from(editor.document.toJson()),
+    );
+    _scope.sync.noteLocalChange();
+    if (mounted && updated != null) setState(() => _note = updated);
+  }
+
+  /// Saves pending edits; an empty note is discarded, as Notes does.
+  Future<void> _flushOnExit() async {
+    final scope = _scope;
+    _saveTimer?.cancel();
+    final editor = _editor;
+    if (editor == null) return;
+    final document = Map<String, Object?>.from(editor.document.toJson());
+    final empty =
+        readNoteText(document).plainText.trim().isEmpty &&
+        !hasChecklist(document) &&
+        !_hasBlock(document, const {'divider', 'table'});
+    if (empty) {
+      await scope.store.purgeNote(widget.noteId);
+    } else if (_dirty) {
+      await scope.store.updateDocument(widget.noteId, document);
+    }
+    scope.sync.noteLocalChange();
+  }
+
+  @override
+  void dispose() {
+    _flushOnExit();
+    _changes?.cancel();
+    _editor?.selectionNotifier.removeListener(_onSelection);
+    _editor?.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    _editor?.selection = null;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _formatOpen = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final editor = _editor;
+    final note = _note;
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    final editing = editor?.selection != null;
+    return Scaffold(
+      backgroundColor: colors.editorBackground,
+      resizeToAvoidBottomInset: false,
+      body: editor == null || note == null
+          ? const SizedBox.shrink()
+          : Stack(
+              children: [
+                Positioned.fill(
+                  child: AppFlowyEditor(
+                    editorState: editor,
+                    editorScrollController: EditorScrollController(
+                      editorState: editor,
+                      scrollController: _scroll,
+                    ),
+                    editorStyle: notesEditorStyle(colors),
+                    blockComponentBuilders: notesBlockBuilders(colors),
+                    autoScrollTopInset: media.padding.top + 64,
+                    header: _DateLine(
+                      text: editorDate(note.updatedAt),
+                      top: media.padding.top + 64,
+                      colors: colors,
+                    ),
+                    footer: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      // A raw listener: the editor's own gestures clear the
+                      // selection on this tap, so the caret is placed after them.
+                      onPointerUp: (_) =>
+                          WidgetsBinding.instance.addPostFrameCallback((_) => _editAtEnd()),
+                      child: SizedBox(height: keyboard + 160 + media.size.height / 2),
+                    ),
+                  ),
+                ),
+                _TopFade(height: media.padding.top + 64, color: colors.editorBackground),
+                Positioned(
+                  top: media.padding.top + 8,
+                  left: NotesMetrics.gutter,
+                  right: NotesMetrics.gutter,
+                  child: _TopBar(
+                    editing: editing,
+                    editor: editor,
+                    onBack: () => Navigator.of(context).maybePop(),
+                    onMore: () => _showMenu(note),
+                    onShare: () => copyNoteAsMarkdown(context, _currentNote()),
+                    onDone: _done,
+                  ),
+                ),
+                Positioned(
+                  left: NotesMetrics.gutter / 2,
+                  right: NotesMetrics.gutter / 2,
+                  bottom: editing && keyboard > 0 ? keyboard + 6 : media.padding.bottom + 12,
+                  child: editing
+                      ? KeyboardToolbar(
+                          editor: editor,
+                          formatOpen: _formatOpen,
+                          onToggleFormat: () => setState(() => _formatOpen = !_formatOpen),
+                          onDismiss: _done,
+                        )
+                      : IdleToolbar(
+                          onChecklist: () => _startEditingThen(toggleChecklist),
+                          onTable: () => _startEditingThen(insertTable),
+                          onCompose: () => createAndOpenNote(context, folderId: note.folderId),
+                        ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Note _currentNote() {
+    final document = Map<String, Object?>.from(_editor!.document.toJson());
+    return _note!.copyWith(document: document);
+  }
+
+  /// Places the caret at the end of the note, as a tap below the text does in Notes.
+  void _editAtEnd() {
+    final editor = _editor!;
+    final last = editor.document.root.children.last;
+    editor.selection = Selection.collapsed(
+      Position(path: last.path, offset: last.delta?.length ?? 0),
+    );
+  }
+
+  Future<void> _startEditingThen(Future<void> Function(EditorState) command) async {
+    _editAtEnd();
+    await command(_editor!);
+  }
+
+  Future<void> _showMenu(Note note) async {
+    final choice = await showActionMenu<String>(
+      context,
+      actions: [
+        MenuAction('pin', note.pinned ? 'Unpin Note' : 'Pin Note'),
+        const MenuAction('move', 'Move'),
+        const MenuAction('markdown', 'Copy as Markdown'),
+        const MenuAction('delete', 'Delete', destructive: true),
+      ],
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'pin':
+        await togglePin(context, note);
+        _note = await _scope.store.note(note.id);
+        setState(() {});
+      case 'move':
+        await moveNoteToFolder(context, note);
+      case 'markdown':
+        await copyNoteAsMarkdown(context, _currentNote());
+      case 'delete':
+        await _save();
+        if (!mounted) return;
+        await trashNote(context, note);
+        if (mounted) Navigator.of(context).maybePop();
+    }
+  }
+}
+
+bool _hasBlock(Map<String, Object?> document, Set<String> types) {
+  bool visit(Object? node) {
+    if (node is! Map) return false;
+    if (types.contains(node['type'])) return true;
+    final children = node['children'];
+    return children is List && children.any(visit);
+  }
+
+  return visit(document['document']);
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({
+    required this.editing,
+    required this.editor,
+    required this.onBack,
+    required this.onMore,
+    required this.onShare,
+    required this.onDone,
+  });
+
+  final bool editing;
+  final EditorState editor;
+  final VoidCallback onBack;
+  final VoidCallback onMore;
+  final VoidCallback onShare;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final undo = editor.undoManager;
+    return Row(
+      children: [
+        GlassIconButton(icon: NotesIcons.back, label: 'Back', onPressed: onBack),
+        const Spacer(),
+        GlassButtonGroup(
+          children: [
+            if (editing) ...[
+              BarIcon(
+                icon: NotesIcons.undo,
+                label: 'Undo',
+                onPressed: undo.undoStack.isEmpty ? null : undo.undo,
+              ),
+              BarIcon(
+                icon: NotesIcons.redo,
+                label: 'Redo',
+                onPressed: undo.redoStack.isEmpty ? null : undo.redo,
+              ),
+            ],
+            BarIcon(icon: NotesIcons.share, label: 'Copy as Markdown', onPressed: onShare),
+            BarIcon(icon: NotesIcons.more, label: 'More', onPressed: onMore),
+          ],
+        ),
+        if (editing) ...[
+          const SizedBox(width: 8),
+          GlassIconButton(icon: NotesIcons.done, label: 'Done', onPressed: onDone, filled: true),
+        ],
+      ],
+    );
+  }
+}
+
+class _DateLine extends StatelessWidget {
+  const _DateLine({required this.text, required this.top, required this.colors});
+
+  final String text;
+  final double top;
+  final NotesColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: top, bottom: 6),
+      child: Center(
+        child: Text(text, style: NotesText.footnote.copyWith(color: colors.secondaryLabel)),
+      ),
+    );
+  }
+}
+
+class _TopFade extends StatelessWidget {
+  const _TopFade({required this.height, required this.color});
+
+  final double height;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: height,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [color, color.withValues(alpha: 0.85), color.withValues(alpha: 0)],
+              stops: const [0, 0.65, 1],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
