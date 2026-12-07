@@ -131,3 +131,34 @@ results describe the emulator.
 
 `mise run check` passed with 129 tests and three live Worker integration skips. The raw
 run JSON files and release Web screenshots are under `build/bench/round1/`.
+
+## After rebase
+
+Rebased `a13e47d` onto overnight `71b0147`. The Web 6× column compares one
+pre-rebase control and one rebased run on the same box (`bx_3mvfsxc2`). The
+Android comparison uses the two earlier trials in this report and one later
+trial on the new box with the same emulator settings. Times are in milliseconds,
+before → after. Interaction rows show total frame p90.
+
+| Measure | Web 6× | Android |
+| --- | ---: | ---: |
+| Dart entry to first frame | 4061.4 → 4607.0 | 2154.6, 2305.3 → 5866.5 |
+| Dart entry to interactive | 4731.6 → 4647.9 | 2155.8, 3038.2 → 5877.0 |
+| Browser navigation to first frame | 9104.1 → 9572.6 | n/a |
+| Activity launch TotalTime | n/a | 4556, 4460 → 10578 |
+| List More p90 | 236.9 → 110.7 | 756.3, 454.2 → 1746.2 |
+| Note long-press p90 | 214.3 → 240.7 | 190.7, 244.9 → 759.7 |
+| Editor More p90 | 147.1 → 130.5 | 125.3, 74.0 → 198.7 |
+| Editor Share p90 | 88.1 → 84.6 | 82.6, 64.5 → 144.8 |
+| Search typing p90 | 56.2 → 46.1 | 128.1, 167.4 → 300.9 |
+
+On the same box, Web list and editor menu p90 and search p90 improved. The first
+frame and long-press p90 were slower. Both Web builds ran slower on the new box
+than the earlier runs above. The first two Android launches timed out in
+`am start -W`. A diagnostic rerun of the same APK reported `Status: ok` and
+completed all scenarios. Its Android values exceeded the earlier trials, so
+the quick run leaves the previous Android gains unconfirmed.
+
+`mise run check` passed with 147 tests and four Worker integration skips. Raw
+JSON and screenshots of the editor cover, More, Share, and the long-press preview
+are under `build/bench/round1/after-rebase/` in the lane checkout.
