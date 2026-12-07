@@ -26,6 +26,97 @@ enum TextMark {
   final String key;
 }
 
+/// Block styles in the list menu of the keyboard bar.
+enum ListStyle {
+  bulleted('Bulleted'),
+  dashed('Dashed'),
+  numbered('Numbered'),
+  quote('Block Quote'),
+  monostyled('Monostyled'),
+  divider('Divider');
+
+  const ListStyle(this.label);
+
+  final String label;
+}
+
+/// A bulleted line drawn with an en dash instead of a bullet.
+const dashedKey = 'dashed';
+
+/// The list style of [node], or null for a line that has none.
+ListStyle? listStyleOf(Node? node) {
+  if (node == null) return null;
+  return switch (node.type) {
+    BulletedListBlockKeys.type =>
+      node.attributes[dashedKey] == true ? ListStyle.dashed : ListStyle.bulleted,
+    NumberedListBlockKeys.type => ListStyle.numbered,
+    QuoteBlockKeys.type => ListStyle.quote,
+    ParagraphBlockKeys.type when node.attributes[monostyledKey] == true => ListStyle.monostyled,
+    _ => null,
+  };
+}
+
+/// Applies [style] to the selected lines. Choosing the style they all have
+/// turns them back into text. A divider is inserted below the line.
+Future<void> applyListStyle(EditorState state, ListStyle style) {
+  if (style == ListStyle.divider) return insertDivider(state);
+  final nodes = _selectedNodes(state);
+  final same = nodes.isNotEmpty && nodes.every((n) => listStyleOf(n) == style);
+  return _convert(
+    state,
+    (_) => same
+        ? (ParagraphBlockKeys.type, const {})
+        : switch (style) {
+            ListStyle.bulleted => (BulletedListBlockKeys.type, const {}),
+            ListStyle.dashed => (BulletedListBlockKeys.type, const {dashedKey: true}),
+            ListStyle.numbered => (NumberedListBlockKeys.type, const {}),
+            ListStyle.quote => (QuoteBlockKeys.type, const {}),
+            _ => (ParagraphBlockKeys.type, const {monostyledKey: true}),
+          },
+  );
+}
+
+/// A text color of the format panel. [light] is what the note stores; [dark]
+/// is drawn instead on a dark background. The default color has neither.
+class TextColorOption {
+  const TextColorOption(this.label, this.light, this.dark);
+
+  final String label;
+  final String? light;
+  final String? dark;
+}
+
+const textColors = [
+  TextColorOption('Default', null, null),
+  TextColorOption('Pink', '0xFFFF2D55', '0xFFFF6482'),
+  TextColorOption('Purple', '0xFFAF52DE', '0xFFBF5AF2'),
+  TextColorOption('Orange', '0xFFFF9500', '0xFFFF9F0A'),
+  TextColorOption('Mint', '0xFF00A99D', '0xFF63E6E2'),
+  TextColorOption('Blue', '0xFF007AFF', '0xFF0A84FF'),
+];
+
+/// Colors the selected text, or the next typed text. The default color
+/// removes the attribute.
+Future<void> applyTextColor(EditorState state, TextColorOption option) async {
+  final selection = state.selection;
+  if (selection == null) return;
+  final key = AppFlowyRichTextKeys.textColor;
+  if (selection.isCollapsed) {
+    state.updateToggledStyle(key, option.light);
+    return;
+  }
+  await state.formatDelta(selection, {key: option.light});
+}
+
+/// True when all selected text has [option]'s color; the default color is
+/// active when none of the others is.
+bool isTextColorActive(EditorState state, TextColorOption option) {
+  if (option.light != null) {
+    return _allHaveAttribute(state, AppFlowyRichTextKeys.textColor, option.light!);
+  }
+  return textColors.every((o) => o.light == null || !isTextColorActive(state, o));
+}
+
 const highlightColor = '0x66FFD60A';
 
 /// Heading attribute: the lines under this heading are folded away.

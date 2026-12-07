@@ -6,7 +6,7 @@ String noteToMarkdown(Map<String, Object?> document) {
   if (document['document'] == null) return '';
   return documentToMarkdown(
     Document.fromJson(Map<String, dynamic>.from(document)),
-    customParsers: const [_ParagraphParser()],
+    customParsers: const [_ParagraphParser(), _DashedParser()],
   );
 }
 
@@ -21,5 +21,16 @@ class _ParagraphParser extends TextNodeParser {
       return super.transform(node, encoder);
     }
     return '`$text`\n';
+  }
+}
+
+/// Writes a dashed line as a Markdown list item with a dash.
+class _DashedParser extends BulletedListNodeParser {
+  const _DashedParser();
+
+  @override
+  String transform(Node node, DocumentMarkdownEncoder? encoder) {
+    final markdown = super.transform(node, encoder);
+    return node.attributes[dashedKey] == true ? '-${markdown.substring(1)}' : markdown;
   }
 }

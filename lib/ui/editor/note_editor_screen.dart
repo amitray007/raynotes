@@ -21,6 +21,8 @@ import 'editor_commands.dart';
 import 'editor_shortcuts.dart';
 import 'editor_style.dart';
 import 'editor_toolbar.dart';
+import 'find_in_note.dart';
+import 'note_options.dart';
 import 'links.dart';
 
 const _saveDelay = Duration(milliseconds: 400);
@@ -45,6 +47,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   bool _saving = false;
   bool _formatOpen = false;
   bool _loadStarted = false;
+
+  /// Set while Find in Note is open.
+  FindController? _find;
 
   /// The key of a locked note while it is open. Saves seal the note with it.
   NoteKey? _key;
@@ -147,6 +152,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   void _detach() {
+    _closeFind();
     _changes?.cancel();
     _editor?.selectionNotifier.removeListener(_onSelection);
     _editor?.dispose();
@@ -247,6 +253,26 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     super.dispose();
   }
 
+  void _openFind() {
+    final editor = _editor;
+    if (editor == null) return;
+    editor.selection = null;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _formatOpen = false;
+      _find = FindController(editor);
+    });
+  }
+
+  void _closeFind() {
+    final find = _find;
+    if (find == null) return;
+    _find = null;
+    find.close();
+    find.dispose();
+    if (mounted) setState(() {});
+  }
+
   void _done() {
     _editor?.selection = null;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -260,7 +286,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final note = _note;
     final media = MediaQuery.of(context);
     final keyboard = media.viewInsets.bottom;
-    final editing = editor?.selection != null;
+    final editing = editor?.selection != null && note?.readOnly != true;
+    final find = _find;
+    final scale = note?.textSize.scale ?? 1.0;
     return Scaffold(
       backgroundColor: colors.editorBackground,
       resizeToAvoidBottomInset: false,
@@ -278,11 +306,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                 Positioned.fill(
                   child: AppFlowyEditor(
                     editorState: editor,
+                    editable: !note.readOnly,
                     editorScrollController: EditorScrollController(
                       editorState: editor,
                       scrollController: _scroll,
                     ),
-                    editorStyle: notesEditorStyle(colors, links: notesLinkDecorator()),
+                    editorStyle: notesEditorStyle(
+                      colors,
+                      links: notesLinkDecorator(),
+                      find: find,
+                      scale: scale,
+                    ),
                     commandShortcutEvents: notesCommandShortcuts(
                       onLink: () => editLinkAtSelection(context, editor),
                     ),
@@ -297,11 +331,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       ),
                       ...standardCharacterShortcutEvents,
                     ],
-                    blockComponentBuilders: notesBlockBuilders(colors),
+                    blockComponentBuilders: notesBlockBuilders(
+                      colors,
+                      scale: scale,
+                      readOnly: note.readOnly,
+                    ),
                     autoScrollTopInset: media.padding.top + 64,
                     blockWrapper: collapsibleBlockWrapper(editor),
                     header: _DateLine(
                       text: editorDate(note.editedAt),
+                      readOnly: note.readOnly,
                       top: media.padding.top + 64,
                       colors: colors,
                     ),
@@ -320,41 +359,45 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                   top: media.padding.top + 8,
                   left: NotesMetrics.gutter,
                   right: NotesMetrics.gutter,
-                  child: _TopBar(
-                    editing: editing,
-                    editor: editor,
-                    onBack: () => Navigator.of(context).maybePop(),
-                    menuActions: _menuActions(note),
-                    onMenuChoice: (choice) => _onMenuChoice(choice, note),
-                    onShare: () => shareNote(context, _currentNote()),
-                    onDone: _done,
-                  ),
-                ),
-                Positioned(
-                  left: NotesMetrics.gutter / 2,
-                  right: NotesMetrics.gutter / 2,
-                  bottom: editing && keyboard > 0 ? keyboard + 6 : media.padding.bottom + 12,
-                  child: editing
-                      ? KeyboardToolbar(
+                  child: find != null
+                      ? FindBar(controller: find, onDone: _closeFind)
+                      : _TopBar(
+                          editing: editing,
                           editor: editor,
-                          formatOpen: _formatOpen,
-                          onToggleFormat: () => setState(() => _formatOpen = !_formatOpen),
-                          onDismiss: _done,
-                          onAttachOpen: () => _attachCaret = editor.selection,
-                          onAttach: (source) => attachPhoto(
-                            context,
-                            editor,
-                            source,
-                            () => editor.selection = _attachCaret,
-                          ),
-                        )
-                      : IdleToolbar(
-                          onChecklist: () => _startEditingThen(toggleChecklist),
-                          onTable: () => _startEditingThen(insertTable),
-                          onAttach: (source) => attachPhoto(context, editor, source, _editAtEnd),
-                          onCompose: () => createAndOpenNote(context, folderId: note.folderId),
+                          onBack: () => Navigator.of(context).maybePop(),
+                          menuActions: _menuActions(note),
+                          headerActions: _headerActions(note),
+                          onMenuChoice: (choice) => _onMenuChoice(choice, note),
+                          onShare: () => shareNote(context, _currentNote()),
+                          onDone: _done,
                         ),
                 ),
+                if (find == null)
+                  Positioned(
+                    left: NotesMetrics.gutter / 2,
+                    right: NotesMetrics.gutter / 2,
+                    bottom: editing && keyboard > 0 ? keyboard + 6 : media.padding.bottom + 12,
+                    child: editing
+                        ? KeyboardToolbar(
+                            editor: editor,
+                            formatOpen: _formatOpen,
+                            onToggleFormat: () => setState(() => _formatOpen = !_formatOpen),
+                            onDismiss: _done,
+                            onAttachOpen: () => _attachCaret = editor.selection,
+                            onAttach: (source) => attachPhoto(
+                              context,
+                              editor,
+                              source,
+                              () => editor.selection = _attachCaret,
+                            ),
+                          )
+                        : IdleToolbar(
+                            onChecklist: () => _startEditingThen(toggleChecklist),
+                            onTable: () => _startEditingThen(insertTable),
+                            onAttach: (source) => attachPhoto(context, editor, source, _editAtEnd),
+                            onCompose: () => createAndOpenNote(context, folderId: note.folderId),
+                          ),
+                  ),
               ],
             ),
     );
@@ -436,18 +479,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   List<MenuAction<String>> _menuActions(Note note) {
-    final checked = hasCheckedItems(_currentNote().document);
+    final checked = !note.readOnly && hasCheckedItems(_currentNote().document);
     return [
-      MenuAction(
-        'pin',
-        note.pinned ? 'Unpin Note' : 'Pin Note',
-        icon: note.pinned ? NotesIcons.pinSlash : NotesIcons.pin,
-      ),
-      MenuAction(
-        'lock',
-        note.locked ? 'Remove Lock' : 'Lock Note',
-        icon: note.locked ? CupertinoIcons.lock_open : CupertinoIcons.lock,
-      ),
+      const MenuAction('find', 'Find in Note', icon: CupertinoIcons.search),
+      const MenuAction('move', 'Move', icon: NotesIcons.move),
+      const MenuAction('options', 'Note Options', icon: CupertinoIcons.slider_horizontal_3),
+      const MenuAction('duplicate', 'Duplicate', icon: CupertinoIcons.square_on_square),
+      const MenuAction('markdown', 'Copy as Markdown', icon: CupertinoIcons.doc_on_doc),
       if (checked)
         const MenuAction('uncheck', 'Uncheck All', icon: CupertinoIcons.checkmark_circle),
       if (checked)
@@ -456,8 +494,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           'Move Checked to Bottom',
           icon: CupertinoIcons.arrow_down_to_line,
         ),
-      const MenuAction('move', 'Move', icon: NotesIcons.move),
-      const MenuAction('markdown', 'Copy as Markdown', icon: CupertinoIcons.doc_on_doc),
       const MenuAction(
         'delete',
         'Delete',
@@ -468,9 +504,62 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     ];
   }
 
+  /// The icon row at the top of the menu.
+  List<MenuAction<String>> _headerActions(Note note) => [
+    const MenuAction('share', 'Share', icon: NotesIcons.share),
+    MenuAction(
+      'pin',
+      note.pinned ? 'Unpin' : 'Pin',
+      icon: note.pinned ? NotesIcons.pinSlash : NotesIcons.pin,
+    ),
+    MenuAction(
+      'lock',
+      note.locked ? 'Unlock' : 'Lock',
+      icon: note.locked ? CupertinoIcons.lock_open : CupertinoIcons.lock,
+    ),
+  ];
+
+  Future<void> _setOptions({bool? readOnly, NoteTextSize? textSize}) async {
+    final updated = await _scope.store.setNoteOptions(
+      widget.noteId,
+      readOnly: readOnly,
+      textSize: textSize,
+    );
+    _scope.sync.noteLocalChange();
+    final note = _note;
+    if (!mounted || updated == null || note == null) return;
+    if (updated.readOnly) {
+      _editor?.selection = null;
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+    setState(() {
+      _formatOpen = false;
+      _note = note.copyWith(
+        readOnly: updated.readOnly,
+        textSize: updated.textSize,
+        updatedAt: updated.updatedAt,
+      );
+    });
+  }
+
+  Future<void> _duplicate() async {
+    await _save();
+    final copy = await _scope.store.duplicateNote(widget.noteId);
+    _scope.sync.noteLocalChange();
+    if (copy != null && mounted) await openNote(context, copy.id);
+  }
+
   Future<void> _onMenuChoice(String choice, Note note) async {
     if (!mounted) return;
     switch (choice) {
+      case 'share':
+        await shareNote(context, _currentNote());
+      case 'find':
+        _openFind();
+      case 'options':
+        await showNoteOptions(context, note: note, onChanged: _setOptions);
+      case 'duplicate':
+        await _duplicate();
       case 'pin':
         await togglePin(context, note);
         final updated = await _scope.store.note(note.id);
@@ -511,6 +600,7 @@ class _TopBar extends StatelessWidget {
     required this.editor,
     required this.onBack,
     required this.menuActions,
+    required this.headerActions,
     required this.onMenuChoice,
     required this.onShare,
     required this.onDone,
@@ -520,6 +610,7 @@ class _TopBar extends StatelessWidget {
   final EditorState editor;
   final VoidCallback onBack;
   final List<MenuAction<String>> menuActions;
+  final List<MenuAction<String>> headerActions;
   final ValueChanged<String> onMenuChoice;
   final VoidCallback onShare;
   final VoidCallback onDone;
@@ -548,6 +639,7 @@ class _TopBar extends StatelessWidget {
             BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: onShare),
             ActionMenu<String>(
               actions: menuActions,
+              header: headerActions,
               onSelected: onMenuChoice,
               builder: (context, open) =>
                   BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),
@@ -564,9 +656,15 @@ class _TopBar extends StatelessWidget {
 }
 
 class _DateLine extends StatelessWidget {
-  const _DateLine({required this.text, required this.top, required this.colors});
+  const _DateLine({
+    required this.text,
+    required this.top,
+    required this.colors,
+    required this.readOnly,
+  });
 
   final String text;
+  final bool readOnly;
   final double top;
   final NotesColors colors;
 
@@ -574,8 +672,25 @@ class _DateLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(top: top, bottom: 6),
-      child: Center(
-        child: Text(text, style: NotesText.footnote.copyWith(color: colors.secondaryLabel)),
+      child: Column(
+        children: [
+          Text(text, style: NotesText.footnote.copyWith(color: colors.secondaryLabel)),
+          if (readOnly)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(CupertinoIcons.pencil_slash, size: 13, color: colors.secondaryLabel),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Read Only',
+                    style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

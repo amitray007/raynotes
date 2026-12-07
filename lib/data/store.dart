@@ -142,6 +142,8 @@ class NotesStore {
       updatedAt: now,
       editedAt: now,
       lock: copy.lock,
+      readOnly: copy.readOnly,
+      textSize: copy.textSize,
     );
     await _putNote(created);
     return created;
@@ -200,6 +202,10 @@ class NotesStore {
     final locked = await _notesWhere(_db, (n) => n.locked && !n.purged);
     return locked.isEmpty ? null : locked.first;
   }
+
+  /// Note Options. Not a content edit, so Date Edited stays.
+  Future<Note?> setNoteOptions(String id, {bool? readOnly, NoteTextSize? textSize}) =>
+      _update(id, (n) => n.copyWith(readOnly: readOnly, textSize: textSize));
 
   Future<void> setPinned(String id, bool pinned) => _update(id, (n) => n.copyWith(pinned: pinned));
 

@@ -58,6 +58,8 @@ class Note {
     this.deletedAt,
     this.purged = false,
     this.lock,
+    this.readOnly = false,
+    this.textSize = NoteTextSize.standard,
   });
 
   final String id;
@@ -85,6 +87,12 @@ class Note {
   /// [document] holds only the title, and the text fields hold no body.
   final Map<String, Object?>? lock;
 
+  /// Note Options: no editing until turned off.
+  final bool readOnly;
+
+  /// Note Options: the size of the text in this note.
+  final NoteTextSize textSize;
+
   bool get locked => lock != null;
 
   bool get inTrash => deletedAt != null && !purged;
@@ -103,6 +111,8 @@ class Note {
     int? Function()? deletedAt,
     bool? purged,
     Map<String, Object?>? Function()? lock,
+    bool? readOnly,
+    NoteTextSize? textSize,
   }) => Note(
     id: id,
     folderId: folderId ?? this.folderId,
@@ -118,6 +128,8 @@ class Note {
     deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
     purged: purged ?? this.purged,
     lock: lock != null ? lock() : this.lock,
+    readOnly: readOnly ?? this.readOnly,
+    textSize: textSize ?? this.textSize,
   );
 
   Map<String, Object?> toJson() => {
@@ -135,6 +147,8 @@ class Note {
     'deletedAt': deletedAt,
     'purged': purged,
     if (lock != null) 'lock': lock,
+    if (readOnly) 'readOnly': true,
+    if (textSize != NoteTextSize.standard) 'textSize': textSize.name,
   };
 
   factory Note.fromJson(Map<String, Object?> json) => Note(
@@ -152,7 +166,21 @@ class Note {
     deletedAt: json['deletedAt'] as int?,
     purged: json['purged'] as bool? ?? false,
     lock: (json['lock'] as Map?)?.cast<String, Object?>(),
+    readOnly: json['readOnly'] as bool? ?? false,
+    textSize: NoteTextSize.values.asNameMap()[json['textSize']] ?? NoteTextSize.standard,
   );
+}
+
+/// The text size choices of Note Options.
+enum NoteTextSize {
+  small('Small', 0.9),
+  standard('Default', 1),
+  large('Large', 1.15);
+
+  const NoteTextSize(this.label, this.scale);
+
+  final String label;
+  final double scale;
 }
 
 /// How a note list is sorted. Matches the Notes setting "Sort Notes By".

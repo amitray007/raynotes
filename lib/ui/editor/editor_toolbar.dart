@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../theme/tokens.dart';
 import '../widgets/action_menu.dart';
+import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
 import 'attachments.dart';
 import 'editor_commands.dart';
@@ -78,11 +79,7 @@ class KeyboardToolbar extends StatelessWidget {
                     builder: (context, open) =>
                         _ToolButton.icon(CupertinoIcons.paperclip, 'Attach Photo', open),
                   ),
-                  _ToolButton.icon(
-                    CupertinoIcons.list_bullet,
-                    'Bulleted List',
-                    () => toggleBulletedList(editor),
-                  ),
+                  _ListStyleButton(editor: editor),
                   for (final mark in TextMark.values) _MarkButton(editor: editor, mark: mark),
                   _ToolButton.icon(
                     CupertinoIcons.paintbrush,
@@ -156,6 +153,8 @@ class FormatPanel extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
+              _ColorRow(editor: editor),
+              const SizedBox(height: 6),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
@@ -191,6 +190,100 @@ class FormatPanel extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// The list button of the keyboard bar. It opens the list style menu, which
+/// marks the style of the current line.
+class _ListStyleButton extends StatefulWidget {
+  const _ListStyleButton({required this.editor});
+
+  final EditorState editor;
+
+  @override
+  State<_ListStyleButton> createState() => _ListStyleButtonState();
+}
+
+class _ListStyleButtonState extends State<_ListStyleButton> {
+  /// The caret when the menu opened; the menu may clear the selection.
+  Selection? _caret;
+
+  static const _icons = {
+    ListStyle.bulleted: CupertinoIcons.list_bullet,
+    ListStyle.dashed: CupertinoIcons.list_dash,
+    ListStyle.numbered: CupertinoIcons.list_number,
+    ListStyle.quote: CupertinoIcons.text_quote,
+    ListStyle.monostyled: CupertinoIcons.chevron_left_slash_chevron_right,
+    ListStyle.divider: CupertinoIcons.minus,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final editor = widget.editor;
+    final current = listStyleOf(currentNode(editor));
+    return ActionMenu<ListStyle>(
+      actions: [
+        for (final style in ListStyle.values)
+          MenuAction(style, style.label, icon: _icons[style], checked: style == current),
+      ],
+      onOpen: () => _caret = editor.selection,
+      onSelected: (style) {
+        editor.selection ??= _caret;
+        applyListStyle(editor, style);
+      },
+      builder: (context, open) => _ToolButton.icon(CupertinoIcons.list_bullet, 'List Style', open),
+    );
+  }
+}
+
+/// A row of text color dots; the one in use has a ring.
+class _ColorRow extends StatelessWidget {
+  const _ColorRow({required this.editor});
+
+  final EditorState editor;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final dark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceAround,
+      children: [
+        for (final option in textColors)
+          Semantics(
+            button: true,
+            selected: isTextColorActive(editor, option),
+            label: '${option.label} text',
+            child: PressScale(
+              onPressed: () => applyTextColor(editor, option),
+              child: Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isTextColorActive(editor, option)
+                        ? colors.label
+                        : const Color(0x00000000),
+                    width: 2,
+                  ),
+                ),
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: option.light == null
+                        ? colors.label
+                        : Color(int.parse(dark ? option.dark! : option.light!)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
