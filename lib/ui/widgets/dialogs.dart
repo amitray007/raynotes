@@ -11,6 +11,7 @@ Future<String?> promptForText(
   String initial = '',
   String placeholder = 'Name',
   String confirmLabel = 'Save',
+  bool secure = false,
 }) {
   final controller = TextEditingController(text: initial);
   return showCupertinoDialog<String>(
@@ -25,7 +26,9 @@ Future<String?> promptForText(
             controller: controller,
             placeholder: placeholder,
             autofocus: true,
-            textCapitalization: TextCapitalization.sentences,
+            obscureText: secure,
+            autocorrect: !secure,
+            textCapitalization: secure ? TextCapitalization.none : TextCapitalization.sentences,
             onSubmitted: (value) => Navigator.of(context).pop(value),
           ),
         ],

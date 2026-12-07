@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:cryptography_flutter/cryptography_flutter.dart';
 import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'data/database.dart';
 import 'data/demo_seed.dart';
+import 'data/note_lock.dart';
 import 'data/store.dart';
 import 'sync/sync_engine.dart';
 
@@ -13,6 +15,8 @@ Future<void> main() async {
   final store = await NotesStore.open(await openNotesDatabase());
   await seedDemoNotes(store);
   final sync = SyncEngine(store);
-  runApp(RaynotesApp(store: store, sync: sync));
+  // Uses the platform's own AES and PBKDF2 where it has them.
+  FlutterCryptography.enable();
+  runApp(RaynotesApp(store: store, sync: sync, locker: NoteLocker()));
   sync.start();
 }

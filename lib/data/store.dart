@@ -134,6 +134,39 @@ class NotesStore {
     );
   });
 
+  /// Stores a locked note: the envelope, and the title in the clear so lists
+  /// and search can show it.
+  Future<Note?> saveLocked(String id, Map<String, Object?> lock, String title) => _update(
+    id,
+    (note) => note.copyWith(
+      lock: () => lock,
+      document: noteDocumentFromLines([title]),
+      title: title,
+      preview: '',
+      plainText: title,
+      tags: const [],
+    ),
+  );
+
+  /// Removes the lock and stores [document] in the clear again.
+  Future<Note?> removeLock(String id, Map<String, Object?> document) => _update(id, (note) {
+    final text = readNoteText(document);
+    return note.copyWith(
+      lock: () => null,
+      document: document,
+      title: text.title,
+      preview: text.preview,
+      plainText: text.plainText,
+      tags: text.tags,
+    );
+  });
+
+  /// Any locked note, to check the notes password against.
+  Future<Note?> anyLockedNote() async {
+    final locked = await _notesWhere(_db, (n) => n.locked && !n.purged);
+    return locked.isEmpty ? null : locked.first;
+  }
+
   Future<void> setPinned(String id, bool pinned) => _update(id, (n) => n.copyWith(pinned: pinned));
 
   Future<void> moveNote(String id, String folderId) =>
@@ -155,6 +188,7 @@ class NotesStore {
     id,
     (n) => n.copyWith(
       purged: true,
+      lock: () => null,
       document: const {},
       title: '',
       preview: '',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'data/note_lock.dart';
 import 'data/store.dart';
 import 'sync/sync_engine.dart';
 import 'theme/tokens.dart';
@@ -11,29 +12,39 @@ final _navigator = GlobalKey<NavigatorState>();
 
 /// Gives every screen the store and the sync engine.
 class AppScope extends InheritedWidget {
-  const AppScope({super.key, required this.store, required this.sync, required super.child});
+  const AppScope({
+    super.key,
+    required this.store,
+    required this.sync,
+    required this.locker,
+    required super.child,
+  });
 
   final NotesStore store;
   final SyncEngine sync;
+  final NoteLocker locker;
 
   static AppScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppScope>()!;
 
   @override
-  bool updateShouldNotify(AppScope oldWidget) => store != oldWidget.store || sync != oldWidget.sync;
+  bool updateShouldNotify(AppScope oldWidget) =>
+      store != oldWidget.store || sync != oldWidget.sync || locker != oldWidget.locker;
 }
 
 class RaynotesApp extends StatelessWidget {
-  const RaynotesApp({super.key, required this.store, required this.sync});
+  const RaynotesApp({super.key, required this.store, required this.sync, required this.locker});
 
   final NotesStore store;
   final SyncEngine sync;
+  final NoteLocker locker;
 
   @override
   Widget build(BuildContext context) {
     return AppScope(
       store: store,
       sync: sync,
+      locker: locker,
       child: MaterialApp(
         title: 'Raynotes',
         debugShowCheckedModeBanner: false,
