@@ -1,4 +1,6 @@
+import 'package:appflowy_editor/appflowy_editor.dart' show safeLaunchUrl;
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' show Theme, ThemeMode;
 import 'package:intl/intl.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
@@ -6,14 +8,19 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app.dart';
 import '../data/models.dart';
+import '../data/store.dart';
 import '../data/preferences.dart';
 import '../sync/sync_engine.dart';
 import '../theme/tokens.dart';
+import 'app_lock.dart';
+import 'backup_actions.dart';
 import 'lock_ui.dart';
 import 'note_actions.dart' show showToast;
 import 'widgets/action_menu.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/inset_group.dart';
+import 'storage_screen.dart';
+import 'user_guide_screen.dart';
 import 'widgets/notes_page.dart';
 
 const _sortLabels = {
@@ -101,6 +108,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SliverToBoxAdapter(child: _appearanceGroup(scope, colors)),
         SliverToBoxAdapter(child: _notesGroup(scope)),
         SliverToBoxAdapter(child: _lockGroup(scope, colors)),
+        if (!kIsWeb) SliverToBoxAdapter(child: _appLockGroup(scope, colors)),
+        SliverToBoxAdapter(
+          child: InsetGroup(
+            header: const SectionHeader(title: 'Backup'),
+            footer: 'A backup holds every note, folder, and photo in one .raynotes file. Locked notes stay locked.',
+            separatorIndent: 16,
+            children: [
+              ListRow(title: 'Export Backup', onTap: () => exportBackup(context)),
+              ListRow(title: 'Import Backup', onTap: () => importBackup(context)),
+              ListRow(title: 'Storage', onTap: () => _open(const StorageScreen())),
+            ],
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: InsetGroup(
+            header: const SectionHeader(title: 'Help'),
+            separatorIndent: 16,
+            children: [
+              ListRow(title: 'User Guide', onTap: () => _open(const UserGuideScreen())),
+              ListRow(
+                title: 'Send Feedback',
+                onTap: () => safeLaunchUrl('https://github.com/amitray007/raynotes/issues'),
+              ),
+            ],
+          ),
+        ),
         SliverToBoxAdapter(
           child: InsetGroup(
             header: SectionHeader(title: 'About'),
@@ -246,6 +279,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
         );
       },
     );
+  }
+
+  void _open(Widget screen) =>
+      Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => screen));
+
+  Widget _appLockGroup(AppScope scope, NotesColors colors) {
+    final store = scope.store;
+    return StreamBuilder<bool>(
+      stream: store.watchAppLock(),
+      builder: (context, onSnap) => StreamBuilder<AppLockDelay>(
+        stream: store.watchAppLockDelay(),
+        builder: (context, delaySnap) {
+          final on = onSnap.data ?? false;
+          return InsetGroup(
+            header: const SectionHeader(title: 'App Lock'),
+            footer: 'Ask for your fingerprint, face, or screen lock when Raynotes opens.',
+            separatorIndent: 16,
+            children: [
+              ListRow(
+                title: 'Require Unlock',
+                chevron: false,
+                trailing: CupertinoSwitch(
+                  value: on,
+                  activeTrackColor: colors.accent,
+                  onChanged: (value) => _setAppLock(store, value),
+                ),
+              ),
+              if (on)
+                _picker<AppLockDelay>(
+                  title: 'Lock After',
+                  current: delaySnap.data ?? AppLockDelay.immediately,
+                  options: {for (final v in AppLockDelay.values) v: v.label},
+                  onSelected: store.setAppLockDelay,
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _setAppLock(NotesStore store, bool value) async {
+    if (value) {
+      if (!await deviceCanAuthenticate()) {
+        if (mounted) {
+          await showNotice(
+            context,
+            title: 'No Screen Lock',
+            message: 'Set a fingerprint, PIN, or password in your device settings first.',
+          );
+        }
+        return;
+      }
+      if (!await authenticateDevice('Turn on App Lock')) return;
+    }
+    await store.setAppLock(value);
   }
 
   Future<void> _changePassword(BuildContext context) async {

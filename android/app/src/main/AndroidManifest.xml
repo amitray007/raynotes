@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Sync talks to the Worker. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- App Lock asks for the fingerprint or the screen lock. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <application
         android:label="Raynotes"
         android:name="${applicationName}"

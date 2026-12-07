@@ -27,6 +27,18 @@ enum GlassStylePref {
   final String label;
 }
 
+/// How long the app may sit in the background before App Lock asks again.
+enum AppLockDelay {
+  immediately('Immediately', Duration.zero),
+  oneMinute('1 Minute', Duration(minutes: 1)),
+  fiveMinutes('5 Minutes', Duration(minutes: 5));
+
+  const AppLockDelay(this.label, this.duration);
+
+  final String label;
+  final Duration duration;
+}
+
 /// Whether ticking a checklist item moves it below the unticked ones.
 enum CheckedSort {
   manual('Manually'),
@@ -51,6 +63,8 @@ const _glassStyleKey = 'pref.glassStyle';
 const _reduceTransparencyKey = 'pref.reduceTransparency';
 const _sortOrderKey = 'pref.sortOrder';
 const _checkedSortKey = 'pref.checkedSort';
+const _appLockKey = 'pref.appLock';
+const _appLockDelayKey = 'pref.appLockDelay';
 const _themeModeKey = 'pref.themeMode';
 const _accentKey = 'pref.accent';
 
@@ -84,6 +98,24 @@ extension Preferences on NotesStore {
           .map((name) => _enumFrom(AccentPreset.values, name, AccentPreset.yellow));
 
   Future<void> setAccent(AccentPreset accent) => writeMeta(_accentKey, accent.name);
+
+  Future<bool> appLock() async => await readMeta<bool>(_appLockKey) ?? false;
+
+  Stream<bool> watchAppLock() => watchMeta<bool>(_appLockKey).map((value) => value ?? false);
+
+  Future<void> setAppLock(bool value) => writeMeta(_appLockKey, value);
+
+  Future<AppLockDelay> appLockDelay() async => _enumFrom(
+    AppLockDelay.values,
+    await readMeta<String>(_appLockDelayKey),
+    AppLockDelay.immediately,
+  );
+
+  Stream<AppLockDelay> watchAppLockDelay() =>
+      watchMeta<String>(_appLockDelayKey)
+          .map((name) => _enumFrom(AppLockDelay.values, name, AppLockDelay.immediately));
+
+  Future<void> setAppLockDelay(AppLockDelay value) => writeMeta(_appLockDelayKey, value.name);
 
   Future<NewNoteStyle> newNoteStyle() async {
     final name = await readMeta<String>(_newNoteKey);
