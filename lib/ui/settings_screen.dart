@@ -1,5 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:intl/intl.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app.dart';
 import '../data/models.dart';
@@ -143,12 +145,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ),
-        const SliverToBoxAdapter(
+        SliverToBoxAdapter(
           child: InsetGroup(
             header: SectionHeader(title: 'About'),
             footer: 'Raynotes stores notes on this device and syncs them through your own Cloudflare R2 bucket. Set in Inter (SIL Open Font License).',
             separatorIndent: 16,
-            children: [ListRow(title: 'Version', value: '0.1.0', chevron: false)],
+            children: [
+              FutureBuilder(
+                future: PackageInfo.fromPlatform(),
+                builder: (context, info) =>
+                    ListRow(title: 'Version', value: info.data?.version ?? '', chevron: false),
+              ),
+            ],
           ),
         ),
       ],
@@ -189,20 +197,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await sync.saveSettings(next);
   }
 
-  /// A row that opens a pull-down menu anchored on it, checking [current].
+  /// A row with a pop-up button: the value opens a menu, checking [current].
   Widget _picker<T>({
     required String title,
     required T current,
     required Map<T, String> options,
     required ValueChanged<T> onSelected,
   }) {
-    return ActionMenu<T>(
-      actions: [
-        for (final entry in options.entries)
-          MenuAction(entry.key, entry.value, checked: entry.key == current),
-      ],
-      onSelected: onSelected,
-      builder: (context, open) => ListRow(title: title, value: options[current], onTap: open),
+    return _PickerRow<T>(title: title, current: current, options: options, onSelected: onSelected);
+  }
+}
+
+/// A Settings row whose trailing value is a pop-up button. The menu morphs out
+/// of the value, and a tap anywhere on the row opens it too.
+class _PickerRow<T> extends StatefulWidget {
+  const _PickerRow({
+    required this.title,
+    required this.current,
+    required this.options,
+    required this.onSelected,
+  });
+
+  final String title;
+  final T current;
+  final Map<T, String> options;
+  final ValueChanged<T> onSelected;
+
+  @override
+  State<_PickerRow<T>> createState() => _PickerRowState<T>();
+}
+
+class _PickerRowState<T> extends State<_PickerRow<T>> {
+  VoidCallback? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    return ListRow(
+      title: widget.title,
+      chevron: false,
+      onTap: () => _open?.call(),
+      trailing: ActionMenu<T>(
+        alignment: lg.GlassMenuAlignment.topRight,
+        actions: [
+          for (final entry in widget.options.entries)
+            MenuAction(entry.key, entry.value, checked: entry.key == widget.current),
+        ],
+        onSelected: widget.onSelected,
+        builder: (context, open) {
+          _open = open;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: open,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.options[widget.current] ?? '',
+                    style: NotesText.body.copyWith(color: colors.secondaryLabel),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    CupertinoIcons.chevron_up_chevron_down,
+                    size: 14,
+                    color: colors.tertiaryLabel,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

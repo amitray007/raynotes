@@ -12,6 +12,7 @@ class ActionMenu<T> extends StatelessWidget {
     required this.onSelected,
     required this.builder,
     this.onOpen,
+    this.alignment,
   });
 
   final List<MenuAction<T>> actions;
@@ -21,11 +22,15 @@ class ActionMenu<T> extends StatelessWidget {
   /// Runs just before the menu opens, for state the menu would disturb.
   final VoidCallback? onOpen;
 
+  /// Where the menu sits against a wide trigger. Null lets the package choose.
+  final lg.GlassMenuAlignment? alignment;
+
   @override
   Widget build(BuildContext context) {
     return lg.GlassMenu(
       autoAdjustToScreen: true,
       useRootOverlay: true,
+      menuAlignment: alignment,
       items: _items(actions),
       triggerBuilder: (context, toggle) => builder(context, () {
         onOpen?.call();
