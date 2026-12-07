@@ -3,10 +3,19 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/tokens.dart';
+import 'editor_commands.dart';
+import 'find_in_note.dart';
 
 /// Editor text styles matching Notes: Title 28, Heading 22, Subheading 17
 /// semibold, Body 17.
-EditorStyle notesEditorStyle(NotesColors colors, {TextSpanDecoratorForAttribute? links}) {
+///
+/// [scale] is the note's text size, [find] draws the hits of Find in Note.
+EditorStyle notesEditorStyle(
+  NotesColors colors, {
+  TextSpanDecoratorForAttribute? links,
+  FindController? find,
+  double scale = 1,
+}) {
   final textConfig = TextStyleConfiguration(
     text: NotesText.body.copyWith(color: colors.label, height: 1.35),
     bold: const TextStyle(fontWeight: FontWeight.w700),
@@ -21,6 +30,7 @@ EditorStyle notesEditorStyle(NotesColors colors, {TextSpanDecoratorForAttribute?
   // The left margin comes from each block (see collapsible.dart), so
   // headings can draw their chevron in it.
   const padding = EdgeInsets.only(right: 20);
+  final decorator = _decorator(colors, links, find);
   // The web build behaves like a desktop editor (mouse selection, hover).
   return kIsWeb
       ? EditorStyle.desktop(
@@ -28,7 +38,8 @@ EditorStyle notesEditorStyle(NotesColors colors, {TextSpanDecoratorForAttribute?
           cursorColor: colors.accent,
           selectionColor: colors.selection,
           textStyleConfiguration: textConfig,
-          textSpanDecorator: links,
+          textSpanDecorator: decorator,
+          textScaleFactor: scale,
         )
       : EditorStyle.mobile(
           padding: padding,
@@ -36,12 +47,43 @@ EditorStyle notesEditorStyle(NotesColors colors, {TextSpanDecoratorForAttribute?
           dragHandleColor: colors.accent,
           selectionColor: colors.selection,
           textStyleConfiguration: textConfig,
-          textSpanDecorator: links,
+          textSpanDecorator: decorator,
+          textScaleFactor: scale,
           magnifierSize: const Size(96, 48),
         );
 }
 
-Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors) {
+/// Draws text colors for the theme, then links, then the find hits.
+TextSpanDecoratorForAttribute _decorator(
+  NotesColors colors,
+  TextSpanDecoratorForAttribute? links,
+  FindController? find,
+) {
+  return (context, node, index, text, before, after) {
+    final colored = _recolor(Theme.of(context).brightness == Brightness.dark, text, before);
+    final span = links?.call(context, node, index, text, colored, after) ?? colored;
+    if (find == null || span is! TextSpan) return span;
+    final inserts = node.delta!.whereType<TextInsert>();
+    final offset = inserts.take(index).fold(0, (sum, op) => sum + op.length);
+    return find.highlight(node, offset, span, const Color(0x66FFD60A), const Color(0xCCFF9500));
+  };
+}
+
+/// Swaps a stored text color for its dark mode variant.
+TextSpan _recolor(bool dark, TextInsert text, TextSpan span) {
+  final stored = text.attributes?[AppFlowyRichTextKeys.textColor];
+  if (!dark || stored == null) return span;
+  final option = textColors.where((o) => o.light == stored).firstOrNull;
+  if (option == null) return span;
+  return TextSpan(
+    text: span.text,
+    style: span.style?.copyWith(color: Color(int.parse(option.dark!))),
+    recognizer: span.recognizer,
+    children: span.children,
+  );
+}
+
+Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors, {double scale = 1}) {
   final config = BlockComponentConfiguration(
     padding: (_) => const EdgeInsets.symmetric(vertical: 3),
     placeholderText: (_) => ' ',
@@ -79,7 +121,10 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors) {
       ),
       textStyleBuilder: (checked) => TextStyle(color: colors.label),
     ),
-    BulletedListBlockKeys.type: BulletedListBlockComponentBuilder(configuration: config),
+    BulletedListBlockKeys.type: BulletedListBlockComponentBuilder(
+      configuration: config,
+      iconBuilder: (context, node) => _Bullet(node: node, color: colors.label, scale: scale),
+    ),
     NumberedListBlockKeys.type: NumberedListBlockComponentBuilder(configuration: config),
     QuoteBlockKeys.type: QuoteBlockComponentBuilder(
       // Notes draws a quote with a thin grey bar.
@@ -101,6 +146,38 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors) {
       height: 1,
     ),
   };
+}
+
+/// The bullet of a bulleted line: a dot that changes with the nesting level,
+/// or an en dash for a dashed line.
+class _Bullet extends StatelessWidget {
+  const _Bullet({required this.node, required this.color, required this.scale});
+
+  final Node node;
+  final Color color;
+  final double scale;
+
+  static const _dots = ['●', '◯', '□'];
+
+  @override
+  Widget build(BuildContext context) {
+    var level = 0;
+    for (var p = node.parent; p != null; p = p.parent) {
+      if (p.type == BulletedListBlockKeys.type) level++;
+    }
+    final dashed = node.attributes[dashedKey] == true;
+    return Container(
+      constraints: BoxConstraints(minWidth: 26 * scale, minHeight: 22 * scale),
+      padding: const EdgeInsets.only(right: 4),
+      child: Center(
+        child: Text(
+          dashed ? '–' : _dots[level % _dots.length],
+          style: NotesText.body.copyWith(color: color),
+          textScaler: TextScaler.linear((dashed ? 1 : 0.5) * scale),
+        ),
+      ),
+    );
+  }
 }
 
 /// The Notes checklist circle: hollow when open, filled yellow with a white

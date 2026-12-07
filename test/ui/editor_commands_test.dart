@@ -2,12 +2,15 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/ui/editor/editor_commands.dart';
 import 'package:raynotes/ui/editor/editor_shortcuts.dart';
+import 'package:raynotes/ui/editor/find_in_note.dart';
 import 'package:raynotes/ui/editor/markdown.dart';
 
 EditorState editorWith(String text) =>
     EditorState(document: Document.blank()..insert([0], [paragraphNode(text: text)]));
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('normalizeUrl adds https only when there is no scheme', () {
     expect(normalizeUrl(' example.com/a '), 'https://example.com/a');
     expect(normalizeUrl('http://x.org'), 'http://x.org');
@@ -153,5 +156,92 @@ void main() {
       await toggleCollapsed(editor, editor.getNodeAtPath([2])!);
       expect(editor.selection, Selection.collapsed(Position(path: [2], offset: 6)));
     });
+  });
+
+  group('list styles', () {
+    test('a list style applies, switches and toggles back to text', () async {
+      final editor = editorWith('Milk');
+      editor.selection = Selection.collapsed(Position(path: [0], offset: 2));
+      await applyListStyle(editor, ListStyle.bulleted);
+      expect(listStyleOf(editor.getNodeAtPath([0])), ListStyle.bulleted);
+      await applyListStyle(editor, ListStyle.dashed);
+      expect(listStyleOf(editor.getNodeAtPath([0])), ListStyle.dashed);
+      expect(editor.getNodeAtPath([0])!.delta!.toPlainText(), 'Milk');
+      await applyListStyle(editor, ListStyle.dashed);
+      expect(editor.getNodeAtPath([0])!.type, ParagraphBlockKeys.type);
+      await applyListStyle(editor, ListStyle.monostyled);
+      expect(listStyleOf(editor.getNodeAtPath([0])), ListStyle.monostyled);
+      await applyListStyle(editor, ListStyle.quote);
+      expect(listStyleOf(editor.getNodeAtPath([0])), ListStyle.quote);
+    });
+
+    test('a divider is inserted below the line', () async {
+      final editor = editorWith('Milk');
+      editor.selection = Selection.collapsed(Position(path: [0], offset: 0));
+      await applyListStyle(editor, ListStyle.divider);
+      expect(editor.getNodeAtPath([1])!.type, DividerBlockKeys.type);
+    });
+
+    test('a dashed line exports as a dash item and a bullet as a star', () async {
+      final editor = EditorState(
+        document: Document.blank()
+          ..insert([0], [paragraphNode(text: 'a'), paragraphNode(text: 'b')]),
+      );
+      editor.selection = Selection.collapsed(Position(path: [0], offset: 0));
+      await applyListStyle(editor, ListStyle.dashed);
+      editor.selection = Selection.collapsed(Position(path: [1], offset: 0));
+      await applyListStyle(editor, ListStyle.bulleted);
+      final markdown = noteToMarkdown(Map<String, Object?>.from(editor.document.toJson()));
+      expect(markdown.trim().split('\n'), ['- a', '* b']);
+    });
+  });
+
+  group('text colors', () {
+    final pink = textColors[1];
+
+    test('a color applies to the selection and the default removes it', () async {
+      final editor = editorWith('Hello world');
+      editor.selection = Selection.single(path: [0], startOffset: 0, endOffset: 5);
+      await applyTextColor(editor, pink);
+      expect(isTextColorActive(editor, pink), isTrue);
+      expect(isTextColorActive(editor, textColors[0]), isFalse);
+      editor.selection = Selection.single(path: [0], startOffset: 6, endOffset: 11);
+      expect(isTextColorActive(editor, pink), isFalse);
+      editor.selection = Selection.single(path: [0], startOffset: 0, endOffset: 5);
+      await applyTextColor(editor, textColors[0]);
+      expect(isTextColorActive(editor, pink), isFalse);
+      expect(isTextColorActive(editor, textColors[0]), isTrue);
+    });
+
+    test('colors do not reach the Markdown export', () async {
+      final editor = editorWith('Hello');
+      editor.selection = Selection.single(path: [0], startOffset: 0, endOffset: 5);
+      await applyTextColor(editor, pink);
+      expect(noteToMarkdown(Map<String, Object?>.from(editor.document.toJson())).trim(), 'Hello');
+    });
+  });
+
+  test('find counts matches across lines, ignoring case', () {
+    final editor = EditorState(
+      document: Document.blank()
+        ..insert(
+          [0],
+          [
+            paragraphNode(text: 'Cat and cat'),
+            paragraphNode(text: 'no match'),
+            paragraphNode(text: 'CATalog'),
+          ],
+        ),
+    );
+    final matches = findMatches(editor.document, 'cat');
+    expect(matches.length, 3);
+    expect(matches.map((m) => m.start), [0, 8, 0]);
+    expect(findMatches(editor.document, ''), isEmpty);
+    final find = FindController(editor)..setQuery('cat');
+    expect(find.count, '1 of 3');
+    find.step(-1);
+    expect(find.count, '3 of 3');
+    find.setQuery('zzz');
+    expect(find.count, 'No results');
   });
 }
