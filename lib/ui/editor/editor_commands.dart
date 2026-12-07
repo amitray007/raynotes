@@ -5,7 +5,8 @@ enum BlockStyle {
   title('Title', 1),
   heading('Heading', 2),
   subheading('Subheading', 3),
-  body('Body', null);
+  body('Body', null),
+  monostyled('Monostyled', null);
 
   const BlockStyle(this.label, this.level);
 
@@ -27,6 +28,9 @@ enum TextMark {
 
 const highlightColor = '0x66FFD60A';
 
+/// Paragraph attribute for the Monostyled style.
+const monostyledKey = 'monostyled';
+
 Node? currentNode(EditorState state) {
   final selection = state.selection;
   if (selection == null) return null;
@@ -42,15 +46,94 @@ BlockStyle? blockStyleOf(Node? node) {
       orElse: () => BlockStyle.subheading,
     );
   }
-  return node.type == ParagraphBlockKeys.type ? BlockStyle.body : null;
+  if (node.type != ParagraphBlockKeys.type) return null;
+  return node.attributes[monostyledKey] == true ? BlockStyle.monostyled : BlockStyle.body;
 }
 
 Future<void> applyBlockStyle(EditorState state, BlockStyle style) => _convert(
   state,
-  (node) => style.level == null
-      ? (ParagraphBlockKeys.type, const {})
-      : (HeadingBlockKeys.type, {HeadingBlockKeys.level: style.level}),
+  (node) => switch (style) {
+    BlockStyle.monostyled => (ParagraphBlockKeys.type, const {monostyledKey: true}),
+    BlockStyle.body => (ParagraphBlockKeys.type, const {}),
+    _ => (HeadingBlockKeys.type, {HeadingBlockKeys.level: style.level}),
+  },
 );
+
+/// Adds https:// when the address has no scheme, as Notes does.
+String normalizeUrl(String raw) {
+  final url = raw.trim();
+  if (url.isEmpty || RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:').hasMatch(url)) return url;
+  return 'https://$url';
+}
+
+/// The link on the selected text, when it all has the same one.
+String? linkAt(EditorState state, Selection selection) {
+  final nodes = state.getNodesInSelection(selection);
+  String? found;
+  for (final node in nodes) {
+    final delta = node.delta;
+    if (delta == null) continue;
+    final range = selection.normalized;
+    final start = node.path.equals(range.start.path) ? range.start.offset : 0;
+    final end = node.path.equals(range.end.path) ? range.end.offset : delta.length;
+    var offset = 0;
+    for (final op in delta.whereType<TextInsert>()) {
+      final opEnd = offset + op.length;
+      if (opEnd > start && offset < end) {
+        final href = op.attributes?[AppFlowyRichTextKeys.href] as String?;
+        if (href == null || (found != null && found != href)) return null;
+        found = href;
+      }
+      offset = opEnd;
+    }
+  }
+  return found;
+}
+
+/// Links the selected text to [url]. With nothing selected, [name] (or the
+/// address) is inserted as linked text. On one line, a new [name] replaces
+/// the selected text.
+Future<void> setLink(
+  EditorState state,
+  Selection selection, {
+  required String name,
+  required String url,
+}) async {
+  final href = normalizeUrl(url);
+  if (href.isEmpty) return;
+  final range = selection.normalized;
+  final node = state.getNodeAtPath(range.start.path);
+  if (selection.isCollapsed || (selection.isSingle && name.isNotEmpty)) {
+    if (node?.delta == null) return;
+    final text = name.isNotEmpty ? name : href;
+    final transaction = state.transaction;
+    if (selection.isCollapsed) {
+      transaction.insertText(
+        node!,
+        range.startIndex,
+        text,
+        attributes: {AppFlowyRichTextKeys.href: href},
+      );
+    } else {
+      transaction.replaceText(
+        node!,
+        range.startIndex,
+        range.length,
+        text,
+        attributes: {AppFlowyRichTextKeys.href: href},
+      );
+    }
+    transaction.afterSelection = Selection.collapsed(
+      Position(path: node.path, offset: range.startIndex + text.length),
+    );
+    await state.apply(transaction);
+    return;
+  }
+  await state.formatDelta(selection, {AppFlowyRichTextKeys.href: href});
+}
+
+Future<void> removeLink(EditorState state, Selection selection) =>
+    state.formatDelta(selection, {AppFlowyRichTextKeys.href: null});
 
 /// Turns the selected lines into a checklist, or back into text when they
 /// already are one.

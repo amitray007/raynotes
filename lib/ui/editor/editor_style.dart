@@ -6,7 +6,7 @@ import '../../theme/tokens.dart';
 
 /// Editor text styles matching Notes: Title 28, Heading 22, Subheading 17
 /// semibold, Body 17.
-EditorStyle notesEditorStyle(NotesColors colors) {
+EditorStyle notesEditorStyle(NotesColors colors, {TextSpanDecoratorForAttribute? links}) {
   final textConfig = TextStyleConfiguration(
     text: NotesText.body.copyWith(color: colors.label, height: 1.35),
     bold: const TextStyle(fontWeight: FontWeight.w700),
@@ -26,6 +26,7 @@ EditorStyle notesEditorStyle(NotesColors colors) {
           cursorColor: colors.accent,
           selectionColor: colors.selection,
           textStyleConfiguration: textConfig,
+          textSpanDecorator: links,
         )
       : EditorStyle.mobile(
           padding: padding,
@@ -33,6 +34,7 @@ EditorStyle notesEditorStyle(NotesColors colors) {
           dragHandleColor: colors.accent,
           selectionColor: colors.selection,
           textStyleConfiguration: textConfig,
+          textSpanDecorator: links,
           magnifierSize: const Size(96, 48),
         );
 }
@@ -45,7 +47,13 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors) {
   );
   return {
     ...standardBlockComponentBuilderMap,
-    ParagraphBlockKeys.type: ParagraphBlockComponentBuilder(configuration: config),
+    ParagraphBlockKeys.type: ParagraphBlockComponentBuilder(
+      configuration: config.copyWith(
+        textStyle: (node, {textSpan}) => node.attributes['monostyled'] == true
+            ? TextStyle(fontFamily: 'monospace', fontSize: 15, color: colors.label)
+            : const TextStyle(),
+      ),
+    ),
     HeadingBlockKeys.type: HeadingBlockComponentBuilder(
       configuration: config.copyWith(
         padding: (node) => EdgeInsets.only(
@@ -72,6 +80,15 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(NotesColors colors) {
     BulletedListBlockKeys.type: BulletedListBlockComponentBuilder(configuration: config),
     NumberedListBlockKeys.type: NumberedListBlockComponentBuilder(configuration: config),
     QuoteBlockKeys.type: QuoteBlockComponentBuilder(
+      // Notes draws a quote with a thin grey bar.
+      iconBuilder: (context, node) => Container(
+        width: 3,
+        margin: const EdgeInsets.only(right: 10),
+        decoration: BoxDecoration(
+          color: colors.tertiaryLabel,
+          borderRadius: BorderRadius.circular(1.5),
+        ),
+      ),
       configuration: config.copyWith(
         textStyle: (_, {textSpan}) => TextStyle(color: colors.secondaryLabel),
       ),

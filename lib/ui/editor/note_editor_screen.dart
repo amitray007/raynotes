@@ -15,6 +15,7 @@ import 'attachments.dart';
 import 'editor_commands.dart';
 import 'editor_style.dart';
 import 'editor_toolbar.dart';
+import 'links.dart';
 
 const _saveDelay = Duration(milliseconds: 400);
 
@@ -201,7 +202,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       editorState: editor,
                       scrollController: _scroll,
                     ),
-                    editorStyle: notesEditorStyle(colors),
+                    editorStyle: notesEditorStyle(colors, links: notesLinkDecorator()),
                     blockComponentBuilders: notesBlockBuilders(colors),
                     autoScrollTopInset: media.padding.top + 64,
                     header: _DateLine(
