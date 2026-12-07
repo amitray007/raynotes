@@ -1,9 +1,9 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show Material, MaterialType;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../theme/tokens.dart';
 import 'dialogs.dart';
+import 'glass.dart';
 
 /// A glass menu that morphs out of its trigger. [builder] draws the trigger and
 /// gets a callback that opens the menu; [onSelected] gets the chosen value.
@@ -36,6 +36,9 @@ class ActionMenu<T> extends StatefulWidget {
 }
 
 class _ActionMenuState<T> extends State<ActionMenu<T>> {
+  static const _menuRadius = 30.0;
+  static const _itemInset = 8.0;
+  static const _headerHeight = 64.0;
   final _controller = lg.GlassMenuController();
 
   @override
@@ -44,6 +47,15 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       autoAdjustToScreen: true,
       useRootOverlay: true,
       menuAlignment: widget.alignment,
+      menuBorderRadius: _menuRadius,
+      itemInset: _itemInset,
+      itemBorderRadius: _menuRadius - _itemInset,
+      quality: overlayGlassQuality,
+      opaqueColor: opaqueOverlayColor(context),
+      morphSpeed: lg.MorphSpeed.fast,
+      stretch: 0,
+      interactionScale: 1,
+      enableInteractionGlow: false,
       controller: _controller,
       items: [
         if (widget.header.isNotEmpty) ...[_headerRow(context), const lg.GlassMenuDivider()],
@@ -58,10 +70,10 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
 
   Widget _headerRow(BuildContext context) {
     final colors = NotesColors.of(context);
-    return Material(
-      type: MaterialType.transparency,
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(_headerHeight),
       child: SizedBox(
-        height: 64,
+        height: _headerHeight,
         child: Row(
           children: [
             for (final action in widget.header)
@@ -98,6 +110,8 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       lg.GlassMenuItem(
         title: action.label,
         subtitle: action.subtitle,
+        height: 42,
+        enablePressScale: false,
         icon: action.icon == null ? null : Icon(action.icon),
         isDestructive: action.destructive,
         trailing: action.checked ? const Icon(CupertinoIcons.checkmark_alt, size: 18) : null,

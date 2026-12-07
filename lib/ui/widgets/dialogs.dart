@@ -2,6 +2,14 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+// Dialogs sit above a dimmed page and only need a frosted backdrop.
+const _dialogGlassQuality = lg.GlassQuality.minimal;
+
+final _fieldsDialogScale = Tween<double>(
+  begin: 1.06,
+  end: 1,
+).chain(CurveTween(curve: Curves.easeOutCubic));
+
 /// One choice in a menu: [showActionMenu] or an anchored `ActionMenu`.
 class MenuAction<T> {
   const MenuAction(
@@ -71,22 +79,16 @@ Future<List<String>?> showFieldsDialog(
   required bool Function(List<String> values) isValid,
   String confirmLabel = 'Save',
 }) {
+  final reduceMotion = lg.GlassAccessibilityData.of(context).reduceMotion;
   return showGeneralDialog<List<String>>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Dismiss',
     barrierColor: const Color(0x66000000),
-    transitionDuration: const Duration(milliseconds: 200),
-    transitionBuilder: (context, animation, _, child) => FadeTransition(
-      opacity: animation,
-      child: ScaleTransition(
-        scale: Tween<double>(
-          begin: 1.06,
-          end: 1,
-        ).animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-        child: child,
-      ),
-    ),
+    transitionDuration: reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
+    transitionBuilder: (context, animation, _, child) => reduceMotion
+        ? child
+        : ScaleTransition(scale: animation.drive(_fieldsDialogScale), child: child),
     pageBuilder: (context, _, _) => _FieldsDialog(
       title: title,
       message: message,
@@ -132,6 +134,12 @@ class _FieldsDialogState extends State<_FieldsDialog> {
   List<String> get _values => [for (final c in _controllers) c.text];
 
   bool get _valid => widget.isValid(_values);
+  late bool _confirmEnabled = _valid;
+
+  void _updateValidity(String _) {
+    final valid = _valid;
+    if (valid != _confirmEnabled) setState(() => _confirmEnabled = valid);
+  }
 
   void _submit() {
     if (_valid) Navigator.of(context).pop(_values);
@@ -147,6 +155,7 @@ class _FieldsDialogState extends State<_FieldsDialog> {
         child: SingleChildScrollView(
           child: lg.GlassDialog(
             title: widget.title,
+            quality: _dialogGlassQuality,
             message: widget.message,
             content: Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -169,7 +178,7 @@ class _FieldsDialogState extends State<_FieldsDialog> {
                         color: const Color(0x1F767680),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      onChanged: (_) => setState(() {}),
+                      onChanged: _updateValidity,
                       onSubmitted: index == last ? (_) => _submit() : null,
                     ),
                   ],
@@ -181,7 +190,7 @@ class _FieldsDialogState extends State<_FieldsDialog> {
               lg.GlassDialogAction(
                 label: widget.confirmLabel,
                 isPrimary: true,
-                onPressed: _valid ? _submit : null,
+                onPressed: _confirmEnabled ? _submit : null,
               ),
             ],
           ),
@@ -202,6 +211,7 @@ Future<bool> confirmDestructive(
     title: title,
     message: message,
     barrierDismissible: true,
+    quality: _dialogGlassQuality,
     actions: [
       lg.GlassDialogAction(
         label: 'Cancel',
@@ -218,12 +228,13 @@ Future<bool> confirmDestructive(
 }
 
 /// A glass alert with one OK button.
-Future<void> showNotice(BuildContext context, {required String title, required String message}) =>
+Future<void> showNotice(BuildContext context, {required String title, String? message}) =>
     lg.GlassDialog.show<void>(
       context: context,
       title: title,
       message: message,
       barrierDismissible: true,
+      quality: _dialogGlassQuality,
       actions: [
         lg.GlassDialogAction(
           label: 'OK',
@@ -246,6 +257,7 @@ Future<T?> showActionMenu<T>(
   await lg.showGlassConfirmationDialog<void>(
     context: context,
     title: title,
+    quality: _dialogGlassQuality,
     actions: [
       for (final action in actions)
         lg.GlassConfirmationDialogAction(

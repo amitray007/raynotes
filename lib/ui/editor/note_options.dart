@@ -70,18 +70,7 @@ class _NoteOptionsSheetState extends State<_NoteOptionsSheet> {
               colors: colors,
               child: Row(
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Read Only'),
-                        Text(
-                          'Turn on to stop editing this note.',
-                          style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const Expanded(child: Text('Read Only')),
                   CupertinoSwitch(
                     value: _readOnly,
                     activeTrackColor: colors.accent,
@@ -121,11 +110,6 @@ class _NoteOptionsSheetState extends State<_NoteOptionsSheet> {
                         widget.onChanged(textSize: size);
                       },
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Applies to this note only.',
-                    style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
                   ),
                 ],
               ),

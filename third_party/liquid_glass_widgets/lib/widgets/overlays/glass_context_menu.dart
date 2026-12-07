@@ -12,6 +12,7 @@ import '../../theme/glass_theme.dart';
 import '../../theme/glass_theme_helpers.dart';
 import '../../types/glass_quality.dart';
 import '../../types/glass_style.dart';
+import '../../types/glass_surface_style.dart';
 import '../containers/glass_container.dart';
 import '../shared/glass_accessibility_scope.dart';
 import '../shared/glass_focus_region.dart';
@@ -558,7 +559,7 @@ const double _kLiftSplit = 0.22;
 const double _kLiftScale = 1.038;
 
 /// Vertical inset above/below the action rows inside the platter.
-const double _kPlatterInset = 10.0;
+const double _kPlatterInset = 8.0;
 
 /// Duration of the open spring settle window in milliseconds.
 const double _kOpenSpringDurationMs = 450.0;
@@ -984,6 +985,10 @@ class _GlassContextMenuRouteStaticState
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
     final padding = MediaQuery.paddingOf(context);
+    final opaque = GlassAccessibilityData.of(context).reduceTransparency;
+    final highlightRadius = BorderRadius.circular(
+      math.max(0.0, widget.borderRadius - _kPlatterInset),
+    );
 
     final bool isDark = GlassTheme.brightnessOf(context) == Brightness.dark;
     final GlassStyle style =
@@ -1032,7 +1037,8 @@ class _GlassContextMenuRouteStaticState
     final BorderRadius previewRadii =
         BorderRadius.circular(effectivePreviewBorderRadius);
 
-    final bool shaderDrawsRim = style != GlassStyle.classic &&
+    final bool shaderDrawsRim = !opaque &&
+        style != GlassStyle.classic &&
         effectivePlatterQuality == GlassQuality.premium &&
         ImageFilter.isShaderFilterSupported;
     final Color platterBorder = shaderDrawsRim
@@ -1055,12 +1061,14 @@ class _GlassContextMenuRouteStaticState
           platterBorder.withValues(alpha: platterBorder.a * effectiveGlass);
 
       final Widget platterCard = GlassContainer.card(
-        useOwnLayer: true,
+        useOwnLayer: !opaque,
         padding: EdgeInsets.zero,
         margin: EdgeInsets.zero,
         shape: LiquidRoundedSuperellipse(borderRadius: widget.borderRadius),
-        settings: platterSettings,
-        quality: effectivePlatterQuality,
+        settings: opaque ? null : platterSettings,
+        quality: opaque ? null : effectivePlatterQuality,
+        surfaceStyle:
+            opaque ? GlassSurfaceStyle.solid : GlassSurfaceStyle.glass,
         child: ClipRSuperellipse(
           borderRadius: BorderRadius.circular(widget.borderRadius),
           child: DecoratedBox(
@@ -1080,10 +1088,11 @@ class _GlassContextMenuRouteStaticState
                   for (int i = 0; i < widget.actions.length; i++)
                     Padding(
                       key: isMeasurement ? null : _actionKeys[i],
-                      padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(21.0),
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: _kPlatterInset),
+                      child: ClipRRect(
+                        borderRadius: highlightRadius,
+                        child: ColoredBox(
                           color: !isMeasurement && _hoveredIndex == i
                               ? (widget.actions[i] is GlassContextMenuAction &&
                                       (widget.actions[i]
@@ -1096,8 +1105,8 @@ class _GlassContextMenuRouteStaticState
                                           : CupertinoColors.black)
                                       .withValues(alpha: isDark ? 0.12 : 0.08))
                               : const Color(0x00000000),
+                          child: widget.actions[i],
                         ),
-                        child: widget.actions[i],
                       ),
                     ),
                 ],
@@ -1389,7 +1398,7 @@ class _GlassContextMenuRouteStaticState
         final Widget scrimLayer = GestureDetector(
           onTap: () => Navigator.of(context, rootNavigator: true).pop(),
           behavior: HitTestBehavior.opaque,
-          child: widget.backdropBlur > 0.0 && scrimAmount > 0.001
+          child: !opaque && widget.backdropBlur > 0.0 && scrimAmount > 0.001
               ? BackdropFilter(
                   filter: ImageFilter.blur(
                     sigmaX: widget.backdropBlur * scrimAmount,

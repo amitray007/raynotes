@@ -27,22 +27,19 @@ Future<bool> ensureNotesPassword(BuildContext context) async {
 Future<String?> askNotesPassword(BuildContext context) => promptForText(
   context,
   title: 'Enter Password',
-  message: 'Locked notes use your notes password.',
   placeholder: 'Password',
   confirmLabel: 'OK',
   secure: true,
 );
 
 Future<void> showWrongPassword(BuildContext context) =>
-    showNotice(context, title: 'Wrong Password', message: 'That password does not open this note.');
+    showNotice(context, title: 'Wrong Password');
 
 Future<String?> _setNotesPassword(BuildContext context) async {
   final values = await showFieldsDialog(
     context,
     title: 'Set Password',
-    message:
-        'Locked notes use this password on all your devices. If you forget it, '
-        'locked notes cannot be opened.',
+    message: 'If you forget this password, you’ll lose access to locked notes.',
     fields: const [
       DialogField(placeholder: 'Password', secure: true),
       DialogField(placeholder: 'Verify', secure: true),
@@ -60,7 +57,6 @@ Future<bool> changeNotesPassword(BuildContext context) async {
   final values = await showFieldsDialog(
     context,
     title: 'Change Password',
-    message: 'Locked notes use the new password on all your devices.',
     fields: const [
       DialogField(placeholder: 'Old Password', secure: true),
       DialogField(placeholder: 'New Password', secure: true),

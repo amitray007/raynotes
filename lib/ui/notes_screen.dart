@@ -306,7 +306,7 @@ class _NotesScreenState extends State<NotesScreen> {
       onTap: () async {
         final choice = await showActionMenu<bool>(
           context,
-          title: 'Recently deleted notes can’t be edited. To edit this note, recover it.',
+          title: 'Recover this note to edit it.',
           actions: const [MenuAction(true, 'Recover')],
         );
         if (choice == true) await recover();
@@ -343,7 +343,7 @@ class _NotesScreenState extends State<NotesScreen> {
           final ok = await confirmDestructive(
             context,
             title: 'Delete All?',
-            message: 'These notes will be deleted. This action can’t be undone.',
+            message: 'This permanently deletes these notes.',
             actionLabel: 'Delete All',
           );
           if (ok) {

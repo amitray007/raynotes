@@ -25,7 +25,7 @@ Future<void> exportBackup(BuildContext context) async {
     if (context.mounted && (kIsWeb || path != null)) showToast(context, 'Backup Saved');
   } catch (_) {
     if (context.mounted) {
-      await showNotice(context, title: 'Couldn’t Save', message: 'The backup could not be saved.');
+      await showNotice(context, title: 'Couldn’t Save Backup');
     }
   }
 }
@@ -38,7 +38,7 @@ Future<void> importBackup(BuildContext context) async {
     picked = await FilePicker.platform.pickFiles(withData: true);
   } catch (_) {
     if (context.mounted) {
-      await showNotice(context, title: 'Couldn’t Open', message: 'The file picker did not open.');
+      await showNotice(context, title: 'Couldn’t Open File Picker');
     }
     return;
   }
@@ -60,7 +60,7 @@ Future<bool> _confirmImport(BuildContext context) async {
   final result = await lg.GlassDialog.show<bool>(
     context: context,
     title: 'Import Backup?',
-    message: 'Notes in this backup are added to this device. When a note exists in both, the newer version is kept.',
+    message: 'This keeps the newest version of each note.',
     barrierDismissible: true,
     actions: [
       lg.GlassDialogAction(

@@ -75,11 +75,8 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
   Offset _platterInterruptSizeDelta = Offset.zero;
   double _platterInterruptRadiusDelta = 0.0;
   double? _lastContentOpacity;
-  double? _lastContentBlurSigma;
   double _closeStartContentOpacity = 1.0;
-  double _closeStartContentBlur = 0.0;
   double? _reopenStartContentOpacity;
-  double? _reopenStartContentBlur;
 
   void _resetInterruptState() {
     _lastPushOffset = Offset.zero;
@@ -90,11 +87,8 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     _platterInterruptSizeDelta = Offset.zero;
     _platterInterruptRadiusDelta = 0.0;
     _lastContentOpacity = null;
-    _lastContentBlurSigma = null;
     _closeStartContentOpacity = 1.0;
-    _closeStartContentBlur = 0.0;
     _reopenStartContentOpacity = null;
-    _reopenStartContentBlur = null;
   }
 
   // --- Granular Update System (Performance + No flicker) ---
@@ -147,9 +141,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     if (!identical(widget.items, oldWidget.items)) {
       _cachedWrappedItems = null;
       _refreshOpenLevels();
-      // BUG 12 FIX: Clear hover state if items shrink while menu is open
-      // to prevent RangeError when the selection pill tries to measure
-      // a now-deleted index (including inside an open submenu card).
+      // An open menu can lose its highlighted row when actions change.
       if (widget.items.length < oldWidget.items.length ||
           (_hoveredIndex != null && _hoveredIndex! >= _items.length)) {
         _hoveredIndex = null;
@@ -874,8 +866,6 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         hasPrevPlatter ? _lastPlatterRadius : null;
     final double? prevContentOpacity =
         hasPrevPlatter ? _lastContentOpacity : null;
-    final double? prevContentBlur =
-        hasPrevPlatter ? _lastContentBlurSigma : null;
     _phaseResidualPush = wasInFlight ? _lastPushOffset : Offset.zero;
 
     if (!_overlayController.isShowing) {
@@ -897,16 +887,13 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
             (prevPlatterRadius ?? nextBase.radius) - nextBase.radius;
       }
       _reopenStartContentOpacity = prevContentOpacity;
-      _reopenStartContentBlur = prevContentBlur;
     } else {
       _platterInterruptCenterDelta = Offset.zero;
       _platterInterruptSizeDelta = Offset.zero;
       _platterInterruptRadiusDelta = 0.0;
       _reopenStartContentOpacity = null;
-      _reopenStartContentBlur = null;
     }
     _closeStartContentOpacity = 1.0;
-    _closeStartContentBlur = 0.0;
     widget.onLevelChanged?.call(0, _targetBodyHeight());
   }
 
@@ -1197,7 +1184,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         (level.sourceRowTop + level.sourceRowHeight / 2) * _kRecedeScale;
     final headerHeight = _getScaledItemHeight(level.list.first, context);
     var height = _visibleListHeight(level.list);
-    var top = rowCentreY - _kBodyVerticalPadding - headerHeight / 2;
+    var top = rowCentreY - widget.itemInset - headerHeight / 2;
     final root = _restingBodyOverlayRect();
     final budget = _maximumStackHeight;
     if (_growsDown) {
@@ -1244,9 +1231,9 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         levelIndex == 0 ? _restingBodyOverlayRect() : _cardRect(levelIndex - 1);
     final source = Rect.fromLTWH(
       parentRect.left,
-      parentRect.top + level.sourceRowTop - _kBodyVerticalPadding,
+      parentRect.top + level.sourceRowTop - widget.itemInset,
       parentRect.width,
-      level.sourceRowHeight + 2 * _kBodyVerticalPadding,
+      level.sourceRowHeight + 2 * widget.itemInset,
     );
     return Rect.lerp(source, target, _recedeT)!;
   }
@@ -1364,13 +1351,12 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Opacity(
-                  opacity: surfaceOpacity,
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: opaqueColor,
-                      shape: outline,
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: opaqueColor.withValues(
+                      alpha: surfaceOpacity * opaqueColor.a,
                     ),
+                    shape: outline,
                   ),
                 ),
                 ClipRRect(
@@ -1446,7 +1432,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
 
   /// Vertical offset of row [index] from its list's top (body padding included).
   double _listRowTop(int index, List<Widget> list) {
-    var offset = _kBodyVerticalPadding;
+    var offset = widget.itemInset;
     for (var i = 0; i < index && i < list.length; i++) {
       offset += _getScaledItemHeight(list[i], context) + _kRowGap;
     }
@@ -1454,7 +1440,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
   }
 
   double _listHeight(List<Widget> list) {
-    var height = 2.0 * _kBodyVerticalPadding;
+    var height = 2.0 * widget.itemInset;
     for (var i = 0; i < list.length; i++) {
       height += _getScaledItemHeight(list[i], context);
       if (i < list.length - 1) height += _kRowGap;
@@ -1629,8 +1615,6 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         hasPrevPlatter ? _lastPlatterRadius : null;
     final double? prevContentOpacity =
         hasPrevPlatter ? _lastContentOpacity : null;
-    final double? prevContentBlur =
-        hasPrevPlatter ? _lastContentBlurSigma : null;
     setState(() {
       _hoveredIndex = null;
       _isDragging = false;
@@ -1666,16 +1650,13 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
             (prevPlatterRadius ?? nextBase.radius) - nextBase.radius;
       }
       _closeStartContentOpacity = (prevContentOpacity ?? 1.0).clamp(0.0, 1.0);
-      _closeStartContentBlur = (prevContentBlur ?? 0.0).clamp(0.0, 8.0);
     } else {
       _platterInterruptCenterDelta = Offset.zero;
       _platterInterruptSizeDelta = Offset.zero;
       _platterInterruptRadiusDelta = 0.0;
       _closeStartContentOpacity = 1.0;
-      _closeStartContentBlur = 0.0;
     }
     _reopenStartContentOpacity = null;
-    _reopenStartContentBlur = null;
     widget.onClose?.call();
   }
 
@@ -1941,7 +1922,6 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
       _lastPlatterRect = null;
       _lastPlatterRadius = null;
       _lastContentOpacity = null;
-      _lastContentBlurSigma = null;
       return const SizedBox.shrink();
     }
 
@@ -1964,7 +1944,8 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
 
     // LiquidGlassBlendGroup requires a LiquidGlassLayer ancestor, which
     // AdaptiveLiquidGlassLayer only mounts for GlassQuality.premium.
-    final bool useBlendGroup = effectiveQuality == GlassQuality.premium &&
+    final bool useBlendGroup = widget.opaqueColor == null &&
+        effectiveQuality == GlassQuality.premium &&
         !widget.platformViewBackdrop;
 
     final bool isPremiumQuality = effectiveQuality == GlassQuality.premium &&
@@ -1994,8 +1975,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         (_platterInterruptCenterDelta != Offset.zero ||
                 _platterInterruptSizeDelta != Offset.zero ||
                 _platterInterruptRadiusDelta != 0.0 ||
-                _reopenStartContentOpacity != null ||
-                _reopenStartContentBlur != null)
+                _reopenStartContentOpacity != null)
             ? math.exp(-22.0 * _morphController.phaseElapsedSeconds)
             : 0.0;
 
@@ -2067,9 +2047,10 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     final double blobAScale = _morphController.isClosing
         ? state.triggerImpactScale * closeBlobAGrow
         : openAnchorScale;
-    final bool showBlobA = !widget.morphFromZero &&
+    final bool showBlobA = isPremium && widget.opaqueColor == null &&
+        !widget.morphFromZero &&
         (_morphController.isClosing
-            ? (isPremium && state.isPlatterActive && closeBlobAGrow > 0.001)
+            ? (state.isPlatterActive && closeBlobAGrow > 0.001)
             : openAnchorScale > 0.15);
 
     // Close (premium, non-zero origin): drive the metaball bridge directly so the
@@ -2079,6 +2060,138 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         (_morphController.isClosing && !widget.morphFromZero && showBlobA)
             ? LiquidMorphPhysics.computeCloseBlend(rawValue: rawValue)
             : state.blend;
+
+    final panels = Builder(
+      builder: (context) {
+        final blobs = Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // ─── Blob A: Centered Trigger Morph (MagicMorphView #2) ──
+            if (showBlobA)
+              Positioned(
+                left: triggerCenter.dx -
+                    blobAWidth * 0.5 +
+                    anchorDriftX * (1.0 - openAnchorScale) * 0.5 +
+                    effectivePush.dx,
+                top: triggerCenter.dy -
+                    blobAHeight * 0.5 +
+                    anchorDriftY * (1.0 - openAnchorScale) * 0.5 +
+                    effectivePush.dy,
+                child: Transform.scale(
+                  scale: blobAScale,
+                  alignment: Alignment.center,
+                  child: GlassContainer(
+                    useOwnLayer: false,
+                    settings: effectiveSettings,
+                    quality: effectiveQuality,
+                    platformViewBackdrop: widget.platformViewBackdrop,
+                    width: blobAWidth,
+                    height: blobAHeight,
+                    shape: LiquidRoundedSuperellipse(
+                      borderRadius: blobARadius,
+                    ),
+                  ),
+                ),
+              ),
+
+            // ── Blob B: Menu Body ───────────────────────────────────
+            Positioned(
+              left: blobBLeft,
+              top: blobBTop,
+              child: IgnorePointer(
+                ignoring: clampedValue < 0.8,
+                child: _buildMorphingContainer(
+                  state,
+                  clampedValue,
+                  currentWidth,
+                  currentHeight,
+                  currentRadius,
+                  effectiveQuality,
+                  effectiveSettings,
+                ),
+              ),
+            ),
+          ],
+        );
+
+        // Avoid nesting a duplicate LiquidGlassBlendGroup when
+        // AdaptiveLiquidGlassLayer (premium Impeller) already provides
+        // one, while still providing one for standard quality / tests.
+        final bool needsInnerBlendGroup = useBlendGroup &&
+            LiquidGlassBlendGroup.maybeOf(context) == null;
+        final Widget blobsGrouped = needsInnerBlendGroup
+            ? LiquidGlassBlendGroup(
+                blend: layerBlend,
+                child: blobs,
+              )
+            : blobs;
+
+        // ── Submenu cards ─────────────────────────────────────────
+        final cardsOpacity = _morphController.isClosing
+            ? (state.contentOpacity * _closeStartContentOpacity)
+            : 1.0;
+        final double cardCloseScale =
+            (_morphController.isClosing && menuWidth > 0.0)
+                ? (currentWidth / menuWidth).clamp(0.20, 1.0)
+                : 1.0;
+        final Offset blobBCenter = Offset(
+          blobBLeft + currentWidth * 0.5,
+          blobBTop + currentHeight * 0.5,
+        );
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            blobsGrouped,
+            if (_submenuStack.isNotEmpty && cardsOpacity > 0.001)
+              for (var i = 0; i < _submenuStack.length; i++)
+                Builder(
+                  builder: (context) {
+                    final cardRest = _cardFlightRect(i);
+                    final Offset cardPos = _morphController.isClosing
+                        ? (blobBCenter +
+                            (cardRest.center - restingRect.center) *
+                                cardCloseScale -
+                            Offset(
+                              cardRest.width * 0.5,
+                              cardRest.height * 0.5,
+                            ))
+                        : cardRest.topLeft;
+                    final double? cardCloseRadius =
+                        _morphController.isClosing
+                            ? (currentRadius / cardCloseScale).clamp(
+                                widget.menuBorderRadius,
+                                math.min(
+                                      cardRest.width,
+                                      cardRest.height,
+                                    ) *
+                                    0.5,
+                              )
+                            : null;
+                    return Positioned(
+                      left: cardPos.dx,
+                      top: cardPos.dy,
+                      child: Transform.scale(
+                        scale: cardCloseScale,
+                        alignment: Alignment.center,
+                        child: IgnorePointer(
+                          ignoring: clampedValue < 0.8 ||
+                              _contentMorph.isAnimating,
+                          child: _buildSubmenuCard(
+                            i,
+                            effectiveSettings,
+                            effectiveQuality,
+                            rootCloseOpacity: cardsOpacity,
+                            borderRadiusOverride: cardCloseRadius,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+          ],
+        );
+      },
+    );
 
     final overlay = Stack(
       children: [
@@ -2106,145 +2219,16 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
             ),
           ),
 
-        // ── Two-Blob Metaball Morphing (no fractional Opacity over layer!) ──
         Positioned.fill(
-          child: AdaptiveLiquidGlassLayer(
-            settings: effectiveSettings,
-            quality: effectiveQuality,
-            blendAmount: layerBlend,
-            platformViewBackdrop: widget.platformViewBackdrop,
-            child: Builder(
-              builder: (context) {
-                final blobs = Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    // ─── Blob A: Centered Trigger Morph (MagicMorphView #2) ──
-                    if (showBlobA)
-                      Positioned(
-                        left: triggerCenter.dx -
-                            blobAWidth * 0.5 +
-                            anchorDriftX * (1.0 - openAnchorScale) * 0.5 +
-                            effectivePush.dx,
-                        top: triggerCenter.dy -
-                            blobAHeight * 0.5 +
-                            anchorDriftY * (1.0 - openAnchorScale) * 0.5 +
-                            effectivePush.dy,
-                        child: Transform.scale(
-                          scale: blobAScale,
-                          alignment: Alignment.center,
-                          child: GlassContainer(
-                            useOwnLayer: false,
-                            settings: effectiveSettings,
-                            quality: effectiveQuality,
-                            platformViewBackdrop: widget.platformViewBackdrop,
-                            width: blobAWidth,
-                            height: blobAHeight,
-                            shape: LiquidRoundedSuperellipse(
-                              borderRadius: blobARadius,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                    // ── Blob B: Menu Body ───────────────────────────────────
-                    Positioned(
-                      left: blobBLeft,
-                      top: blobBTop,
-                      child: IgnorePointer(
-                        ignoring: clampedValue < 0.8,
-                        child: _buildMorphingContainer(
-                          state,
-                          clampedValue,
-                          currentWidth,
-                          currentHeight,
-                          currentRadius,
-                          effectiveQuality,
-                          effectiveSettings,
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-
-                // Avoid nesting a duplicate LiquidGlassBlendGroup when
-                // AdaptiveLiquidGlassLayer (premium Impeller) already provides
-                // one, while still providing one for standard quality / tests.
-                final bool needsInnerBlendGroup = useBlendGroup &&
-                    LiquidGlassBlendGroup.maybeOf(context) == null;
-                final Widget blobsGrouped = needsInnerBlendGroup
-                    ? LiquidGlassBlendGroup(
-                        blend: layerBlend,
-                        child: blobs,
-                      )
-                    : blobs;
-
-                // ── Submenu cards ─────────────────────────────────────────
-                final cardsOpacity = _morphController.isClosing
-                    ? (state.contentOpacity * _closeStartContentOpacity)
-                    : 1.0;
-                final double cardCloseScale =
-                    (_morphController.isClosing && menuWidth > 0.0)
-                        ? (currentWidth / menuWidth).clamp(0.20, 1.0)
-                        : 1.0;
-                final Offset blobBCenter = Offset(
-                  blobBLeft + currentWidth * 0.5,
-                  blobBTop + currentHeight * 0.5,
-                );
-                return Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    blobsGrouped,
-                    if (_submenuStack.isNotEmpty && cardsOpacity > 0.001)
-                      for (var i = 0; i < _submenuStack.length; i++)
-                        Builder(
-                          builder: (context) {
-                            final cardRest = _cardFlightRect(i);
-                            final Offset cardPos = _morphController.isClosing
-                                ? (blobBCenter +
-                                    (cardRest.center - restingRect.center) *
-                                        cardCloseScale -
-                                    Offset(
-                                      cardRest.width * 0.5,
-                                      cardRest.height * 0.5,
-                                    ))
-                                : cardRest.topLeft;
-                            final double? cardCloseRadius =
-                                _morphController.isClosing
-                                    ? (currentRadius / cardCloseScale).clamp(
-                                        widget.menuBorderRadius,
-                                        math.min(
-                                              cardRest.width,
-                                              cardRest.height,
-                                            ) *
-                                            0.5,
-                                      )
-                                    : null;
-                            return Positioned(
-                              left: cardPos.dx,
-                              top: cardPos.dy,
-                              child: Transform.scale(
-                                scale: cardCloseScale,
-                                alignment: Alignment.center,
-                                child: IgnorePointer(
-                                  ignoring: clampedValue < 0.8 ||
-                                      _contentMorph.isAnimating,
-                                  child: _buildSubmenuCard(
-                                    i,
-                                    effectiveSettings,
-                                    effectiveQuality,
-                                    rootCloseOpacity: cardsOpacity,
-                                    borderRadiusOverride: cardCloseRadius,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                  ],
-                );
-              },
-            ),
-          ),
+          child: widget.opaqueColor == null
+              ? AdaptiveLiquidGlassLayer(
+                  settings: effectiveSettings,
+                  quality: effectiveQuality,
+                  blendAmount: layerBlend,
+                  platformViewBackdrop: widget.platformViewBackdrop,
+                  child: panels,
+                )
+              : panels,
         ),
       ],
     );
@@ -2370,19 +2354,17 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     // LightweightLiquidGlass (GlassQuality.standard / Skia) and opaqueColor.
     final double platterGlassOpacity = state.platterOpacity;
 
-    // Open: native reveals the rows late and smeared (resolving over
+    // Open: the rows fade in after the platter starts opening (over
     // ~130–230 ms), driven by phase time. Reduce Motion / settled states keep
     // the controller's own values. C0 continuity is preserved across both
-    // early-open cancellations (_closeStartContent*) and mid-close reopens
-    // (_reopenStartContent*).
+    // early-open cancellations and mid-close reopens.
     final bool timedOpenContent = !_morphController.isClosing &&
         !_morphController.disableAnimations &&
         !widget.morphFromZero;
     final double phaseT = _morphController.phaseElapsedSeconds;
-    final double contentInterruptDecay =
-        (_reopenStartContentOpacity != null || _reopenStartContentBlur != null)
-            ? math.exp(-22.0 * phaseT)
-            : 0.0;
+    final double contentInterruptDecay = _reopenStartContentOpacity != null
+        ? math.exp(-22.0 * phaseT)
+        : 0.0;
     final double baseOpenOpacity = timedOpenContent
         ? math.min(
             state.contentOpacity,
@@ -2392,14 +2374,6 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
             ),
           )
         : state.contentOpacity;
-    final double baseOpenBlur = timedOpenContent
-        ? (state.isPlatterActive
-            ? LiquidMorphPhysics.computeOpenContentBlur(
-                elapsedSeconds: phaseT,
-                openStartProgress: _morphController.openStartProgress,
-              )
-            : 0.0)
-        : state.contentBlurSigma;
     final double contentOpacityNow = _morphController.isClosing
         ? (state.contentOpacity * _closeStartContentOpacity).clamp(0.0, 1.0)
         : (_reopenStartContentOpacity != null
@@ -2409,17 +2383,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
                 contentInterruptDecay,
               )!
             : baseOpenOpacity);
-    final double contentBlurNow = _morphController.isClosing
-        ? math.max(state.contentBlurSigma, _closeStartContentBlur)
-        : (_reopenStartContentBlur != null
-            ? lerpDouble(
-                baseOpenBlur,
-                _reopenStartContentBlur!,
-                contentInterruptDecay,
-              )!
-            : baseOpenBlur);
     _lastContentOpacity = contentOpacityNow;
-    _lastContentBlurSigma = contentBlurNow;
 
     // On Skia / Web / GlassQuality.standard, AdaptiveGlass routes to
     // LightweightLiquidGlass, which already wraps its child in
@@ -2481,7 +2445,6 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
             contentOpacityNow > 0.01,
             teardropShape,
             containerScale,
-            contentBlurNow,
           ),
         ),
       ),
@@ -2510,7 +2473,6 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     bool showContent,
     LiquidShape teardropShape,
     double containerScale,
-    double contentBlurSigma,
   ) {
     final isDark = GlassTheme.brightnessOf(context) == Brightness.dark;
     final interactive = _submenuStack.isEmpty;
@@ -2543,20 +2505,17 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
                 child: Transform.scale(
                   scale: contentScale,
                   alignment: _morphAlignment,
-                  child: _blurRows(
-                    contentBlurSigma,
-                    _buildListContent(
-                      widget.items,
-                      interactive: interactive,
-                      dimmed: !interactive,
-                      coveredDepth: interactive ? null : 0,
-                      coverProgress: _bodyRecede,
-                      viewportHeight: _targetBodyHeight(),
-                      itemOpacity: contentOpacity,
-                      passiveScrollOffset: interactive
-                          ? 0.0
-                          : _submenuStack.first.sourceScrollOffset,
-                    ),
+                  child: _buildListContent(
+                    widget.items,
+                    interactive: interactive,
+                    dimmed: !interactive,
+                    coveredDepth: interactive ? null : 0,
+                    coverProgress: _bodyRecede,
+                    viewportHeight: _targetBodyHeight(),
+                    itemOpacity: contentOpacity,
+                    passiveScrollOffset: interactive
+                        ? 0.0
+                        : _submenuStack.first.sourceScrollOffset,
                   ),
                 ),
               ),
@@ -2579,20 +2538,6 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     final blend =
         ((t - _kCloseCapsuleDelay) / _kCloseCapsuleCatchUp).clamp(0.0, 1.0);
     return lerpDouble(delayed, rawProgress, blend)!;
-  }
-
-  /// Softens the rows while the platter collapses on close (see
-  /// [LiquidMorphState.contentBlurSigma]); a no-op at rest and during open.
-  Widget _blurRows(double sigma, Widget child) {
-    if (sigma < 0.05) return child;
-    return ImageFiltered(
-      imageFilter: ImageFilter.blur(
-        sigmaX: sigma,
-        sigmaY: sigma,
-        tileMode: TileMode.decal,
-      ),
-      child: child,
-    );
   }
 
   Widget _buildListContent(
@@ -2618,12 +2563,12 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: _kBodyVerticalPadding),
+          SizedBox(height: widget.itemInset),
           for (var i = 0; i < resolvedItems.length; i++) ...[
             resolvedItems[i],
             if (i < resolvedItems.length - 1) const SizedBox(height: _kRowGap),
           ],
-          const SizedBox(height: _kBodyVerticalPadding),
+          SizedBox(height: widget.itemInset),
         ],
       );
       if (itemOpacity < 0.999) {
@@ -2634,7 +2579,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: _kBodyVerticalPadding),
+          SizedBox(height: widget.itemInset),
           for (var i = 0; i < resolvedItems.length; i++) ...[
             if (_isCoveredRow(coveredDepth, i, items))
               Opacity(
@@ -2650,7 +2595,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
               resolvedItems[i],
             if (i < resolvedItems.length - 1) const SizedBox(height: _kRowGap),
           ],
-          const SizedBox(height: _kBodyVerticalPadding),
+          SizedBox(height: widget.itemInset),
         ],
       );
     }
@@ -2658,7 +2603,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
       width: widget.menuWidth,
       height: viewportHeight,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.symmetric(horizontal: widget.itemInset),
         child: interactive
             ? SingleChildScrollView(
                 controller: _scrollController,
@@ -2694,138 +2639,87 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     }
 
     return AbsorbPointer(
-        absorbing: _contentMorph.isAnimating,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            // Sliding selection pill (background)
-            ValueListenableBuilder<int?>(
-              valueListenable: _hoveredIndexNotifier,
-              builder: (context, hoveredIndex, _) {
-                if (hoveredIndex == null) {
-                  return const SizedBox.shrink();
-                }
-                final isDark =
-                    GlassTheme.brightnessOf(context) == Brightness.dark;
-                final style =
-                    GlassTheme.maybeOf(context)?.data.style ?? GlassStyle.ios27;
-                final effectiveSelectionColor =
-                    widget.selectionColor != const Color(0x3DFFFFFF)
-                        ? widget.selectionColor
-                        : (style == GlassStyle.classic || isDark)
-                            ? widget.selectionColor
-                            : const Color(0x14000000);
-                return AnimatedPositioned(
-                  duration: const Duration(milliseconds: 150),
-                  curve: Curves.easeOutCubic,
-                  left: 12,
-                  right: 12,
-                  top: _listRowTop(hoveredIndex, items) -
-                      (_scrollController.hasClients
-                          ? _scrollController.offset
-                          : 0.0),
-                  height: _getScaledItemHeight(items[hoveredIndex], context),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: effectiveSelectionColor,
-                      borderRadius:
-                          BorderRadius.circular(widget.itemBorderRadius),
-                      border: Border.all(
-                        color: isDark
-                            ? const Color(0x0DFFFFFF)
-                            : const Color(0x0D000000),
-                        width: 0.5,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-            MouseRegion(
-              // A mouse resting on a row moves the selection pill there, the
-              // same highlight a press-and-slide shows. The rows' own hover
-              // fill is a white wash meant for dark glass and disappears on
-              // light glass, so without this a pointer gets no hover at all.
-              onExit: (_) {
-                if (!mounted || _isDragging) return;
-                _hoveredIndex = null;
-                _hoveredIndexNotifier.value = null;
-              },
-              child: Listener(
-                onPointerHover: (event) {
-                  if (!mounted || _isDragging) return;
-                  final index =
-                      _calculateIndexFromPosition(event.localPosition, context);
-                  _hoveredIndex = index;
-                  _hoveredIndexNotifier.value = index;
-                },
-                onPointerDown: (event) {
-                  if (!mounted) return;
-                  _isDragging = true;
-                  _isDraggingNotifier.value = true;
-                  _hasStretched = false;
-                  _initialScrollOffset = _scrollController.hasClients
-                      ? _scrollController.offset
-                      : 0.0;
-                  _updateHoveredIndex(event.localPosition);
-                },
-                onPointerMove: (event) {
-                  if (!mounted) return;
-                  if (_isDragging) {
-                    _updateHoveredIndex(event.localPosition);
-                  }
-                },
-                onPointerUp: (event) {
-                  if (!mounted) return;
-                  // The row's own tap recogniser fires later in this same dispatch;
-                  // it must not activate the row a second time (see
-                  // _buildWrappedItems).
-                  _bodyPointerUpHandled = true;
-                  scheduleMicrotask(() => _bodyPointerUpHandled = false);
-                  if (_isDragging) {
-                    final currentOffset = _scrollController.hasClients
-                        ? _scrollController.offset
-                        : 0.0;
-                    final scrollDisplacement =
-                        (currentOffset - _initialScrollOffset).abs();
+      absorbing: _contentMorph.isAnimating,
+      child: MouseRegion(
+        onExit: (_) {
+          if (!mounted || _isDragging) return;
+          _hoveredIndex = null;
+          _hoveredIndexNotifier.value = null;
+        },
+        child: Listener(
+          onPointerHover: (event) {
+            if (!mounted || _isDragging) return;
+            final index =
+                _calculateIndexFromPosition(event.localPosition, context);
+            _hoveredIndex = index;
+            _hoveredIndexNotifier.value = index;
+          },
+          onPointerDown: (event) {
+            if (!mounted) return;
+            _isDragging = true;
+            _isDraggingNotifier.value = true;
+            _hasStretched = false;
+            _initialScrollOffset = _scrollController.hasClients
+                ? _scrollController.offset
+                : 0.0;
+            _updateHoveredIndex(event.localPosition);
+          },
+          onPointerMove: (event) {
+            if (!mounted) return;
+            if (_isDragging) {
+              _updateHoveredIndex(event.localPosition);
+            }
+          },
+          onPointerUp: (event) {
+            if (!mounted) return;
+            // The row's own tap recogniser fires later in this same dispatch;
+            // it must not activate the row a second time (see
+            // _buildWrappedItems).
+            _bodyPointerUpHandled = true;
+            scheduleMicrotask(() => _bodyPointerUpHandled = false);
+            if (_isDragging) {
+              final currentOffset = _scrollController.hasClients
+                  ? _scrollController.offset
+                  : 0.0;
+              final scrollDisplacement =
+                  (currentOffset - _initialScrollOffset).abs();
 
-                    // Slide-to-select logic (for non-scrollable menus, tap or
-                    // slide-and-release).
-                    if (scrollDisplacement < 10 && !_isScrollable) {
-                      final indexToTap = _hoveredIndex ??
-                          _calculateIndexFromPosition(
-                              event.localPosition, context);
-                      if (indexToTap != null) {
-                        final item = _items[indexToTap];
-                        if (item is GlassMenuItem && item.enabled) {
-                          _activateItem(item);
-                        }
-                      }
-                    }
-                    _isDragging = false;
-                    _isDraggingNotifier.value = false;
-                    _hoveredIndex = null;
-                    _hoveredIndexNotifier.value = null;
-                    _hasStretched = false;
+              // Slide-to-select logic (for non-scrollable menus, tap or
+              // slide-and-release).
+              if (scrollDisplacement < 10 && !_isScrollable) {
+                final indexToTap = _hoveredIndex ??
+                    _calculateIndexFromPosition(
+                        event.localPosition, context);
+                if (indexToTap != null) {
+                  final item = _items[indexToTap];
+                  if (item is GlassMenuItem && item.enabled) {
+                    _activateItem(item);
                   }
-                },
-                onPointerCancel: (_) {
-                  if (!mounted) return;
-                  _isDragging = false;
-                  _isDraggingNotifier.value = false;
-                  _hoveredIndex = null;
-                  _hoveredIndexNotifier.value = null;
-                },
-                child: SizedBox(
-                  key: interactive ? _menuContentKey : null,
-                  width: widget.menuWidth,
-                  height: viewportHeight,
-                  child: listBody.child!,
-                ),
-              ),
-            ),
-          ],
-        ));
+                }
+              }
+              _isDragging = false;
+              _isDraggingNotifier.value = false;
+              _hoveredIndex = null;
+              _hoveredIndexNotifier.value = null;
+              _hasStretched = false;
+            }
+          },
+          onPointerCancel: (_) {
+            if (!mounted) return;
+            _isDragging = false;
+            _isDraggingNotifier.value = false;
+            _hoveredIndex = null;
+            _hoveredIndexNotifier.value = null;
+          },
+          child: SizedBox(
+            key: interactive ? _menuContentKey : null,
+            width: widget.menuWidth,
+            height: viewportHeight,
+            child: listBody.child!,
+          ),
+        ),
+      ),
+    );
   }
 
   List<Widget> _buildWrappedItems() {
@@ -2838,6 +2732,13 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
           hoverNotifier: _hoveredIndexNotifier,
           dragNotifier: _isDraggingNotifier,
           builder: (context, isSelected, isPressed) {
+            final isDark = GlassTheme.brightnessOf(context) == Brightness.dark;
+            final style = GlassTheme.maybeOf(context)?.data.style;
+            final selectionColor =
+                widget.selectionColor == const Color(0x3DFFFFFF) &&
+                        style != GlassStyle.classic && !isDark
+                    ? const Color(0x14000000)
+                    : widget.selectionColor;
             return GlassMenuItem(
               key: item.key ?? ValueKey(item.title),
               title: item.title,
@@ -2858,6 +2759,8 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
               enablePressScale: item.enablePressScale,
               submenu: item.submenu,
               isSelected: isSelected,
+              selectionColor: selectionColor,
+              highlightRadius: widget.itemBorderRadius,
               isPressed: isPressed,
               semanticsSelected: item.semanticsSelected,
               onTap: () {
@@ -2959,7 +2862,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
 
     if (!isWithinActiveZone) return null;
 
-    double currentOffset = 12.0;
+    double currentOffset = widget.itemInset;
     for (int i = 0; i < _items.length; i++) {
       final item = _items[i];
       final itemHeight = _getScaledItemHeight(item, context);
@@ -3041,7 +2944,6 @@ class _SelectionItemWrapper extends StatelessWidget {
 
 const Duration _kSubmenuMorphDuration = Duration(milliseconds: 320);
 const Curve _kSubmenuMorphCurve = Curves.easeOutCubic;
-const double _kBodyVerticalPadding = 12.0;
 const double _kRowGap = 2.0;
 
 /// How late (seconds) the drawn trigger capsule trails the close width spring.

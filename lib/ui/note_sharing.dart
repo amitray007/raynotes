@@ -80,7 +80,7 @@ Future<void> _sharePdf(BuildContext context, Note note) async {
     }
   } catch (_) {
     if (context.mounted) {
-      await showNotice(context, title: 'Couldn’t Share', message: 'The PDF could not be made.');
+      await showNotice(context, title: 'Couldn’t Make PDF');
     }
   }
 }

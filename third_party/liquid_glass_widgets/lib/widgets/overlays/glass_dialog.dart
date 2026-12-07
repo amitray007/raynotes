@@ -4,6 +4,8 @@ import '../../src/renderer/liquid_glass_renderer.dart';
 
 import '../../types/glass_button_style.dart';
 import '../../types/glass_quality.dart';
+import '../../types/glass_surface_style.dart';
+import '../shared/glass_accessibility_scope.dart';
 import '../../types/glass_style.dart';
 import '../../src/widgets/overlays/glass_alert_platter.dart';
 import '../../src/widgets/overlays/modal_theme_capture.dart';
@@ -428,6 +430,7 @@ class GlassDialog extends StatelessWidget {
   }
 
   Widget _buildClassic(BuildContext context) {
+    final opaque = GlassAccessibilityData.of(context).reduceTransparency;
     // Inherit quality from parent layer if not explicitly set
     final effectiveQuality = GlassThemeHelpers.resolveQuality(
       context,
@@ -459,9 +462,11 @@ class GlassDialog extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: maxWidth ?? _classicWidth),
           child: GlassContainer.card(
-            useOwnLayer: true,
-            settings: platterSettings,
-            quality: effectiveQuality,
+            useOwnLayer: !opaque,
+            settings: opaque ? null : platterSettings,
+            quality: opaque ? null : effectiveQuality,
+            surfaceStyle:
+                opaque ? GlassSurfaceStyle.solid : GlassSurfaceStyle.glass,
             shape: shape,
             padding: const EdgeInsets.all(20),
             child: Column(

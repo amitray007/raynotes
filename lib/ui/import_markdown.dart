@@ -23,7 +23,7 @@ Future<void> importMarkdownFiles(BuildContext context, {String? folderId}) async
     );
   } catch (_) {
     if (context.mounted) {
-      await showNotice(context, title: 'Couldn’t Open', message: 'The file picker did not open.');
+      await showNotice(context, title: 'Couldn’t Open File Picker');
     }
     return;
   }

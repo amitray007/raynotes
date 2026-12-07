@@ -149,6 +149,9 @@ class GlassMenu extends StatefulWidget {
   /// Defaults to 24.0.
   final double itemBorderRadius;
 
+  /// Space between the menu edge and its first, last, left and right rows.
+  final double itemInset;
+
   /// Custom glass settings for the menu container.
   final LiquidGlassSettings? settings;
 
@@ -220,7 +223,7 @@ class GlassMenu extends StatefulWidget {
   /// app's menu background) while the setting is on, and `null` otherwise.
   /// The package's own Reduce Transparency fallback frosts the glass but
   /// keeps it partly see-through, so a menu over busy content can stay hard
-  /// to read. The open/close morph and the trigger ghost stay glass.
+  /// to read. The open/close morph uses the same fill.
   final Color? opaqueColor;
 
   /// An outline drawn along the inside edge of the menu panel and its
@@ -372,6 +375,7 @@ class GlassMenu extends StatefulWidget {
     this.menuWidth = 250,
     this.menuBorderRadius = 32.0,
     this.itemBorderRadius = 24.0,
+    this.itemInset = 12.0,
     this.settings,
     this.quality,
     this.stretch = 0.5,
@@ -405,7 +409,8 @@ class GlassMenu extends StatefulWidget {
     this.menuSemanticLabel,
     this.onLevelChanged,
     this.useRootOverlay = false,
-  })  : assert(maxStackHeight == null || maxStackHeight > 0),
+  })  : assert(itemInset >= 0),
+        assert(maxStackHeight == null || maxStackHeight > 0),
         assert(trigger != null || triggerBuilder != null,
             'Either trigger or triggerBuilder must be provided');
 

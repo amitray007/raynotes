@@ -41,7 +41,7 @@ class _StorageScreenState extends State<StorageScreen> {
     final ok = await confirmDestructive(
       context,
       title: 'Empty Recently Deleted?',
-      message: 'These notes will be deleted. This action can’t be undone.',
+      message: 'This permanently deletes these notes.',
       actionLabel: 'Empty',
     );
     if (!ok) return;
@@ -80,7 +80,7 @@ class _StorageScreenState extends State<StorageScreen> {
         ),
         SliverToBoxAdapter(
           child: InsetGroup(
-            footer: 'Photos are stored inside their notes. Deleted notes leave Recently Deleted after 30 days.',
+            footer: 'Deleted notes are kept for 30 days.',
             children: [
               ListRow(
                 title: 'Empty Recently Deleted',

@@ -22,6 +22,8 @@ class GlassMenuItem extends StatefulWidget {
     this.subtitle,
     this.isPressed,
     this.isSelected = false,
+    this.selectionColor,
+    this.highlightRadius = 24,
     this.semanticsSelected,
     this.enabled = true,
     this.titleStyle,
@@ -75,6 +77,12 @@ class GlassMenuItem extends StatefulWidget {
 
   /// Whether the item is currently selected (e.g. by a sliding pill).
   final bool isSelected;
+
+  /// Fill of the highlighted row, supplied by the parent menu.
+  final Color? selectionColor;
+
+  /// Corner radius of the row's highlight and focus shape.
+  final double highlightRadius;
 
   /// Whether this row is the menu's current choice, for assistive
   /// technologies only; it does not change how the row is drawn.
@@ -336,6 +344,8 @@ class _GlassMenuItemState extends State<GlassMenuItem>
         ? const Color(0x1AFFFFFF)
         : const Color(0x0D000000);
 
+    final highlightShape = BorderRadius.circular(widget.highlightRadius);
+
     // Dynamic background for hover/press states
     final content = ListenableBuilder(
       listenable: allInteraction,
@@ -348,7 +358,7 @@ class _GlassMenuItemState extends State<GlassMenuItem>
         final bool effectiveSelected = widget.isSelected;
 
         final Color backgroundColor = effectiveSelected
-            ? const Color(0x00000000) // Parent renders the sliding pill
+            ? widget.selectionColor ?? const Color(0x00000000)
             : effectivePressed
                 ? pressWash // Standalone press
                 : (isHov || isFoc)
@@ -375,7 +385,7 @@ class _GlassMenuItemState extends State<GlassMenuItem>
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 color: backgroundColor,
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: highlightShape,
               ),
               child: _maybeDimDisabled(
                 enabled: widget.enabled,
@@ -486,7 +496,7 @@ class _GlassMenuItemState extends State<GlassMenuItem>
       semanticOnTap: widget.enabled ? widget.onTap : null,
       // A non-null checked state reads as a radio in place of the button.
       checked: widget.semanticsChecked,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: highlightShape),
       child: GestureDetector(
         onTapDown: widget.enabled ? (_) => isPressed.value = true : null,
         onTapUp: widget.enabled ? (_) => isPressed.value = false : null,

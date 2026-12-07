@@ -75,7 +75,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       : Uri.tryParse(settings.endpoint)?.host,
                   onTap: () => _editSetting(
                     title: 'Sync Server',
-                    message: 'The address of your Raynotes sync Worker.',
+                    message: 'Enter your Worker URL.',
                     initial: settings.endpoint,
                     placeholder: 'https://notes.example.workers.dev',
                     apply: (v) => SyncSettings(endpoint: v, token: settings.token),
@@ -86,7 +86,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   value: settings.token.isEmpty ? 'Not Set' : '••••••',
                   onTap: () => _editSetting(
                     title: 'Sync Token',
-                    message: 'The token you set on the Worker.',
+                    message: 'Use the token from your Worker.',
                     initial: '',
                     placeholder: 'Token',
                     apply: (v) => SyncSettings(endpoint: settings.endpoint, token: v),
@@ -112,7 +112,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SliverToBoxAdapter(
           child: InsetGroup(
             header: const SectionHeader(title: 'Backup'),
-            footer: 'A backup holds every note, folder, and photo in one .raynotes file. Locked notes stay locked.',
+            footer: 'Locked notes stay locked in backups.',
             separatorIndent: 16,
             children: [
               ListRow(title: 'Export Backup', onTap: () => exportBackup(context)),
@@ -137,7 +137,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SliverToBoxAdapter(
           child: InsetGroup(
             header: SectionHeader(title: 'About'),
-            footer: 'Raynotes stores notes on this device and syncs them through your own Cloudflare R2 bucket. Set in Inter (SIL Open Font License).',
             separatorIndent: 16,
             children: [
               FutureBuilder(
@@ -273,7 +272,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (rows.isEmpty) return const SizedBox.shrink();
         return InsetGroup(
           header: const SectionHeader(title: 'Note Lock'),
-          footer: 'Locked notes use one password on all your devices.',
+          footer: 'One password for locked notes on all devices.',
           separatorIndent: 16,
           children: rows,
         );
@@ -294,7 +293,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final on = onSnap.data ?? false;
           return InsetGroup(
             header: const SectionHeader(title: 'App Lock'),
-            footer: 'Ask for your fingerprint, face, or screen lock when Raynotes opens.',
+            footer: 'Use your device lock to open Raynotes.',
             separatorIndent: 16,
             children: [
               ListRow(
@@ -327,7 +326,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           await showNotice(
             context,
             title: 'No Screen Lock',
-            message: 'Set a fingerprint, PIN, or password in your device settings first.',
+            message: 'Set a screen lock in your device settings.',
           );
         }
         return;
@@ -349,7 +348,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         : DateFormat('d MMM, HH:mm')
               .format(DateTime.fromMillisecondsSinceEpoch(status.lastSyncedAt!));
     return switch (status.phase) {
-      SyncPhase.off => 'Sync is off. Add a server and a token to sync notes between your devices.',
+      SyncPhase.off => 'Add a server and token to sync.',
       SyncPhase.syncing => 'Syncing…',
       SyncPhase.failed => 'Sync failed: ${status.error}',
       SyncPhase.idle => last == null ? 'Sync is on.' : 'Last synced $last.',

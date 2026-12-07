@@ -39,9 +39,11 @@ import '../../../src/utils/glass_localizations.dart';
 import '../../../theme/glass_theme.dart';
 import '../../../theme/glass_theme_helpers.dart';
 import '../../../types/glass_quality.dart';
+import '../../../types/glass_surface_style.dart';
 import '../../../types/glass_style.dart';
 import '../../../widgets/containers/glass_container.dart';
 import '../../../widgets/effects/shared/glass_materialize_effect.dart';
+import '../../../widgets/shared/glass_accessibility_scope.dart';
 import '../../../widgets/shared/glass_focus_region.dart';
 import 'modal_theme_capture.dart';
 
@@ -73,20 +75,21 @@ Color glassAlertBarrierColor({required bool isDark}) =>
 /// `BackdropFilterLayer` while `0.0 < animation.value < 1.0`.
 ///
 /// - **Entrance**: settles inward from `scaleFrom: 1.06` while materializing
-///   the glass and sharpening content (`contentSigma: 4.0`).
+///   the glass and fading in the content.
 /// - **Settled exit** (`AnimationStatus.reverse` after reaching rest): holds
 ///   `scale: 1.0` and co-dissolves glass and content together (`plain: true`)
 ///   so the Cupertino spring tail does not leave an empty frosted platter after
 ///   the labels vanish.
 /// - **Mid-entrance cancel**: if dismissed before settling, rewinds the
-///   entrance choreography continuously so scale, content opacity, and content
-///   sigma never snap on reversal.
+///   entrance choreography continuously so scale and content opacity
+///   stay continuous on reversal.
 Widget buildGlassAlertTransition(
   BuildContext context,
   Animation<double> animation,
   Animation<double> secondaryAnimation,
   Widget child,
 ) {
+  if (GlassAccessibilityData.of(context).reduceMotion) return child;
   return _GlassAlertTransition(
     animation: animation,
     child: child,
@@ -129,7 +132,7 @@ class _GlassAlertTransitionState extends State<_GlassAlertTransition> {
               ? GlassMaterializeProfile.exit
               : GlassMaterializeProfile.entrance,
           scaleFrom: isSettledExit ? 1.0 : 1.06,
-          contentSigma: 4.0,
+          contentSigma: 0,
           plain: isSettledExit,
           child: child!,
         );
@@ -533,6 +536,19 @@ class GlassAlertPlatterCard extends StatelessWidget {
       return body;
     }
 
+    final platterShape = shape ??
+        const LiquidRoundedSuperellipse(
+          borderRadius: kGlassAlertPlatterCornerRadius,
+        );
+    if (GlassAccessibilityData.of(context).reduceTransparency) {
+      return GlassContainer.card(
+        shape: platterShape,
+        padding: EdgeInsets.zero,
+        surfaceStyle: GlassSurfaceStyle.solid,
+        child: body,
+      );
+    }
+
     final effectiveQuality = GlassThemeHelpers.resolveQuality(
       context,
       widgetQuality: quality,
@@ -548,10 +564,7 @@ class GlassAlertPlatterCard extends StatelessWidget {
       useOwnLayer: true,
       settings: platterSettings,
       quality: effectiveQuality,
-      shape: shape ??
-          const LiquidRoundedSuperellipse(
-            borderRadius: kGlassAlertPlatterCornerRadius,
-          ),
+      shape: platterShape,
       padding: EdgeInsets.zero,
       child: body,
     );

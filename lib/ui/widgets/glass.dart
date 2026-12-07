@@ -3,6 +3,11 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../theme/tokens.dart';
 
+const overlayGlassQuality = lg.GlassQuality.standard;
+
+Color? opaqueOverlayColor(BuildContext context) =>
+    lg.GlassAccessibilityData.of(context).reduceTransparency ? NotesColors.of(context).cell : null;
+
 /// A Liquid Glass surface for floating chrome: bars, panels and button wells.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({

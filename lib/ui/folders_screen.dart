@@ -180,11 +180,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
 
   Future<void> _newFolder(BuildContext context) async {
     final scope = AppScope.of(context);
-    final name = await promptForText(
-      context,
-      title: 'New Folder',
-      message: 'Enter a name for this folder.',
-    );
+    final name = await promptForText(context, title: 'New Folder');
     if (name == null || name.trim().isEmpty) return;
     await scope.store.createFolder(name);
     scope.sync.noteLocalChange();
@@ -203,7 +199,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
     final ok = await confirmDestructive(
       context,
       title: 'Delete Folder?',
-      message: 'The folder will be deleted and its notes will move to Recently Deleted.',
+      message: 'Its notes will move to Recently Deleted.',
       actionLabel: 'Delete Folder',
     );
     if (!ok) return;
