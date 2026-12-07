@@ -57,7 +57,8 @@ show_emulator_errors() {
 }
 
 if [[ ! -x "$emulator" ]]; then
-  printf 'Android emulator is not executable at %s. Set ANDROID_HOME or RAYNOTES_BENCH_EMULATOR.\n'     "$emulator" >&2
+  printf 'Android emulator is not executable at %s. Set ANDROID_HOME or RAYNOTES_BENCH_EMULATOR.\n' \
+    "$emulator" >&2
   exit 1
 fi
 if "$adb_bin" devices | grep -q '^emulator-'; then
@@ -78,8 +79,9 @@ if "$build"; then
 fi
 
 "$emulator" -version >"$work/emulator-version"
+# Newer emulator builds can raise the requested RAM without -lowram.
 "$emulator" -avd "$avd" -port "$port" -no-window -no-audio \
-  -no-boot-anim -gpu "$gpu" -feature -Vulkan -memory 2048 -cores 2 -no-snapshot -read-only \
+  -no-boot-anim -gpu "$gpu" -feature -Vulkan -lowram -memory 2048 -cores 2 -no-snapshot -read-only \
   >"$work/emulator" 2>&1 &
 emulator_pid=$!
 deadline=$((SECONDS + 180))
@@ -90,6 +92,17 @@ until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1
   fi
   sleep 2
 done
+adb shell cat /proc/meminfo >"$work/guest-memory"
+adb shell cat /sys/devices/system/cpu/online >"$work/guest-cpus"
+read -r _ guest_ram_kib _ <"$work/guest-memory"
+# The guest kernel reserves part of physical RAM before reporting MemTotal.
+if [[ ! "$guest_ram_kib" =~ ^[1-9][0-9]*$ ]] ||
+    (( guest_ram_kib < 2048 * 1024 * 9 / 10 || guest_ram_kib > 2048 * 1024 )) ||
+    [[ "$(tr -d '\r\n' <"$work/guest-cpus")" != '0-1' ]]; then
+  printf 'Expected two CPUs and 2 GiB RAM. Guest reports %s and %s CPUs.\n' \
+    "$(head -1 "$work/guest-memory")" "$(cat "$work/guest-cpus")" >&2
+  exit 1
+fi
 sleep 30
 adb shell settings put global hide_error_dialogs 1
 adb shell wm size 720x1600
@@ -99,8 +112,6 @@ adb shell getprop ro.build.version.sdk >"$work/api"
 adb shell getprop ro.product.cpu.abi >"$work/abi"
 adb shell wm size >"$work/size"
 adb shell wm density >"$work/density"
-adb shell cat /proc/meminfo >"$work/guest-memory"
-adb shell cat /sys/devices/system/cpu/online >"$work/guest-cpus"
 flutter --version --machine >"$work/flutter.json"
 
 capture() {

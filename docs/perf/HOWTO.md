@@ -18,7 +18,8 @@ The runner clears only the Raynotes package on that emulator. It records `am sta
 and `dumpsys meminfo` PSS after the suite.
 
 The runner uses the emulator installed under `ANDROID_HOME` (by default `~/android-sdk`).
-The baseline used emulator 36.5.11. The JSON records the emulator version for each comparison.
+It uses `-lowram` to keep newer emulator versions from raising the RAM limit. Each run checks and
+records the guest's online CPUs and usable RAM. The JSON also records the emulator version.
 
 Use `--runs N` to set the number of trials. Web also accepts `--rates 1,6`. Both accept
 `--skip-build` to reuse a build from the same mode with `RAYNOTES_BENCH=true` and an unchanged
