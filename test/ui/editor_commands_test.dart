@@ -112,4 +112,46 @@ void main() {
       }
     }
   });
+
+  group('collapsible headings', () {
+    EditorState outline() => EditorState(
+      document: Document.blank()
+        ..insert(
+          [0],
+          [
+            headingNode(level: 2, text: 'Trip'),
+            paragraphNode(text: 'Flights'),
+            headingNode(level: 3, text: 'Hotels'),
+            paragraphNode(text: 'Alfama'),
+            headingNode(level: 2, text: 'Budget'),
+            paragraphNode(text: 'Food'),
+          ],
+        ),
+    );
+    List<String> visible(EditorState e) => [
+      for (final n in e.document.root.children)
+        if (!isHiddenByCollapse(n)) n.delta!.toPlainText(),
+    ];
+
+    test('a collapsed heading folds its section, subheadings included', () async {
+      final editor = outline();
+      await toggleCollapsed(editor, editor.getNodeAtPath([0])!);
+      expect(visible(editor), ['Trip', 'Budget', 'Food']);
+      await toggleCollapsed(editor, editor.getNodeAtPath([0])!);
+      expect(visible(editor), ['Trip', 'Flights', 'Hotels', 'Alfama', 'Budget', 'Food']);
+    });
+
+    test('a collapsed subheading folds only its own lines', () async {
+      final editor = outline();
+      await toggleCollapsed(editor, editor.getNodeAtPath([2])!);
+      expect(visible(editor), ['Trip', 'Flights', 'Hotels', 'Budget', 'Food']);
+    });
+
+    test('collapsing moves a caret out of the folded lines', () async {
+      final editor = outline();
+      editor.selection = Selection.collapsed(Position(path: [3], offset: 2));
+      await toggleCollapsed(editor, editor.getNodeAtPath([2])!);
+      expect(editor.selection, Selection.collapsed(Position(path: [2], offset: 6)));
+    });
+  });
 }

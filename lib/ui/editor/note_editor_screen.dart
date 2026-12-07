@@ -12,6 +12,7 @@ import '../note_actions.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
 import 'attachments.dart';
+import 'collapsible.dart';
 import 'editor_commands.dart';
 import 'editor_shortcuts.dart';
 import 'editor_style.dart';
@@ -220,6 +221,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                     ],
                     blockComponentBuilders: notesBlockBuilders(colors),
                     autoScrollTopInset: media.padding.top + 64,
+                    blockWrapper: collapsibleBlockWrapper(editor),
                     header: _DateLine(
                       text: editorDate(note.updatedAt),
                       top: media.padding.top + 64,
@@ -284,7 +286,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// Places the caret at the end of the note, as a tap below the text does in Notes.
   void _editAtEnd() {
     final editor = _editor!;
-    final last = editor.document.root.children.last;
+    // The last line that shows: lines under a collapsed heading are skipped.
+    final last = editor.document.root.children.lastWhere(
+      (node) => !isHiddenByCollapse(node),
+      orElse: () => editor.document.root.children.last,
+    );
     editor.selection = Selection.collapsed(
       Position(path: last.path, offset: last.delta?.length ?? 0),
     );
