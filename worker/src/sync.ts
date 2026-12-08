@@ -16,15 +16,20 @@ export interface SyncRecord {
 
 export interface StoredRecord extends SyncRecord {
   rev: number;
+  staged?: { attempt: string; record: SyncRecord };
+  committedRotation?: string;
 }
 
 export interface IndexEntry {
   key: string;
   rev: number;
+  stagedAttempt?: string;
+  lockRevision?: string;
 }
 
 /** What the sync rules need from storage. */
 export interface RecordStore {
+  prepareWrite?(): Promise<void>;
   get(key: string): Promise<StoredRecord | null>;
   put(record: StoredRecord, existing: StoredRecord | null): Promise<void>;
   /** Every stored record's key and revision, without bodies. */
@@ -46,12 +51,12 @@ export interface PullResponse {
   passwordCheck?: SyncRecord;
 }
 
-const PASSWORD_CHECK_KEY = 'lock/password-check';
+export const PASSWORD_CHECK_KEY = 'lock/password-check';
 const UNVERIFIED_LEGACY = 'unverified-legacy';
 const KEY_PATTERN = /^(note|folder)\/[A-Za-z0-9_-]{1,64}$/;
 export const MAX_PUSH = 200;
 export const PAGE_SIZE = 200;
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 /** Revisions are milliseconds times this, plus the record's place in its push. */
 const REV_SCALE = 1000;
 /**
@@ -63,6 +68,12 @@ export const CLOCK_SKEW_MS = 10_000;
 
 export class BadRequest extends Error {}
 export class WriteConflict extends Error {}
+
+export class RotationConflict extends Error {
+  constructor() {
+    super('The locked notes changed during password rotation. Your changes are still on this device.');
+  }
+}
 
 export function parsePush(body: unknown): SyncRecord[] {
   if (!isObject(body) || !Array.isArray(body.records)) {
@@ -84,7 +95,8 @@ export async function push(
   const rejectedLocks: string[] = [];
   const rejectedPlaintext: string[] = [];
   const base = now() * REV_SCALE;
-  let check = await store.get(PASSWORD_CHECK_KEY);
+  let checkRaw = await store.get(PASSWORD_CHECK_KEY);
+  let check = visibleRecord(checkRaw, null);
   // An older client cannot bind an envelope to the check it used. If this
   // request tried to replace the check, reject its unbound notes too.
   let rejectedLegacyCheck = false;
@@ -94,7 +106,8 @@ export async function push(
   ];
   for (const [index, submitted] of ordered.entries()) {
     const isCheck = submitted.key === PASSWORD_CHECK_KEY;
-    const existing = isCheck ? check : await store.get(submitted.key);
+    const raw = isCheck ? checkRaw : await store.get(submitted.key);
+    const existing = visibleRecord(raw, check);
     const priorLock = existing?.data.lock;
     const purging = submitted.data.purged === true && submitted.key.startsWith('note/');
     if (existing && isObject(priorLock) && (purging || !isObject(submitted.data.lock)) &&
@@ -110,9 +123,9 @@ export async function push(
         isObject(record.data.lock) && record.data.lock.passwordRevision === passwordSalt(check)) {
       const versioned = { ...check, data: { ...check.data, previousRevision: null } };
       await store.put(versioned, check);
-      check = versioned;
+      checkRaw = check = versioned;
     }
-    if (!record || (isCheck && check && !acceptPasswordCheck(submitted, check))) {
+    if (!record || (isCheck && check && passwordSalt(submitted) !== passwordSalt(check))) {
       if (isCheck && !('previousRevision' in submitted.data)) rejectedLegacyCheck = true;
       rejectedLocks.push(submitted.key);
       if (existing) newer.push(publicRecord(existing));
@@ -123,7 +136,10 @@ export async function push(
       continue;
     }
     if (existing?.updatedAt === record.updatedAt &&
-        JSON.stringify(existing.data) === JSON.stringify(record.data)) {
+        JSON.stringify(existing.data) === JSON.stringify(publicRecord(record).data)) {
+      if (isCommitted(raw?.staged?.attempt, check)) {
+        await store.put({ ...publicRecord(existing), rev: existing.rev }, raw);
+      }
       accepted.push({ key: record.key, updatedAt: record.updatedAt });
       continue;
     }
@@ -138,8 +154,8 @@ export async function push(
     }
     const rev = Math.max(base + index, (existing?.rev ?? 0) + 1);
     const stored = { ...publicRecord(record), rev };
-    await store.put(stored, existing);
-    if (isCheck) check = stored;
+    await store.put(stored, raw);
+    if (isCheck) checkRaw = check = stored;
     accepted.push({ key: record.key, updatedAt: record.updatedAt });
   }
   return {
@@ -149,7 +165,7 @@ export async function push(
   };
 }
 
-function acceptPasswordCheck(next: SyncRecord, current: SyncRecord): boolean {
+export function acceptPasswordCheck(next: SyncRecord, current: SyncRecord): boolean {
   if (passwordSalt(next) === passwordSalt(current)) return true;
   const history = previousRevisions(next);
   return next.updatedAt > current.updatedAt &&
@@ -157,7 +173,7 @@ function acceptPasswordCheck(next: SyncRecord, current: SyncRecord): boolean {
     [passwordSalt(current), ...previousRevisions(current)].every((revision) => history.includes(revision));
 }
 
-function previousRevisions(check: SyncRecord): string[] {
+export function previousRevisions(check: SyncRecord): string[] {
   return (check.data.previousRevisions as string[] | undefined) ?? [];
 }
 
@@ -215,7 +231,10 @@ function bindLock(
       priorLock.salt !== lock.salt && priorLock.mac !== lock.rotationBase) {
     return null;
   }
-  if (!('document' in record.data)) return record;
+  return record;
+}
+
+function scrubLocked(record: SyncRecord): SyncRecord {
   const title = typeof record.data.title === 'string' ? record.data.title : '';
   return {
     ...record,
@@ -241,23 +260,30 @@ export async function pull(
   rewind: boolean,
   includePasswordCheck = false,
 ): Promise<PullResponse> {
+  const check = visibleRecord(await store.get(PASSWORD_CHECK_KEY), null);
   const start = startPosition(parseCursor(since), rewind);
   const due = (await store.index())
-    .filter((e) => e.key !== PASSWORD_CHECK_KEY && compare(e, start) > 0)
+    .map((entry) => ({
+      ...entry,
+      rev: isCommitted(entry.stagedAttempt, check) ? check.rev : entry.rev,
+    }))
+    .filter((e) => e.rev > 0 && e.key !== PASSWORD_CHECK_KEY && compare(e, start) > 0)
     .sort(compare);
   const page = due.slice(0, PAGE_SIZE);
   const records: SyncRecord[] = [];
   for (const entry of page) {
-    const stored = await store.get(entry.key);
+    const stored = visibleRecord(await store.get(entry.key), check);
     if (stored) records.push(publicRecord(stored));
   }
   const last = page.at(-1);
   // The check is read on the first page, including by clients whose cursor
   // already passed the revision at which the check was first written.
-  const passwordCheck = includePasswordCheck ? await store.get(PASSWORD_CHECK_KEY) : null;
+  if (visibleRecord(await store.get(PASSWORD_CHECK_KEY), null)?.rev !== check?.rev) {
+    throw new WriteConflict();
+  }
   return {
     protocolVersion: PROTOCOL_VERSION,
-    ...(passwordCheck ? { passwordCheck: publicRecord(passwordCheck) } : {}),
+    ...(includePasswordCheck && check ? { passwordCheck: publicRecord(check) } : {}),
     records,
     cursor: last ? formatCursor(laterOf(last, parseCursor(since))) : since,
     hasMore: due.length > page.length,
@@ -312,10 +338,7 @@ function parseRecord(value: unknown): SyncRecord {
     if (parent != null && typeof parent !== 'string') {
       throw new BadRequest('Expected a Note Lock password revision');
     }
-    if (!isObject(check) || check.v !== 1 || check.kdf !== 'pbkdf2-sha256' ||
-        typeof check.iterations !== 'number' || !Number.isSafeInteger(check.iterations) ||
-        check.iterations < 1 ||
-        !['salt', 'nonce', 'data', 'mac'].every((key) => typeof check[key] === 'string')) {
+    if (!isEnvelope(check)) {
       throw new BadRequest('Expected a Note Lock password check');
     }
   }
@@ -328,14 +351,41 @@ function parseRecord(value: unknown): SyncRecord {
   };
 }
 
-function passwordSalt(record: SyncRecord): string {
+export function passwordSalt(record: SyncRecord): string {
   return (record.data.check as { salt: string }).salt;
 }
 
-function publicRecord({ key, updatedAt, data }: SyncRecord): SyncRecord {
-  return { key, updatedAt, data };
+export function publicRecord({ key, updatedAt, data }: SyncRecord): SyncRecord {
+  const record = { key, updatedAt, data };
+  if (!key.startsWith('note/')) return record;
+  if (data.purged === true) return scrubTombstone(record);
+  return isObject(data.lock) ? scrubLocked(record) : record;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isCommitted(
+  attempt: string | undefined,
+  check: StoredRecord | null,
+): check is StoredRecord {
+  return attempt !== undefined && check?.committedRotation === attempt;
+}
+
+export function visibleRecord(
+  record: StoredRecord | null,
+  check: StoredRecord | null,
+): StoredRecord | null {
+  if (record?.staged && isCommitted(record.staged.attempt, check)) {
+    return { ...record.staged.record, rev: check.rev };
+  }
+  return record && record.rev > 0 ? record : null;
+}
+
+export function isEnvelope(value: unknown): value is Record<string, unknown> {
+  return isObject(value) && value.v === 1 && value.kdf === 'pbkdf2-sha256' &&
+    typeof value.iterations === 'number' && Number.isSafeInteger(value.iterations) &&
+    value.iterations > 0 &&
+    ['salt', 'nonce', 'data', 'mac'].every((key) => typeof value[key] === 'string');
+}
+
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

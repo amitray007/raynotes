@@ -104,6 +104,35 @@ void main() {
     expect(readPageCover((await a.open(locked.lock!, key))!), 'QUJDREVGR0g=');
   });
 
+  test('recovery opens an envelope with history before asking for a retired password', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('recovery-history');
+    addTearDown(db.close);
+    final store = await NotesStore.open(db);
+    final active = locker();
+    addTearDown(active.dispose);
+    await active.configurePassword(store, 'old');
+    final original = await store.createNote(document: noteDocumentFromLines(['Title', 'Draft']));
+    final locked = (await active.lockNote(store, original))!.note;
+    final recovery = await store.quarantineDraft(locked, locked.lock!);
+    expect(await active.changePassword(store, 'old', 'current'), PasswordChange.changed);
+    expect(
+      await active.recoverLockedNote(
+        store,
+        recovery,
+        null,
+        requestPreviousPassword: () async =>
+            throw StateError('Password history should open this draft'),
+      ),
+      isTrue,
+    );
+    expect(await store.lockRecoveries(), isEmpty);
+    final restored = (await store.allNotes()).singleWhere((n) => n.id != original.id);
+    expect(
+      await active.open(restored.lock!, (await active.keyFor(restored.lock!))!),
+      original.document,
+    );
+  });
+
   test('changing the password re-seals every locked note', () async {
     final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('pw'));
     final a = locker()..setPassword('old');

@@ -1,9 +1,10 @@
 import 'dart:async';
-import 'dart:convert' show jsonEncode;
+import 'dart:convert' show base64Decode, base64Encode, jsonEncode;
 import 'dart:math' show max;
 
 import 'package:cryptography/cryptography.dart' show SecretKeyData;
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
 
@@ -37,8 +38,11 @@ const lockRevisionKey = 'passwordRevision';
 const _rotationBaseKey = 'rotationBase';
 const deviceDraftLockKey = 'deviceDraft';
 const _deviceDraftKey = 'lock.recoveryDraftKey';
+const _draftKeyCompaction = 'migration.compactDraftKey';
 const _previousRevisionsKey = 'previousRevisions';
 const _localSyncCopyPrefix = 'local-';
+
+bool isLocalSyncCopy(String id) => id.startsWith(_localSyncCopyPrefix);
 
 typedef LockRecovery = ({String key, Note note, bool fromSync});
 
@@ -47,6 +51,7 @@ typedef BackupRows = ({
   List<Map<String, Object?>> notes,
   List<Map<String, Object?>> recoveries,
   Map<String, Object?> settings,
+  Map<String, Object?>? passwordCheck,
 });
 
 bool samePasswordState(NotePasswordState a, NotePasswordState b) =>
@@ -72,6 +77,11 @@ class NotesStore {
     final store = NotesStore._(db, now);
     await store._ensureDefaultFolder();
     await store._scrubLegacyLockedRows();
+    if (await store.readMeta<List>(_deviceDraftKey) != null) await store.deviceDraftKey();
+    if (await store.readMeta<bool>(_draftKeyCompaction) == true) {
+      await db.compact();
+      await store.deleteMeta(_draftKeyCompaction);
+    }
     return store;
   }
 
@@ -476,17 +486,18 @@ class NotesStore {
       });
 
   String _newCopyId(Note base, {bool localOnly = false}) =>
-      '${localOnly || base.id.startsWith(_localSyncCopyPrefix) ? _localSyncCopyPrefix : ''}${_uuid.v4()}';
+      '${localOnly || isLocalSyncCopy(base.id) ? _localSyncCopyPrefix : ''}${_uuid.v4()}';
 
   Future<Note> _newCopy(
     DatabaseClient txn,
     Note base, {
     String? folderId,
     bool localOnly = false,
+    String? id,
   }) async {
     final now = _now();
     return base.copyWith(
-      id: _newCopyId(base, localOnly: localOnly),
+      id: id ?? _newCopyId(base, localOnly: localOnly),
       folderId: folderId ?? await _liveDestination(base.folderId, txn),
       createdAt: now,
       updatedAt: now,
@@ -548,6 +559,29 @@ class NotesStore {
         _rotationBaseKey: base,
     }, title),
   );
+
+  Future<Note?> copyLockedForSync(
+    Note expected,
+    Map<String, Object?> envelope,
+    String title,
+    NotePasswordState password,
+  ) => _db.transaction((txn) async {
+    final current = await _notes.record(expected.id).get(txn);
+    if (current == null || !isLocalSyncCopy(expected.id)) return null;
+    final source = Note.fromJson(current);
+    if (!source.visible ||
+        !sameEditBase(expected, source) ||
+        !samePasswordState(password, await _passwordState(txn))) {
+      return null;
+    }
+    final copy = await _newCopy(txn, source, id: _uuid.v4());
+    final sealed = _sealedNote(copy, {
+      ...envelope,
+      lockRevisionKey: passwordRevision(password)!,
+    }, title);
+    await _putNote(sealed, txn);
+    return sealed;
+  });
 
   /// Removes the lock and stores [document] in the clear again.
   Future<Note?> removeLock(
@@ -946,14 +980,9 @@ class NotesStore {
         ))
           row.value,
       ],
-      recoveries: [
-        for (final row in await _lockRecoveries.find(
-          txn,
-          finder: Finder(filter: Filter.notEquals('lock.$deviceDraftLockKey', true)),
-        ))
-          row.value,
-      ],
+      recoveries: [for (final row in await _lockRecoveries.find(txn)) row.value],
       settings: await _metaEntries(txn, 'pref.'),
+      passwordCheck: (await _passwordState(txn)).check,
     ),
   );
 
@@ -1180,15 +1209,28 @@ class NotesStore {
   Future<LockRecovery> quarantineDraft(Note base, Map<String, Object?> envelope) =>
       _db.transaction((txn) => _writeLockRecovery(txn, base.copyWith(lock: () => envelope)));
 
-  Future<List<int>?> deviceDraftKey({bool create = false}) => _db.transaction((txn) async {
-    final record = _meta.record(_deviceDraftKey);
-    final saved = await record.get(txn) as List?;
-    if (saved != null) return saved.cast<int>();
-    if (!create) return null;
-    final key = SecretKeyData.random(length: 32).bytes;
-    await record.put(txn, key);
-    return key;
-  });
+  // On web the key is origin-scoped browser storage. That separates it from
+  // the notes database, but scripts running on the same origin can access it.
+  static const _draftStorage = FlutterSecureStorage(aOptions: AndroidOptions(resetOnError: false));
+
+  Future<List<int>?> deviceDraftKey({bool create = false}) async {
+    return _db.transaction((txn) async {
+      final legacy = _meta.record(_deviceDraftKey);
+      final saved = (await legacy.get(txn) as List?)?.cast<int>();
+      if (saved != null) {
+        await _draftStorage.write(key: _deviceDraftKey, value: base64Encode(saved));
+        await legacy.delete(txn);
+        await _meta.record(_draftKeyCompaction).put(txn, true);
+        return saved;
+      }
+      final encoded = await _draftStorage.read(key: _deviceDraftKey);
+      if (encoded != null) return base64Decode(encoded);
+      if (!create) return null;
+      final bytes = SecretKeyData.random(length: 32).bytes;
+      await _draftStorage.write(key: _deviceDraftKey, value: base64Encode(bytes));
+      return bytes;
+    });
+  }
 
   Future<bool> hasLockRecoveries() async {
     if (await _lockRecoveries.count(_db) > 0) return true;
@@ -1219,7 +1261,7 @@ class NotesStore {
         _db,
         finder: Finder(
           filter: Filter.and([
-            Filter.custom((row) => (row.key as String).startsWith(_localSyncCopyPrefix)),
+            Filter.custom((row) => isLocalSyncCopy(row.key as String)),
             Filter.notEquals('purged', true),
           ]),
         ),
@@ -1263,7 +1305,7 @@ class NotesStore {
         await _pending.record(notePasswordSyncKey.toString()).put(txn, version);
       }
       for (final r in await _notes.find(txn)) {
-        if (r.key.startsWith(_localSyncCopyPrefix)) continue;
+        if (isLocalSyncCopy(r.key)) continue;
         await _pending
             .record(SyncKey(SyncKind.note, r.key).toString())
             .put(txn, r.value['updatedAt'] as int);
@@ -1385,6 +1427,26 @@ class NotesStore {
     await row.delete(txn);
     await _pending.record(record.key.toString()).delete(txn);
   }
+
+  /// Keeps rejected local envelopes as recoveries before restoring the server check.
+  Future<bool> rejectPasswordRotation(SyncRecord submitted, SyncRecord remote) => _db.transaction((
+    txn,
+  ) async {
+    final local = await _passwordState(txn);
+    final revision = (submitted.data['check'] as Map)['salt'];
+    if (passwordRevision(local) != revision || (remote.data['check'] as Map)['salt'] == revision) {
+      return false;
+    }
+    for (final note in await _lockedNotes(txn)) {
+      if (note.lock?[lockRevisionKey] != revision) continue;
+      final pending = _pending.record(SyncKey(SyncKind.note, note.id).toString());
+      if (!await pending.exists(txn)) continue;
+      await _writeLockRecovery(txn, note);
+      await _notes.record(note.id).delete(txn);
+      await pending.delete(txn);
+    }
+    return _applyPasswordCheck(txn, remote, true);
+  });
 
   Future<bool> _applyPasswordCheck(DatabaseClient txn, SyncRecord record, bool rejected) async {
     final local = await _meta.record(notePasswordCheckKey).get(txn) as Map?;
@@ -1552,7 +1614,7 @@ class NotesStore {
   Future<void> _putNote(Note note, [DatabaseClient? client]) async {
     final db = client ?? _db;
     final record = _notes.record(note.id);
-    if (note.id.startsWith(_localSyncCopyPrefix)) {
+    if (isLocalSyncCopy(note.id)) {
       await record.put(db, note.toJson());
       return;
     }

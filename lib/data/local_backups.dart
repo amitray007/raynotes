@@ -44,6 +44,7 @@ class LocalBackups {
   Future<LocalBackup?>? _pending;
   String? _activeTree;
   bool _started = false;
+  String? automaticError;
 
   Future<Map?> get _destination => _store.readMeta<Map>(_folderKey);
 
@@ -157,6 +158,7 @@ class LocalBackups {
           debugPrint('Couldn’t remove an expired backup: $error');
         }
       }
+      automaticError = null;
       _revision.value++;
       return saved;
     } finally {
@@ -174,6 +176,12 @@ class LocalBackups {
 
   Future<int> restore(LocalBackup backup) async => restoreBackup(_store, await read(backup));
 
+  void _setAutomaticError(String? message) {
+    if (automaticError == message) return;
+    automaticError = message;
+    _revision.value++;
+  }
+
   /// Checks on resume and periodically during use. An enabled schedule does
   /// not need a separate process to open the live database.
   void startAutomatic() {
@@ -189,7 +197,11 @@ class LocalBackups {
       }
       try {
         await backupIfDue(schedule, DateTime.now());
+        _setAutomaticError(null);
+      } on FormatException catch (error) {
+        _setAutomaticError(error.message);
       } catch (error) {
+        _setAutomaticError('Couldn’t save the automatic backup.');
         debugPrint('Automatic backup failed: ${error.runtimeType}');
       }
     }

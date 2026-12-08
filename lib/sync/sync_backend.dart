@@ -15,6 +15,11 @@ abstract interface class SyncBackend {
   Future<PushResult> push(List<SyncRecord> records);
 }
 
+/// Uploads a new password and its envelopes at one server commit point.
+abstract interface class RotationSyncBackend implements SyncBackend {
+  Future<void> rotatePassword(SyncRecord check, List<SyncRecord> notes);
+}
+
 class PullPage {
   const PullPage({required this.records, required this.cursor, required this.hasMore});
 
@@ -52,4 +57,8 @@ class SyncException implements Exception {
 
   @override
   String toString() => message;
+}
+
+class SyncRotationConflict extends SyncException {
+  const SyncRotationConflict(super.message);
 }

@@ -85,6 +85,18 @@ folder. The newer edit of a note wins. To set it up:
 Set `ALLOWED_ORIGINS` in `worker/wrangler.toml` to the web app's address to stop other sites
 from calling the Worker from a browser. The token guards every request either way.
 
+Update the Worker before releasing an app that uses sync protocol 3. Password rotation stages
+encrypted notes in R2 before it commits the new password. Keep a protocol 3 Worker in place
+after the first rotation so it can read any committed notes still waiting to be copied into
+their regular records.
+
+### Device-only drafts
+
+Raynotes uses Android Keystore-backed storage for the key to local recovery drafts.
+On HTTPS or localhost, the web app keeps the key in the browser for that origin. Scripts with
+access to that origin or the full browser profile can access the key. Recover these drafts in
+Note Lock before exporting or making a scheduled backup.
+
 ## Reference
 
 - `docs/reference/ios27-notes-inventory.md`: the iOS 27 Notes screens, features and visual

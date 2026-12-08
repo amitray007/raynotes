@@ -131,6 +131,18 @@ Future<void> unlockNote(BuildContext context, Note note) async {
   scope.sync.noteLocalChange();
 }
 
+Future<void> _syncLockedCopy(BuildContext context, Note note) async {
+  final scope = AppScope.of(context);
+  if (!await ensureNotesPassword(context) || !context.mounted) return;
+  final copy = await scope.locker.syncLockedCopy(scope.store, note);
+  if (copy == null) {
+    if (context.mounted) await showNotice(context, title: 'Couldn’t Create Locked Copy');
+    return;
+  }
+  scope.sync.noteLocalChange();
+  if (context.mounted) showToast(context, 'Locked Copy Queued for Sync');
+}
+
 /// The long-press menu of a note: a row of Share, Move and Delete, then the rest.
 List<Widget> noteMenuActions(BuildContext context, Note note) => [
   _IconActionRow(
@@ -150,6 +162,12 @@ List<Widget> noteMenuActions(BuildContext context, Note note) => [
     onPressed: () => note.locked ? unlockNote(context, note) : lockNote(context, note),
     child: Text(note.locked ? 'Remove Lock' : 'Lock Note'),
   ),
+  if (isLocalSyncCopy(note.id))
+    lg.GlassContextMenuAction(
+      icon: const Icon(CupertinoIcons.lock),
+      onPressed: () => _syncLockedCopy(context, note),
+      child: const Text('Sync a Locked Copy'),
+    ),
   lg.GlassContextMenuAction(
     icon: const Icon(CupertinoIcons.doc_on_doc),
     onPressed: () => duplicateNote(context, note),

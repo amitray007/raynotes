@@ -2,7 +2,6 @@ import 'package:flutter/cupertino.dart';
 
 import '../app.dart';
 import '../data/note_lock.dart';
-import '../data/store.dart' show deviceDraftLockKey;
 import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
 
@@ -61,27 +60,33 @@ Future<void> recoverLockedNotes(BuildContext context) async {
   );
   if (index == null || !context.mounted) return;
   final recovery = recoveries[index];
-  String? password;
-  if (recovery.note.lock?[deviceDraftLockKey] != true) {
-    password = await promptForText(
-      context,
-      title: 'Previous Password',
-      message: 'Enter the password used to lock this version of the note.',
-      placeholder: 'Password',
-      confirmLabel: 'Continue',
-      secure: true,
-    );
-    if (password == null || !context.mounted) return;
-  }
   if (!await ensureNotesPassword(context) || !context.mounted) return;
-  if (await scope.locker.recoverLockedNote(scope.store, recovery, password)) {
+  var cancelled = false;
+  if (await scope.locker.recoverLockedNote(
+    scope.store,
+    recovery,
+    null,
+    requestPreviousPassword: () async {
+      if (!context.mounted) return null;
+      final password = await promptForText(
+        context,
+        title: 'Previous Password',
+        message: 'Enter the password used to lock this version of the note.',
+        placeholder: 'Password',
+        confirmLabel: 'Continue',
+        secure: true,
+      );
+      cancelled = password == null;
+      return password;
+    },
+  )) {
     scope.sync.noteLocalChange();
     if (context.mounted) showToast(context, 'Locked Note Recovered');
-  } else if (context.mounted) {
+  } else if (context.mounted && !cancelled) {
     await showNotice(
       context,
       title: 'Couldn’t Recover Note',
-      message: 'Check the previous password and try again.',
+      message: 'The recovery could not be opened. Try again.',
     );
   }
 }

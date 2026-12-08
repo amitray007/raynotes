@@ -131,6 +131,8 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
     try {
       await _backups!.backupNow(DateTime.now());
       if (mounted) showToast(context, 'Backup Saved');
+    } on FormatException catch (e) {
+      if (mounted) await showNotice(context, title: 'Couldn’t Save Backup', message: e.message);
     } catch (_) {
       if (mounted) await showNotice(context, title: 'Couldn’t Save Backup');
     } finally {
@@ -147,8 +149,9 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
         header: const SectionHeader(title: 'Schedule'),
         separatorIndent: 16,
         footer:
+            _backups?.automaticError ??
             'Raynotes keeps the last $localBackupLimit backups on this device. '
-            'It checks the schedule when you use the app.',
+                'It checks the schedule when you use the app.',
         children: [
           StreamBuilder(
             stream: store.watchBackupSchedule(),

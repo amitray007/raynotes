@@ -116,9 +116,10 @@ void main() {
     expect(recovery, findsOneWidget);
     await _tap(tester, recovery);
     await _tap(tester, find.text('Trip Photos'));
-    expect(find.text('Previous Password'), findsOneWidget);
-    raynotesNavigator!.pop();
-    await tester.pumpAndSettle();
+    expect(find.text('Previous Password'), findsNothing);
+    expect((await tester.runAsync(store.lockRecoveries))!, isEmpty);
+    expect(find.text('Trip Photos'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('sync removal keeps a held Move gesture from moving all notes', (tester) async {

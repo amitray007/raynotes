@@ -139,7 +139,12 @@ class SyncEngine {
         hasLocalCopies: await _store.hasLocalSyncCopies(),
       );
     } on SyncException catch (e) {
-      status.value = SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: e.message);
+      status.value = SyncStatus(
+        SyncPhase.failed,
+        lastSyncedAt: last,
+        error: e.message,
+        hasLockRecoveries: await _store.hasLockRecoveries(),
+      );
     } catch (e) {
       // A bad address or an unexpected reply must not leave the status stuck
       // on syncing or crash the timer.
@@ -149,6 +154,29 @@ class SyncEngine {
 
   Future<void> _push(SyncBackend backend, ChangedFolders affected) async {
     final pending = await _store.pendingChanges();
+    if (backend is RotationSyncBackend) {
+      final index = pending.indexWhere(
+        (record) => record.key == notePasswordSyncKey && record.data['previousRevisions'] != null,
+      );
+      if (index >= 0) {
+        final check = pending.removeAt(index);
+        final revision = (check.data['check'] as Map)['salt'] as String;
+        final notes = pending
+            .where(
+              (record) =>
+                  record.key.kind == SyncKind.note &&
+                  (record.data['lock'] as Map?)?[lockRevisionKey] == revision,
+            )
+            .toList();
+        try {
+          await backend.rotatePassword(check, notes);
+        } on SyncRotationConflict {
+          await _rejectRotation(backend, check, affected);
+          rethrow;
+        }
+        await _store.markSynced(check.key, check.updatedAt, acceptedRevision: revision);
+      }
+    }
     for (var i = 0; i < pending.length; i += _pushBatch) {
       final batch = pending.sublist(i, (i + _pushBatch).clamp(0, pending.length));
       final result = await backend.push(batch);
@@ -166,6 +194,23 @@ class SyncEngine {
         reconcileAfterPull: affected,
         rejectedLocks: batch.where((record) => result.rejectedLocks.contains(record.key)),
         rejectedPlaintext: result.rejectedPlaintext,
+      );
+    }
+  }
+
+  Future<void> _rejectRotation(
+    SyncBackend backend,
+    SyncRecord submitted,
+    ChangedFolders affected,
+  ) async {
+    final first = await backend.pull('', rewind: true);
+    for (final remote in first.records.where((record) => record.key == notePasswordSyncKey)) {
+      await _store.writeMeta(_cursorKey, '');
+      if (!await _store.rejectPasswordRotation(submitted, remote)) return;
+      await _pull(backend, affected, readOnly: false);
+      throw const SyncException(
+        'The server password is active again. Use Note Lock to recover local changes '
+        'with the attempted new password.',
       );
     }
   }

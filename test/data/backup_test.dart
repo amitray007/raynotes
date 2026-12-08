@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/backup.dart';
 import 'package:raynotes/data/models.dart';
@@ -9,6 +10,7 @@ import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
+import 'package:raynotes/data/sync_record.dart';
 import 'package:sembast/sembast_io.dart' show databaseFactoryIo;
 import 'package:sembast/sembast_memory.dart';
 
@@ -37,6 +39,7 @@ Map<String, Object?> photoDocument(String base64) => {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   var now = 1000;
   int clock() => now;
 
@@ -126,24 +129,13 @@ void main() {
       expect(await locker.changePassword(store, 'old', 'current'), PasswordChange.changed);
       expect(await restoreBackup(store, text), 0);
 
-      await expectLater(
-        restoreBackup(
-          store,
-          text,
-          locker: locker,
-          asNew: true,
-          requestBackupPassword: (_) async => 'wrong',
-        ),
-        throwsFormatException,
-      );
-      expect(await store.allNotes(), isEmpty);
       expect(
         await restoreBackup(
           store,
           text,
           locker: locker,
           asNew: true,
-          requestBackupPassword: (_) async => 'old',
+          requestBackupPassword: (_) async => throw StateError('The current password has history'),
         ),
         2,
       );
@@ -261,6 +253,77 @@ void main() {
     db = await databaseFactoryIo.openDatabase(path);
   });
 
+  test('portable backup unlocks a retired envelope using the encrypted source history', () async {
+    final source = await open('retired-backup', clock);
+    final target = await open('retired-restore', clock);
+    final writer = NoteLocker(iterations: 1);
+    final reader = NoteLocker(iterations: 1);
+    addTearDown(writer.dispose);
+    addTearDown(reader.dispose);
+    final document = noteDocumentFromLines(['Partial rotation', 'Recovered original text']);
+    await writer.configurePassword(source, 'discarded password');
+    final original = (await writer.lockNote(
+      source,
+      await source.createNote(document: document),
+    ))!.note;
+    await writer.changePassword(source, 'discarded password', 'source current');
+    await source.applyRemote([
+      SyncRecord(
+        key: SyncKey(SyncKind.note, original.id),
+        updatedAt: original.updatedAt + 20,
+        data: original.copyWith(updatedAt: original.updatedAt + 20).toJson(),
+      ),
+    ]);
+    final backup = await createBackup(source, now: DateTime.utc(2026, 12, 8));
+    expect(backup, isNot(contains('discarded password')));
+    expect(backup, isNot(contains('Recovered original text')));
+    await reader.configurePassword(target, 'destination current');
+    var prompts = 0;
+    await restoreBackup(
+      target,
+      backup,
+      locker: reader,
+      requestBackupPassword: (_) async {
+        prompts++;
+        return 'source current';
+      },
+    );
+    final restored = (await target.note(original.id))!;
+    expect(prompts, 1);
+    expect(await reader.open(restored.lock!, (await reader.keyFor(restored.lock!))!), document);
+  });
+
+  test('plaintext local sync copies block an export until they are locked', () async {
+    final store = await open('local-copy-backup', clock);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    final local = await store.createNote(document: noteDocumentFromLines(['Draft', 'Local only']));
+    final copy = local.copyWith(id: 'local-conflict');
+    await store.mergeBackup(folders: [], notes: [copy]);
+    await expectLater(
+      createBackup(store, now: DateTime.utc(2026, 12, 8)),
+      throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', contains('local sync copies')),
+      ),
+    );
+    await locker.configurePassword(store, 'current');
+    final synced = (await locker.syncLockedCopy(store, copy))!;
+    expect(isLocalSyncCopy(synced.id), isFalse);
+    expect((await store.note(copy.id))!.locked, isFalse);
+    final queued = (await store.pendingChanges()).singleWhere((r) => r.key.id == synced.id);
+    expect(queued.data['lock'], synced.lock);
+    expect(jsonEncode(queued.data), isNot(contains('Local only')));
+    final sealed = (await locker.lockNote(store, copy))!.note;
+    final json = jsonDecode(await createBackup(store, now: DateTime.utc(2026, 12, 8)));
+    final exported = (json['notes'] as List).singleWhere((note) => note['id'] == sealed.id);
+    expect(exported['lock'], sealed.lock);
+    expect(exported['plainText'], '');
+    expect(
+      (await store.pendingChanges()).map((record) => record.key.id),
+      isNot(contains(sealed.id)),
+    );
+  });
+
   test('a draft sealed before the device knows the password can recover after reopening', () async {
     final db = await newDatabaseFactoryMemory().openDatabase('device-draft');
     addTearDown(db.close);
@@ -272,8 +335,24 @@ void main() {
     final recovery = await locker.quarantineDraft(store, base, document, null);
     expect(jsonEncode(recovery.note.toJson()), isNot(contains('Local unsaved edit')));
     expect((await store.pendingChanges()).where((r) => r.data['lock'] != null), isEmpty);
+    const keyName = 'lock.recoveryDraftKey';
+    expect(await store.readMeta<List>(keyName), isNull);
+    const secure = FlutterSecureStorage();
+    final secureKey = (await secure.read(key: keyName))!;
+    expect(base64Decode(secureKey), hasLength(32));
+    await expectLater(
+      createBackup(store, now: DateTime.utc(2026, 12, 8)),
+      throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', contains('device-only drafts')),
+      ),
+    );
 
+    // Move the same key back to its old location to exercise the upgrade path.
+    await store.writeMeta(keyName, base64Decode(secureKey).toList());
+    await secure.delete(key: keyName);
     final reopened = await NotesStore.open(db);
+    expect(await reopened.readMeta<List>(keyName), isNull);
+    expect(await secure.read(key: keyName), secureKey);
     final newLocker = NoteLocker(iterations: 1);
     addTearDown(newLocker.dispose);
     await newLocker.configurePassword(reopened, 'current');

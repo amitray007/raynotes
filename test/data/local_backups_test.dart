@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:raynotes/data/backup.dart';
 import 'package:raynotes/data/local_backups.dart';
 import 'package:raynotes/data/note_content.dart';
@@ -47,6 +48,22 @@ void main() {
       isNotNull,
     );
     expect(await backups.list(), hasLength(3));
+  });
+
+  test('scheduled backup reports a device-only draft without advancing the archive', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    await backups.backupNow(first);
+    final note = await store.createNote();
+    await locker.quarantineDraft(store, note, noteDocumentFromLines(['Draft']), null);
+    await expectLater(
+      backups.backupIfDue(BackupSchedule.daily, first.add(const Duration(days: 1))),
+      throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', contains('device-only drafts')),
+      ),
+    );
+    expect((await backups.list()).single.createdAt.toUtc(), first);
   });
 
   test('scheduled archives keep quarantined ciphertext for recovery after reinstall', () async {

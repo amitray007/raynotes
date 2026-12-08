@@ -29,10 +29,12 @@ Future<void> exportBackup(BuildContext context) async {
     if (!kIsWeb && path == null) return;
     await scope.store.writeMeta('backup.lastExport', now.millisecondsSinceEpoch);
     if (context.mounted) showToast(context, 'Backup Saved');
-  } catch (_) {
+  } on FormatException catch (e) {
     if (context.mounted) {
-      await showNotice(context, title: 'Couldn’t Save Backup');
+      await showNotice(context, title: 'Couldn’t Save Backup', message: e.message);
     }
+  } catch (_) {
+    if (context.mounted) await showNotice(context, title: 'Couldn’t Save Backup');
   }
 }
 
@@ -91,13 +93,11 @@ Future<void> restoreBackupFrom(
       asNew: mode == _RestoreMode.copies,
       locker: scope.locker,
       requestCurrentPassword: () async => context.mounted && await ensureNotesPassword(context),
-      requestBackupPassword: (note) async => context.mounted
+      requestBackupPassword: (_) async => context.mounted
           ? promptForText(
               context,
               title: 'Backup Password',
-              message: note.title.isEmpty
-                  ? 'Enter the password used to lock this note.'
-                  : 'Enter the password used to lock “${note.title}”.',
+              message: 'Enter the Notes password from the backup, or the password used to lock this note.',
               placeholder: 'Password',
               confirmLabel: 'Restore',
               secure: true,

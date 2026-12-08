@@ -1,5 +1,6 @@
 import { R2RecordStore } from './r2_store';
-import { BadRequest, parsePush, PROTOCOL_VERSION, pull, push, WriteConflict, type RecordStore } from './sync';
+import { rotate } from './rotation';
+import { BadRequest, parsePush, PROTOCOL_VERSION, pull, push, RotationConflict, WriteConflict, type RecordStore } from './sync';
 
 export interface Env {
   NOTES: R2Bucket;
@@ -45,7 +46,7 @@ export class SyncWrites {
     const write = this.tail.then(() => {
       if (expired) return retryPush(request, this.env);
       started = true;
-      return handle(request, this.env, new R2RecordStore(this.env.NOTES));
+      return handle(request, this.env, new R2RecordStore(this.env.NOTES, this.state.storage));
     });
     this.tail = write.then(() => {}, () => {});
     try {
@@ -58,7 +59,7 @@ export class SyncWrites {
 
 function isPush(request: Request): boolean {
   const path = new URL(request.url).pathname;
-  return request.method === 'POST' && (path === '/v1/push' || path === '/v2/push');
+  return request.method === 'POST' && (path === '/v1/push' || path === '/v2/push' || path === '/v3/rotate');
 }
 
 function retryPush(request: Request, env: Env): Response {
@@ -82,11 +83,21 @@ export async function handle(request: Request, env: Env, store: RecordStore): Pr
       return json(await pull(store, since, rewind, includePasswordCheck), 200, cors);
     }
     if (isPush(request)) {
-      const records = parsePush(await request.json().catch(() => null));
-      return json(await push(store, records, Date.now), 200, cors);
+      const body = await request.json().catch(() => null);
+      await store.prepareWrite?.();
+      if (url.pathname === '/v3/rotate') {
+        await rotate(store, body, Date.now);
+        return json({ ok: true }, 200, cors);
+      }
+      const result = await push(store, parsePush(body), Date.now);
+      if (url.pathname === '/v1/push' && (result.rejectedPlaintext || result.rejectedLocks)) {
+        return json({ error: 'Update Raynotes to sync these Note Lock changes.' }, 409, cors);
+      }
+      return json(result, 200, cors);
     }
     return json({ error: 'not found' }, 404, cors);
   } catch (error) {
+    if (error instanceof RotationConflict) return json({ error: error.message }, 409, cors);
     if (error instanceof BadRequest) return json({ error: error.message }, 400, cors);
     if (error instanceof WriteConflict) return retryPush(request, env);
     throw error;

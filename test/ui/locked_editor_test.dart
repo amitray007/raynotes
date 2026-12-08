@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:raynotes/app.dart';
+import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
@@ -26,6 +28,25 @@ class _PausingLocker extends NoteLocker {
     final pending = nextKey;
     nextKey = null;
     return pending?.future ?? super.keyFor(envelope);
+  }
+}
+
+class _DraftGateLocker extends NoteLocker {
+  _DraftGateLocker() : super(iterations: 1);
+
+  final started = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<LockRecovery> quarantineDraft(
+    NotesStore store,
+    Note base,
+    Map<String, Object?> document,
+    NoteKey? key,
+  ) async {
+    started.complete();
+    await release.future;
+    return super.quarantineDraft(store, base, document, key);
   }
 }
 
@@ -53,6 +74,7 @@ Future<void> _waitFor(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   testWidgets('an existing note shows chrome during the slide and mounts the current document', (
     tester,
   ) async {
@@ -331,12 +353,8 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(editorFinder, findsNothing);
-    expect(find.text('Unlock to save'), findsOneWidget);
-
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
     expect(find.text('View Note'), findsOneWidget);
-    expect(editorFinder, findsNothing);
+    expect((await tester.runAsync(store.lockRecoveries))!, isNotEmpty);
     expect((await tester.runAsync(store.allNotes))!.map((note) => note.id), [original.id]);
     await tester.tap(find.text('View Note'));
     await tester.pumpAndSettle();
@@ -361,6 +379,88 @@ void main() {
     expect(reopened.getNodeAtPath([1])!.delta!.toPlainText(), 'New remote body');
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Back waits for the sealed draft receipt and then leaves without a password', (
+    tester,
+  ) async {
+    final locker = _DraftGateLocker();
+    final remote = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    addTearDown(remote.dispose);
+    final (store, peer, base) = (await tester.runAsync(() async {
+      final store = await memoryStore('draft-receipt');
+      final peer = await memoryStore('draft-peer');
+      await store.setAutoSave(false);
+      final note = await store.createNote(document: noteDocumentFromLines(['Title', 'Original']));
+      await peer.applyRemote(await store.pendingChanges());
+      await remote.configurePassword(peer, 'remote password');
+      return (store, peer, note);
+    }))!;
+    await mountStore(tester, store, locker);
+    unawaited(openNote(tester.element(find.text('All Notes')), base.id));
+    await tester.pumpAndSettle();
+    final editor = tester.widget<AppFlowyEditor>(find.byType(AppFlowyEditor)).editorState;
+    await editor.apply(editor.transaction..insertText(editor.getNodeAtPath([1])!, 0, 'Draft '));
+
+    await tester.runAsync(() async {
+      await remote.lockNote(peer, (await peer.note(base.id))!);
+      await store.applyRemote(await peer.pendingChanges());
+    });
+    await _waitFor(tester, find.text('View Note'));
+    expect(locker.started.isCompleted, isTrue);
+    expect(await tester.runAsync(store.lockRecoveries), isEmpty);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(NoteEditorScreen), findsOneWidget);
+    locker.release.complete();
+    for (
+      var frame = 0;
+      frame < 10 && find.byType(NoteEditorScreen).evaluate().isNotEmpty;
+      frame++
+    ) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.byType(NoteEditorScreen), findsNothing);
+    final recovery = (await tester.runAsync(store.lockRecoveries))!.single;
+    expect(recovery.note.lock![deviceDraftLockKey], isTrue);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a remote pin during a dirty edit preserves one note and both changes', (
+    tester,
+  ) async {
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    final (store, base) = (await tester.runAsync(() async {
+      final store = await memoryStore('dirty-metadata');
+      await store.setAutoSave(false);
+      return (store, await store.createNote(document: noteDocumentFromLines(['Title', 'Body'])));
+    }))!;
+    await mountStore(tester, store, locker);
+    unawaited(openNote(tester.element(find.text('All Notes')), base.id));
+    await tester.pumpAndSettle();
+    final editor = tester.widget<AppFlowyEditor>(find.byType(AppFlowyEditor)).editorState;
+    await editor.apply(editor.transaction..insertText(editor.getNodeAtPath([1])!, 0, 'Draft '));
+    await tester.runAsync(
+      () => store.applyRemote([
+        SyncRecord(
+          key: SyncKey(SyncKind.note, base.id),
+          updatedAt: base.updatedAt + 10,
+          data: base.copyWith(pinned: true, updatedAt: base.updatedAt + 10).toJson(),
+        ),
+      ]),
+    );
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final saved = (await tester.runAsync(store.allNotes))!.single;
+    expect(saved.id, base.id);
+    expect(saved.pinned, isTrue);
+    expect(saved.plainText, contains('Draft Body'));
   });
 
   testWidgets('a dirty locked editor survives disposal after sync removes the note', (

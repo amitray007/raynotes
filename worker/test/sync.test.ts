@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handle, SyncWrites, type Env } from '../src/index';
 import { R2RecordStore } from '../src/r2_store';
+import { rotate } from '../src/rotation';
 import {
   BadRequest,
   CLOCK_SKEW_MS,
@@ -10,6 +11,8 @@ import {
   pull,
   push,
   WriteConflict,
+  RotationConflict,
+  visibleRecord,
   type IndexEntry,
   type PullResponse,
   type RecordStore,
@@ -25,7 +28,9 @@ class MemoryStore implements RecordStore {
     this.records.set(record.key, record);
   }
   async index(): Promise<IndexEntry[]> {
-    return [...this.records.values()].map(({ key, rev }) => ({ key, rev }));
+    return [...this.records.values()].map(({ key, rev, staged }) => ({
+      key, rev, stagedAttempt: staged?.attempt,
+    }));
   }
 }
 
@@ -95,7 +100,17 @@ const sealed = (id: string, updatedAt: number, passwordRevision: string, mac: st
   ...note(id, updatedAt),
   data: {
     ...note(id, updatedAt).data,
-    lock: { passwordRevision, salt: `salt-${passwordRevision}`, mac, rotationBase },
+    document: { document: { type: 'page', children: [
+      { type: 'heading', data: { level: 1, delta: [{ insert: id }] } },
+    ] } },
+    preview: '',
+    plainText: id,
+    tags: [],
+    lock: {
+      v: 1, kdf: 'pbkdf2-sha256', iterations: 1, nonce: 'nonce', data: 'ciphertext',
+      passwordRevision, salt: `salt-${passwordRevision}`, mac,
+      ...(rotationBase ? { rotationBase } : {}),
+    },
   },
 });
 
@@ -126,18 +141,34 @@ describe('locked writes', () => {
     expect((await store.get('note/a'))?.data).toMatchObject({ purged: true, plainText: '', document: {} });
   });
 
-  it('requires each rotation to carry the full revision history through a partial push', async () => {
+  it('publishes the password and every envelope together after the final staged batch', async () => {
     const store = new MemoryStore();
+    const current = check('old', 1, null);
     const old = sealed('a', 2, 'old', 'first');
-    await push(store, [check('old', 1, null), old], () => 1);
-    const next = check('next', 3, 'old');
-    await push(store, [next], () => 2);
-    expect(await pull(store, '', true, true)).toMatchObject({ records: [old], passwordCheck: next });
-    const missingHistory = check('third', 4, 'next');
-    expect((await push(store, [missingHistory], () => 3)).rejectedLocks).toEqual([next.key]);
-    const third = { ...missingHistory, data: { ...missingHistory.data, previousRevisions: ['next', 'old'] } };
-    expect((await push(store, [third], () => 4)).accepted).toHaveLength(1);
-    expect(await pull(store, '', true, true)).toMatchObject({ records: [old], passwordCheck: third });
+    const other = sealed('b', 3, 'old', 'second');
+    await push(store, [current, old, other], () => 1);
+    const prior = await pull(store, '', false, true);
+    const next = check('next', 4, 'old');
+    const request = { attempt: '1'.repeat(32), check: next };
+    const a = sealed('a', 5, 'next', 'new-a', 'first');
+    const b = sealed('b', 6, 'next', 'new-b', 'second');
+
+    expect((await push(store, [next], () => 2)).rejectedLocks).toEqual([next.key]);
+    await rotate(store, { ...request, records: [a] }, () => 2);
+    await expect(rotate(store, { ...request, keys: [a.key] }, () => 2)).rejects.toThrow(RotationConflict);
+    expect(await pull(store, '', false, true)).toEqual(prior);
+    await rotate(store, { ...request, records: [b] }, () => 3);
+    const commit = { ...request, keys: [a.key, b.key] };
+    await rotate(store, commit, () => 4);
+    const visible = await pull(store, prior.cursor, false, true);
+    expect(visible).toMatchObject({ passwordCheck: next, records: [a, b] });
+    expect((await pull(store, visible.cursor, false)).records).toEqual([]);
+    await rotate(store, commit, () => 5);
+    expect(await pull(store, prior.cursor, false, true)).toEqual(visible);
+
+    const missingHistory = check('third', 7, 'next');
+    await expect(rotate(store, { ...request, check: missingHistory, keys: [] }, () => 6))
+      .rejects.toThrow(RotationConflict);
   });
 
   it('rejects a newer offline setup and its notes after a different setup wins', async () => {
@@ -154,21 +185,24 @@ describe('locked writes', () => {
     const store = new MemoryStore();
     await push(store, [check('old', 1, null), sealed('a', 2, 'old', 'first')], () => 1);
     const replacement = sealed('a', 4, 'next', 'rotated', 'first');
-    await push(store, [check('next', 3, 'old'), replacement], () => 2);
+    const request = { attempt: '2'.repeat(32), check: check('next', 3, 'old') };
+    await rotate(store, { ...request, records: [replacement] }, () => 2);
+    await rotate(store, { ...request, keys: [replacement.key] }, () => 2);
     const stale = await push(store, [sealed('a', 100, 'old', 'stale')], () => 3);
     expect(stale).toEqual({ accepted: [], newer: [replacement], rejectedLocks: ['note/a'] });
-    expect((await store.get('note/a'))?.data).toEqual(replacement.data);
+    expect(visibleRecord(await store.get('note/a'), await store.get('lock/password-check'))?.data)
+      .toEqual(replacement.data);
   });
 
   it('preserves a remote edit made after the device took its rotation snapshot', async () => {
     const store = new MemoryStore();
     const edited = sealed('a', 4, 'old', 'remote edit');
     await push(store, [check('old', 1, null), edited], () => 1);
-    const result = await push(store, [
-      check('next', 8, 'old'),
-      sealed('a', 9, 'next', 'rotated', 'initial edit'),
-    ], () => 2);
-    expect(result.rejectedLocks).toEqual(['note/a']);
+    await expect(rotate(store, {
+      attempt: '3'.repeat(32),
+      check: check('next', 8, 'old'),
+      records: [sealed('a', 9, 'next', 'rotated', 'initial edit')],
+    }, () => 2)).rejects.toThrow(RotationConflict);
     expect((await store.get('note/a'))?.data).toEqual(edited.data);
   });
 
@@ -260,6 +294,44 @@ describe('handler', () => {
     );
   let store = new MemoryStore();
 
+  it('returns legacy plaintext unlock rejections as HTTP failures and leaves ordinary v1 writes working', async () => {
+    store = new MemoryStore();
+    const locked = sealed('a', 2, 'current', 'seen-mac');
+    await push(store, [check('current', 1, null), locked], () => 1);
+    const send = (records: unknown[]) => call('/v1/push', {
+      method: 'POST', body: JSON.stringify({ records }),
+    });
+    expect((await send([note('a', 3, 'Clear draft')])).status).toBe(409);
+    expect((await store.get('note/a'))?.data.lock).toEqual(locked.data.lock);
+    expect((await send([note('regular', 3)])).status).toBe(200);
+    expect((await store.get('note/regular'))?.data.title).toBe('regular');
+  });
+
+  it('scrubs stored legacy locked and purged rows in pull and conflict replies', async () => {
+    store = new MemoryStore();
+    const sealedRow = sealed('a', 3, 'current', 'secret-mac');
+    const contaminated = {
+      ...sealedRow,
+      data: {
+        ...sealedRow.data, document: { leaked: 'private' },
+        preview: 'private', plainText: 'private', tags: ['private'],
+      },
+    };
+    const { lock: _, ...body } = contaminated.data;
+    const purged = { ...note('p', 4), data: { ...body, id: 'p', purged: true } };
+    await store.put({ ...contaminated, rev: 1 });
+    await store.put({ ...purged, rev: 2 });
+    const pulled = await (await call('/v1/pull')).json() as PullResponse;
+    expect(JSON.stringify(pulled.records)).not.toContain('private');
+    expect(pulled.records[0]).toEqual(sealedRow);
+    const response = await call('/v2/push', {
+      method: 'POST', body: JSON.stringify({ records: [note('a', 4), note('p', 1)] }),
+    });
+    const conflict = await response.json();
+    expect(JSON.stringify(conflict)).not.toContain('private');
+    expect(conflict).toMatchObject({ newer: [sealedRow, { data: { purged: true, document: {} } }] });
+  });
+
   it('rejects a wrong token', async () => {
     store = new MemoryStore();
     expect((await call('/v1/pull', {}, 'nope')).status).toBe(401);
@@ -293,8 +365,7 @@ describe('handler', () => {
 
     const current = check('z');
     expect((await put([current])).status).toBe(200);
-    const older = await (await put([check('a')])).json();
-    expect(older).toMatchObject({ accepted: [], newer: [current] });
+    expect((await put([check('a')])).status).toBe(409);
 
     const legacy = await (await call('/v1/pull')).json() as PullResponse;
     expect(legacy.records).toEqual([]);
@@ -344,6 +415,48 @@ describe('push queue', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('fences an interrupted R2 put before the next request commits or validates a rotation', async () => {
+    const original = { ...note('a', 1), rev: 1000 };
+    let body = JSON.stringify(original);
+    let etag = '"first"';
+    let attempt = 0;
+    const ledger = new Map<string, unknown>();
+    const storage = {
+      get: async (key: string) => ledger.get(key),
+      put: async (key: string, value: unknown) => ledger.set(key, value),
+      delete: async (key: string) => ledger.delete(key),
+    } as unknown as DurableObjectStorage;
+    let onDispatch!: () => void;
+    const dispatched = new Promise<void>((resolve) => { onDispatch = resolve; });
+    let onRelease!: () => void;
+    const release = new Promise<void>((resolve) => { onRelease = resolve; });
+    const bucket = {
+      get: async () => {
+        const snapshot = body;
+        return { json: async () => JSON.parse(snapshot), httpEtag: etag };
+      },
+      put: async (_key: string, value: string, options: R2PutOptions) => {
+        if (++attempt === 1) {
+          onDispatch();
+          await release;
+        }
+        if ((options.onlyIf as Headers).get('if-match') !== etag) return null;
+        body = value;
+        etag = '"fenced"';
+        return { httpEtag: etag };
+      },
+    } as unknown as R2Bucket;
+    const interrupted = new R2RecordStore(bucket, storage);
+    const late = interrupted.put({ ...note('a', 2, 'late'), rev: 2000 }, await interrupted.get('note/a'));
+    await dispatched;
+    const resumed = new R2RecordStore(bucket, storage);
+    await resumed.prepareWrite();
+    onRelease();
+    await expect(late).rejects.toThrow(WriteConflict);
+    expect(await resumed.get('note/a')).toMatchObject(original);
+    expect(ledger.size).toBe(0);
   });
 
   it('uses the observed R2 version so a late write cannot replace a concurrent lock', async () => {

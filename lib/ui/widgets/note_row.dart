@@ -10,6 +10,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
+import '../../data/store.dart' show isLocalSyncCopy;
 import '../../theme/tokens.dart';
 import 'chrome_bar.dart';
 import 'glass.dart';
@@ -241,6 +242,7 @@ class _NoteRowState extends State<NoteRow> {
         Text.rich(
           TextSpan(
             children: [
+              if (isLocalSyncCopy(note.id)) const TextSpan(text: 'Local Copy · '),
               TextSpan(
                 text: '${rowDate(note.editedAt, widget.now ?? DateTime.now())}  ',
                 style: TextStyle(color: colors.label.withValues(alpha: 0.75)),

@@ -271,7 +271,7 @@ void main() {
       requestTimeout: const Duration(milliseconds: 30),
       retryDelay: const Duration(milliseconds: 2),
       client: MockClient((request) async {
-        if (request.method == 'GET') return http.Response('{"protocolVersion":2}', 200);
+        if (request.method == 'GET') return http.Response('{"protocolVersion":3}', 200);
         pushes.add(request);
         if (pushes.length == 1) return stalled.future;
         if (pushes.length == 2) return http.Response('{}', 503);
@@ -284,6 +284,52 @@ void main() {
     expect(pushes, hasLength(3));
     expect(pushes.map((request) => request.url.path).toSet(), {'/v2/push'});
     expect(pushes.map((request) => request.body).toSet(), {'{"records":[]}'});
+  });
+
+  test('a retried partial push drains the outbox and keeps the same submitted versions', () async {
+    final local = await device('partial-push');
+    final first = await local.store.createNote(document: noteDocumentFromLines(['First']));
+    final second = await local.store.createNote(document: noteDocumentFromLines(['Second']));
+    final sent = <String>[];
+    final landed = <String, int>{};
+    final backend = WorkerSyncBackend(
+      endpoint: Uri.parse('https://sync.test'),
+      token: 'disposable',
+      retryDelay: Duration.zero,
+      client: MockClient((request) async {
+        if (request.url.path == '/v1/health') return http.Response('{"protocolVersion":3}', 200);
+        if (request.url.path == '/v1/pull') {
+          return http.Response('{"records":[],"cursor":"","hasMore":false}', 200);
+        }
+        sent.add(request.body);
+        final records = (jsonDecode(request.body) as Map)['records'] as List;
+        if (sent.length == 1) {
+          landed[records.first['key'] as String] = records.first['updatedAt'] as int;
+          return http.Response('{}', 503);
+        }
+        for (final record in records) {
+          landed.putIfAbsent(record['key'] as String, () => record['updatedAt'] as int);
+        }
+        return http.Response(
+          jsonEncode({
+            'accepted': [
+              for (final record in records)
+                {'key': record['key'], 'updatedAt': record['updatedAt']},
+            ],
+            'newer': [],
+          }),
+          200,
+        );
+      }),
+    );
+    final sync = SyncEngine(local.store, backendFactory: (_) => backend);
+    addTearDown(sync.dispose);
+    await sync.syncNow();
+    expect(sent, hasLength(2));
+    expect(sent[0], sent[1]);
+    expect(landed, {'note/${first.id}': first.updatedAt, 'note/${second.id}': second.updatedAt});
+    expect(await local.store.pendingChanges(), isEmpty);
+    expect(sync.status.value.phase, SyncPhase.idle);
   });
 
   test('the later edit wins when both devices change a note', () async {

@@ -123,6 +123,19 @@ void main() {
       );
       await winnerSync.syncNow();
       final rotated = (await winner.note(original.id))!;
+      expect(winnerSync.status.value.phase, SyncPhase.idle, reason: winnerSync.status.value.error);
+      final (observer, observerSync) = await device('rotated-reader-$run');
+      addTearDown(observerSync.dispose);
+      final rotatedReader = NoteLocker(iterations: 1);
+      addTearDown(rotatedReader.dispose);
+      expect(await rotatedReader.validatePassword(observer, password: 'rotated'), isTrue);
+      final revision = passwordRevision(await observer.notePasswordState());
+      final rotatedNotes = await observer.lockedNotes();
+      expect(rotatedNotes, hasLength(2));
+      for (final note in rotatedNotes) {
+        expect(note.lock![lockRevisionKey], revision);
+        expect(await rotatedReader.keyFor(note.lock!), isNotNull);
+      }
       final lateDraft = noteDocumentFromLines([original.title, 'Unsynced offline text']);
       final edited = await loser.saveLocked(
         stale.id,
@@ -157,6 +170,30 @@ void main() {
         (await winner.allNotes()).any((note) => note.plainText.contains('Unseen lock draft')),
         isFalse,
       );
+      expect(
+        await activeLocker.changePassword(winner, 'rotated', 'attempted'),
+        PasswordChange.changed,
+      );
+      expect(await losingLocker.validatePassword(loser, password: 'rotated'), isTrue);
+      final before = (await loser.note(original.id))!;
+      final changedDocument = noteDocumentFromLines(['Concurrent edit', 'Keep this remote text']);
+      final currentKey = (await losingLocker.keyFor(before.lock!))!;
+      final changed = (await losingLocker.saveEditedNote(
+        loser,
+        before,
+        changedDocument,
+        currentKey,
+      ))!;
+      await loserSync.syncNow();
+      await winnerSync.syncNow();
+      expect(winnerSync.status.value.phase, SyncPhase.failed);
+      expect(winnerSync.status.value.error, contains('server password is active'));
+      expect(await activeLocker.validatePassword(winner, password: 'rotated'), isTrue);
+      expect((await winner.note(original.id))!.lock, changed.note.lock);
+      final rejected = (await winner.lockRecoveries()).singleWhere(
+        (item) => item.note.id == original.id,
+      );
+      expect(await activeLocker.recoverLockedNote(winner, rejected, 'attempted'), isTrue);
     },
     skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a fresh Worker' : false,
   );

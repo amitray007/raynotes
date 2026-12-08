@@ -9,7 +9,7 @@ import 'store.dart';
 
 const backupExtension = 'raynotes';
 const _format = 'raynotes-backup';
-const _version = 2;
+const _version = 3;
 
 /// The file name of a backup made on [day]: `Raynotes Backup 2026-12-07.raynotes`.
 String backupFileName(DateTime day) {
@@ -19,10 +19,16 @@ String backupFileName(DateTime day) {
 
 /// A backup as JSON text. Photos live inside note documents as base64, so they
 /// travel with their notes. A locked note stays sealed: only its envelope is stored.
-Future<String> createBackup(NotesStore store, {required DateTime now}) async => compute(
-  (input) => jsonEncode(_backupPayload(input)),
-  (now: now, rows: await store.backupRows()),
-);
+Future<String> createBackup(NotesStore store, {required DateTime now}) async {
+  final rows = await store.backupRows();
+  if (rows.recoveries.any((row) => (row['lock'] as Map?)?[deviceDraftLockKey] == true)) {
+    throw const FormatException('Recover device-only drafts in Note Lock before backing up.');
+  }
+  if (rows.notes.any((row) => isLocalSyncCopy(row['id'] as String) && row['lock'] == null)) {
+    throw const FormatException('Lock local sync copies before backing up.');
+  }
+  return compute((input) => jsonEncode(_backupPayload(input)), (now: now, rows: rows));
+}
 
 Future<({int notes, int bytes})> backupSize(NotesStore store) async => compute((input) {
   final counter = _ByteCount();
@@ -49,6 +55,8 @@ Map<String, Object?> _backupPayload(({DateTime now, BackupRows rows}) input) => 
   'folders': [for (final folder in input.rows.folders) Folder.fromJson(folder).toJson()],
   'notes': [for (final note in input.rows.notes) _backupNote(note)],
   'recoveries': [for (final note in input.rows.recoveries) _backupNote(note)],
+  if (input.rows.recoveries.isNotEmpty || input.rows.notes.any((note) => note['lock'] != null))
+    'passwordCheck': ?input.rows.passwordCheck,
   // App Lock belongs to a device: its biometrics may not exist on another.
   'settings': {
     for (final entry in input.rows.settings.entries)
@@ -89,6 +97,7 @@ Future<int> restoreBackup(
   final List<Folder> folders;
   final List<Note> notes;
   final List<Note> recoveries;
+  final Map<String, Object?>? passwordCheck;
   try {
     folders = [
       for (final f in json['folders'] as List) Folder.fromJson((f as Map).cast<String, Object?>()),
@@ -100,6 +109,7 @@ Future<int> restoreBackup(
       for (final n in (json['recoveries'] as List?) ?? const [])
         Note.fromJson((n as Map).cast<String, Object?>()),
     ];
+    passwordCheck = (json['passwordCheck'] as Map?)?.cast<String, Object?>();
   } on Object {
     throw const FormatException('This backup is damaged.');
   }
@@ -120,6 +130,7 @@ Future<int> restoreBackup(
   final verified = await locker.prepareBackupLocks(
     store,
     candidates,
+    backupCheck: passwordCheck,
     requestCurrentPassword: requestCurrentPassword,
     requestBackupPassword: requestBackupPassword,
   );
