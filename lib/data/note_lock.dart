@@ -207,27 +207,63 @@ class NoteLocker extends ChangeNotifier {
     return note == null ? null : (note: note, key: key);
   }
 
-  Future<Note?> recoverDraft(NotesStore store, Note base, Map<String, Object?> document) async {
-    if (!await validatePassword(store)) return null;
+  Future<LockRecovery> quarantineDraft(
+    NotesStore store,
+    Note base,
+    Map<String, Object?> document,
+    NoteKey? key,
+  ) async {
+    if (key != null) return store.quarantineDraft(base, await seal(document, key));
+    if (await validatePassword(store)) {
+      return store.quarantineDraft(base, await seal(document, await newKey()));
+    }
+    // A remote lock can arrive before this device has ever seen its password.
+    final bytes = (await store.deviceDraftKey(create: true))!;
+    final sealed = await seal(document, NoteKey(SecretKeyData(bytes), const [], 1));
+    return store.quarantineDraft(base, {...sealed, 'kdf': 'device-key', deviceDraftLockKey: true});
+  }
+
+  Future<bool> recoverDraft(
+    NotesStore store,
+    LockRecovery recovery,
+    Map<String, Object?> document,
+  ) async {
+    if (!await validatePassword(store)) return false;
     final password = _verifiedPassword;
-    if (password == null) return null;
-    final session = _session;
-    final envelope = await seal(document, await newKey());
-    if (session != _session) return null;
-    return store.saveRecoveredDraft(base, document, envelope: envelope, expectedPassword: password);
+    if (password == null) return false;
+    return _restoreRecoveryDocument(store, recovery, document, password);
   }
 
   Future<bool> recoverLockedNote(
     NotesStore store,
     LockRecovery recovery,
-    String previousPassword,
+    String? previousPassword,
   ) async {
     if (!await validatePassword(store)) return false;
     final password = _verifiedPassword;
     if (password == null) return false;
     final session = _session;
-    final document = await _decrypt(recovery.note.lock!, previousPassword);
+    final lock = recovery.note.lock!;
+    final Map<String, Object?>? document;
+    if (lock[deviceDraftLockKey] == true) {
+      final bytes = await store.deviceDraftKey();
+      document = bytes == null
+          ? null
+          : await open(lock, NoteKey(SecretKeyData(bytes), const [], 1));
+    } else {
+      document = previousPassword == null ? null : await _decrypt(lock, previousPassword);
+    }
     if (document == null || session != _session) return false;
+    return _restoreRecoveryDocument(store, recovery, document, password);
+  }
+
+  Future<bool> _restoreRecoveryDocument(
+    NotesStore store,
+    LockRecovery recovery,
+    Map<String, Object?> document,
+    NotePasswordState password,
+  ) async {
+    final session = _session;
     final envelope = await seal(document, await newKey());
     if (session != _session) return false;
     return store.restoreLockedRecovery(

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/backup.dart';
 import 'package:raynotes/data/local_backups.dart';
 import 'package:raynotes/data/note_content.dart';
+import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:sembast/sembast_memory.dart';
@@ -46,6 +47,25 @@ void main() {
       isNotNull,
     );
     expect(await backups.list(), hasLength(3));
+  });
+
+  test('scheduled archives keep quarantined ciphertext for recovery after reinstall', () async {
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    await locker.configurePassword(store, 'notes');
+    final note = await store.createNote(document: noteDocumentFromLines(['Private', 'Only copy']));
+    final locked = (await locker.lockNote(store, note))!.note;
+    final rejected = (await store.pendingChanges()).singleWhere((r) => r.key.id == note.id);
+    await store.applyRemote([], rejectedLocks: [rejected]);
+    final archive = (await backups.backupIfDue(BackupSchedule.daily, first))!;
+    final text = await backups.read(archive);
+    expect(text, isNot(contains('Only copy')));
+    final db = await newDatabaseFactoryMemory().openDatabase('after-reinstall');
+    addTearDown(db.close);
+    final restored = await NotesStore.open(db);
+    await restoreBackup(restored, text);
+    expect(await restored.allNotes(), isEmpty);
+    expect((await restored.lockRecoveries()).single.note.lock, locked.lock);
   });
 
   test('keeps the five newest archives and coalesces overlapping requests', () async {

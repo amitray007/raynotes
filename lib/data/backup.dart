@@ -9,7 +9,7 @@ import 'store.dart';
 
 const backupExtension = 'raynotes';
 const _format = 'raynotes-backup';
-const _version = 1;
+const _version = 2;
 
 /// The file name of a backup made on [day]: `Raynotes Backup 2026-12-07.raynotes`.
 String backupFileName(DateTime day) {
@@ -29,7 +29,7 @@ Future<({int notes, int bytes})> backupSize(NotesStore store) async => compute((
   JsonUtf8Encoder().startChunkedConversion(counter)
     ..add(_backupPayload(input))
     ..close();
-  return (notes: input.rows.notes.length, bytes: counter.bytes);
+  return (notes: input.rows.notes.length + input.rows.recoveries.length, bytes: counter.bytes);
 }, (now: DateTime.now(), rows: await store.backupRows()));
 
 class _ByteCount implements Sink<List<int>> {
@@ -47,13 +47,22 @@ Map<String, Object?> _backupPayload(({DateTime now, BackupRows rows}) input) => 
   'version': _version,
   'exportedAt': input.now.toUtc().toIso8601String(),
   'folders': [for (final folder in input.rows.folders) Folder.fromJson(folder).toJson()],
-  'notes': [for (final note in input.rows.notes) Note.fromJson(note).toJson()],
+  'notes': [for (final note in input.rows.notes) _backupNote(note)],
+  'recoveries': [for (final note in input.rows.recoveries) _backupNote(note)],
   // App Lock belongs to a device: its biometrics may not exist on another.
   'settings': {
     for (final entry in input.rows.settings.entries)
       if (!entry.key.startsWith('pref.appLock')) entry.key: entry.value,
   },
 };
+
+Map<String, Object?> _backupNote(Map<String, Object?> json) {
+  final note = Note.fromJson(json);
+  return (note.locked
+          ? note.copyWith(document: const {}, title: '', preview: '', plainText: '', tags: const [])
+          : note)
+      .toJson();
+}
 
 /// Reads a backup and merges it into [store]: by id, the newer version wins.
 /// Returns how many records changed. Throws a [FormatException] when [text] is not a Raynotes backup.
@@ -79,6 +88,7 @@ Future<int> restoreBackup(
   }
   final List<Folder> folders;
   final List<Note> notes;
+  final List<Note> recoveries;
   try {
     folders = [
       for (final f in json['folders'] as List) Folder.fromJson((f as Map).cast<String, Object?>()),
@@ -86,13 +96,23 @@ Future<int> restoreBackup(
     notes = [
       for (final n in json['notes'] as List) Note.fromJson((n as Map).cast<String, Object?>()),
     ];
+    recoveries = [
+      for (final n in (json['recoveries'] as List?) ?? const [])
+        Note.fromJson((n as Map).cast<String, Object?>()),
+    ];
   } on Object {
     throw const FormatException('This backup is damaged.');
   }
   final settings = (json['settings'] as Map?)?.cast<String, Object?>() ?? const {};
   final candidates = await store.backupCandidates(notes, asNew: asNew);
   if (!candidates.any((note) => note.locked)) {
-    return store.mergeBackup(folders: folders, notes: candidates, settings: settings, asNew: asNew);
+    return store.mergeBackup(
+      folders: folders,
+      notes: candidates,
+      recoveries: recoveries,
+      settings: settings,
+      asNew: asNew,
+    );
   }
   if (locker == null) {
     throw const FormatException('Unlock Notes to restore a backup containing locked notes.');
@@ -106,6 +126,7 @@ Future<int> restoreBackup(
   return store.mergeBackup(
     folders: folders,
     notes: verified.notes,
+    recoveries: recoveries,
     settings: settings,
     asNew: asNew,
     verifiedPassword: verified.password,

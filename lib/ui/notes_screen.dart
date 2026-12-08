@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show DateUtils, MaterialPageRoute;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
@@ -8,6 +10,7 @@ import '../data/note_groups.dart';
 import '../data/preferences.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
+import 'lock_ui.dart' show recoverLockedNotes;
 import 'note_actions.dart';
 import 'note_sharing.dart';
 import 'settings_screen.dart';
@@ -79,10 +82,13 @@ class _NotesScreenState extends State<NotesScreen> {
   final _selected = <String>{};
   bool _selecting = false;
   bool _selectionBusy = false;
+  bool _selectionLost = false;
   NotesStore? _store;
   late Stream<List<Note>> _notes;
   late Stream<NoteSort> _sort;
   late Stream<SortDirection> _order;
+  StreamSubscription<bool>? _recoveryChanges;
+  bool _hasQuarantinedNotes = false;
   late Stream<_FolderIndex> _folders;
   Map<String, int> _trashCounts = {};
   static const _rowCacheLimit = 32;
@@ -99,6 +105,13 @@ class _NotesScreenState extends State<NotesScreen> {
     _store = store;
     _sort = store.watchSort();
     _order = store.watchSortOrder();
+    unawaited(_recoveryChanges?.cancel());
+    _hasQuarantinedNotes = false;
+    _recoveryChanges = store.watchQuarantinedNotes().listen((hasQuarantinedNotes) {
+      if (mounted && _hasQuarantinedNotes != hasQuarantinedNotes) {
+        setState(() => _hasQuarantinedNotes = hasQuarantinedNotes);
+      }
+    });
 
     _subscribeNotes(store);
   }
@@ -110,9 +123,16 @@ class _NotesScreenState extends State<NotesScreen> {
       _collapsed.clear();
       _selected.clear();
       _selecting = false;
+      _selectionLost = false;
       _rows.clear();
       _subscribeNotes(_store!);
     }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_recoveryChanges?.cancel());
+    super.dispose();
   }
 
   void _subscribeNotes(NotesStore store) {
@@ -145,6 +165,7 @@ class _NotesScreenState extends State<NotesScreen> {
       }
       if (_selected.isNotEmpty) {
         _selected.retainAll(notes.map((note) => note.id));
+        if (_selected.isEmpty) _selectionLost = true;
       }
       return notes;
     });
@@ -153,18 +174,24 @@ class _NotesScreenState extends State<NotesScreen> {
   NotesScope get scope => widget.scope;
   bool get _isTrash => scope is TrashScope;
 
-  void _startSelecting() => setState(() => _selecting = true);
+  void _startSelecting() => setState(() {
+    _selecting = true;
+    _selectionLost = false;
+  });
 
   void _stopSelecting() => setState(() {
     _selecting = false;
+    _selectionLost = false;
     _selected.clear();
   });
 
-  void _toggleSelected(String id) =>
-      setState(() => _selected.contains(id) ? _selected.remove(id) : _selected.add(id));
+  void _toggleSelected(String id) => setState(() {
+    _selectionLost = false;
+    if (!_selected.remove(id)) _selected.add(id);
+  });
 
   Future<void> _runSelectionAction(Future<bool> Function() action) async {
-    if (_selectionBusy) return;
+    if (_selectionBusy || _selectionLost) return;
     setState(() => _selectionBusy = true);
     try {
       if (await action() && mounted) _stopSelecting();
@@ -237,7 +264,7 @@ class _NotesScreenState extends State<NotesScreen> {
               final picked = _selecting && _selected.isNotEmpty
                   ? notes.where((note) => _selected.contains(note.id)).toList()
                   : const <Note>[];
-              final all = picked.isEmpty;
+              final all = picked.isEmpty && !_selectionLost;
               final targets = all ? notes : picked;
               return HideChromeBar(
                 active: _selecting,
@@ -285,6 +312,18 @@ class _NotesScreenState extends State<NotesScreen> {
                         )
                       : null,
                   slivers: [
+                    if (_hasQuarantinedNotes)
+                      SliverToBoxAdapter(
+                        child: InsetGroup(
+                          footer: 'Some notes or edits need recovery before they can sync.',
+                          children: [
+                            ListRow(
+                              title: 'Recover Locked Notes',
+                              onTap: () => recoverLockedNotes(context),
+                            ),
+                          ],
+                        ),
+                      ),
                     if (scope case TrashScope(folder: null)) ...[
                       const SliverToBoxAdapter(child: _TrashExplanation()),
                       if (trashFolders.isNotEmpty)

@@ -9,6 +9,7 @@ import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
+import 'package:raynotes/data/sync_record.dart';
 import 'package:raynotes/sync/sync_engine.dart';
 import 'package:raynotes/ui/note_sharing.dart';
 import 'package:raynotes/ui/search_screen.dart';
@@ -49,6 +50,64 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('a rejected locked note leaves a notice that opens recovery', (tester) async {
+    final store = await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    final recovery = find.text('Recover Locked Notes');
+    expect(recovery, findsNothing);
+    final scope = AppScope.of(tester.element(find.text('Trip Photos')));
+    await tester.runAsync(() async {
+      final note = (await store.allNotes()).singleWhere((n) => n.title == 'Trip Photos');
+      expect(await scope.locker.lockNote(store, note), isNotNull);
+      final rejected = (await store.pendingChanges()).singleWhere((r) => r.key.id == note.id);
+      await store.applyRemote([], rejectedLocks: [rejected]);
+      expect(await store.lockRecoveries(), hasLength(1));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Trip Photos'), findsNothing);
+    expect(recovery, findsOneWidget);
+    await _tap(tester, recovery);
+    await _tap(tester, find.text('Trip Photos'));
+    expect(find.text('Previous Password'), findsOneWidget);
+    raynotesNavigator!.pop();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('sync removal keeps a held Move gesture from moving all notes', (tester) async {
+    final store = await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, _icon('More'));
+    await _tap(tester, find.text('Select Notes'));
+    expect(find.text('Move All'), findsOneWidget);
+    await _tap(tester, find.text('Trip Photos'));
+    final move = find.text('Move');
+    final position = tester.getCenter(move);
+    final gesture = await tester.startGesture(position);
+    await tester.pump();
+
+    await tester.runAsync(() async {
+      final note = (await store.allNotes()).singleWhere((n) => n.title == 'Trip Photos');
+      final stamp = note.updatedAt + 1;
+      final trashed = note.copyWith(deletedAt: () => stamp, updatedAt: stamp);
+      await store.applyRemote([
+        SyncRecord(key: SyncKey(SyncKind.note, note.id), updatedAt: stamp, data: trashed.toJson()),
+      ]);
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Move All'), findsNothing);
+    expect(find.text('1 Selected'), findsNothing);
+    await gesture.up();
+    await tester.tapAt(position);
+    await tester.pumpAndSettle();
+    expect(find.text('Move to Folder'), findsNothing);
+    await _tap(tester, find.text('Trip Budget'));
+    await _tap(tester, move);
+    expect(find.text('Move to Folder'), findsOneWidget);
+    raynotesNavigator!.pop();
+    await tester.pumpAndSettle();
+    await _tap(tester, _icon('Done'));
+  });
+
   testWidgets('search opens in place, follows the keyboard, and updates its headers', (
     tester,
   ) async {

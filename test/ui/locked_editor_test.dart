@@ -333,6 +333,60 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('a dirty locked editor survives disposal after sync removes the note', (
+    tester,
+  ) async {
+    final originalLocker = NoteLocker(iterations: 1);
+    addTearDown(originalLocker.dispose);
+    final (db, store, base) = (await tester.runAsync(() async {
+      final db = await newDatabaseFactoryMemory().openDatabase('durable-draft');
+      addTearDown(db.close);
+      final store = await NotesStore.open(db);
+      await store.setAutoSave(false);
+      await store.setReduceTransparency(true);
+      await originalLocker.configurePassword(store, 'previous');
+      final clear = await store.createNote(document: noteDocumentFromLines(['Private', 'Base']));
+      return (db, store, (await originalLocker.lockNote(store, clear))!.note);
+    }))!;
+    await mountStore(tester, store, originalLocker);
+    unawaited(openNote(tester.element(find.text('All Notes')), base.id));
+    await tester.pumpAndSettle();
+    final editorFinder = find.byType(AppFlowyEditor);
+    await _waitFor(tester, editorFinder);
+    final editor = tester.widget<AppFlowyEditor>(editorFinder).editorState;
+    const draft = 'Survive editor disposal. ';
+    await editor.apply(editor.transaction..insertText(editor.getNodeAtPath([1])!, 0, draft));
+    await tester.pump();
+
+    await tester.runAsync(() async {
+      final rejected = (await store.pendingChanges()).singleWhere((r) => r.key.id == base.id);
+      await store.applyRemote([], rejectedLocks: [rejected]);
+    });
+    await _waitFor(tester, find.text('View Note'));
+    expect(editorFinder, findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 4));
+
+    await tester.runAsync(() async {
+      final reopened = await NotesStore.open(db);
+      expect(await reopened.note(base.id), isNull);
+      final versions = await reopened.lockRecoveries();
+      expect(versions, hasLength(2));
+      final draftRecovery = versions.singleWhere((r) => r.note.lock!['mac'] != base.lock!['mac']);
+      expect(draftRecovery.note.plainText, 'Private');
+      final locker = NoteLocker(iterations: 1);
+      addTearDown(locker.dispose);
+      expect(await locker.validatePassword(reopened, password: 'previous'), isTrue);
+      expect(await locker.recoverLockedNote(reopened, draftRecovery, 'previous'), isTrue);
+      final recovered = (await reopened.allNotes()).single;
+      final document = (await locker.open(
+        recovered.lock!,
+        (await locker.keyFor(recovered.lock!))!,
+      ))!;
+      expect(readNoteText(document).plainText, contains('${draft}Base'));
+    });
+  });
+
   testWidgets('a new cover-only note survives editor exit', (tester) async {
     final store = (await tester.runAsync(() => memoryStore('cover-editor')))!;
     final locker = NoteLocker(iterations: 1);

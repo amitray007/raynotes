@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/backup.dart';
@@ -8,6 +9,7 @@ import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
+import 'package:sembast/sembast_io.dart' show databaseFactoryIo;
 import 'package:sembast/sembast_memory.dart';
 
 Future<NotesStore> open(String name, int Function() now) async =>
@@ -143,7 +145,7 @@ void main() {
           asNew: true,
           requestBackupPassword: (_) async => 'old',
         ),
-        1,
+        2,
       );
       final copy = (await store.allNotes()).single;
       expect(copy.id, isNot(note.id));
@@ -185,6 +187,140 @@ void main() {
       expect(snapshot['settings'], {'pref.sort': 'title'});
     },
   );
+
+  test('a manual backup restores quarantined notes into an empty recovery store', () async {
+    final source = await open('quarantined-source', clock);
+    final target = await open('quarantined-target', clock);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    await locker.configurePassword(source, 'previous');
+    final note = await source.createNote(document: noteDocumentFromLines(['Private', 'Only copy']));
+    final locked = (await locker.lockNote(source, note))!.note;
+    final rejected = (await source.pendingChanges()).singleWhere((r) => r.key.id == note.id);
+    await source.applyRemote([], rejectedLocks: [rejected]);
+    expect(await source.note(note.id), isNull);
+    expect((await backupSize(source)).notes, 1);
+
+    final text = await createBackup(source, now: DateTime.utc(2026, 12, 8));
+    expect(text, isNot(contains('Only copy')));
+    expect(await restoreBackup(target, text), 1);
+    expect(await restoreBackup(target, text), 0);
+    expect(await target.allNotes(), isEmpty);
+    final recovery = (await target.lockRecoveries()).single;
+    expect(recovery.note.lock, locked.lock);
+    await locker.configurePassword(target, 'current');
+    expect(await locker.recoverLockedNote(target, recovery, 'previous'), isTrue);
+    expect(await target.lockRecoveries(), isEmpty);
+    final restored = (await target.allNotes()).single;
+    expect(restored.id, isNot(note.id));
+    expect(
+      await locker.open(restored.lock!, (await locker.keyFor(restored.lock!))!),
+      note.document,
+    );
+  });
+
+  test('legacy locked plaintext is redacted in exports and scrubbed on open', () async {
+    final dir = await Directory.systemTemp.createTemp('raynotes-upgrade-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/notes.db';
+    var db = await databaseFactoryIo.openDatabase(path);
+    addTearDown(() => db.close());
+    final store = await NotesStore.open(db);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    await locker.configurePassword(store, 'notes');
+    final note = await store.createNote(document: noteDocumentFromLines(['Public title', 'Body']));
+    final locked = (await locker.lockNote(store, note))!.note;
+    final overwritten = locked.copyWith(
+      document: noteDocumentFromLines(['Leaked title', 'Leaked body']),
+      title: 'Leaked title',
+      preview: 'Leaked preview',
+      plainText: 'Leaked body',
+      tags: ['leakedtag'],
+    );
+    // Emulate a pre-upgrade database write while the original envelope is still present.
+    await stringMapStoreFactory.store('notes').record(note.id).put(db, overwritten.toJson());
+    await StoreRef<String, Object?>('meta').record('migration.scrubLockedBody').delete(db);
+    final backup = await createBackup(store, now: DateTime.utc(2026, 12, 8));
+    expect(backup, isNot(contains('Leaked')));
+    expect(backup, isNot(contains('leakedtag')));
+    expect(jsonDecode(backup)['notes'].single['lock'], locked.lock);
+    await db.close();
+
+    db = await databaseFactoryIo.openDatabase(path);
+    final upgraded = await NotesStore.open(db);
+    final scrubbed = (await upgraded.note(note.id))!;
+    expect(scrubbed.lock, locked.lock);
+    expect(scrubbed.updatedAt, overwritten.updatedAt);
+    expect(scrubbed.plainText, isEmpty);
+    expect(scrubbed.preview, isEmpty);
+    expect(scrubbed.tags, isEmpty);
+    expect(jsonEncode(scrubbed.document), isNot(contains('Leaked')));
+    await db.close();
+    expect(await File(path).readAsString(), isNot(contains('Leaked')));
+    db = await databaseFactoryIo.openDatabase(path);
+  });
+
+  test('a draft sealed before the device knows the password can recover after reopening', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('device-draft');
+    addTearDown(db.close);
+    final store = await NotesStore.open(db);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    final base = await store.createNote();
+    final document = noteDocumentFromLines(['Previously clear', 'Local unsaved edit']);
+    final recovery = await locker.quarantineDraft(store, base, document, null);
+    expect(jsonEncode(recovery.note.toJson()), isNot(contains('Local unsaved edit')));
+    expect((await store.pendingChanges()).where((r) => r.data['lock'] != null), isEmpty);
+
+    final reopened = await NotesStore.open(db);
+    final newLocker = NoteLocker(iterations: 1);
+    addTearDown(newLocker.dispose);
+    await newLocker.configurePassword(reopened, 'current');
+    expect(
+      await newLocker.recoverLockedNote(reopened, (await reopened.lockRecoveries()).single, null),
+      isTrue,
+    );
+    final saved = (await reopened.allNotes()).singleWhere((note) => note.id != base.id);
+    expect(await newLocker.open(saved.lock!, (await newLocker.keyFor(saved.lock!))!), document);
+    expect(await reopened.lockRecoveries(), isEmpty);
+  });
+
+  test('copy restore remaps the folder tree and leaves all live folder records alone', () async {
+    final store = await open('folder-copies', clock);
+    final parent = await store.createFolder('Live name');
+    final child = await store.createFolder('Live child');
+    final doomed = await store.createFolder('Keep this folder');
+    final note = await store.createNote(
+      folderId: child.id,
+      document: noteDocumentFromLines(['Copy me']),
+    );
+    final before = {for (final folder in await store.allFolders()) folder.id: folder.toJson()};
+    final backup = jsonEncode({
+      'format': 'raynotes-backup',
+      'version': 1,
+      'folders': [
+        (await store.folder(defaultFolderId))!.toJson(),
+        parent.copyWith(name: 'Backup name', updatedAt: parent.updatedAt + 1).toJson(),
+        child.copyWith(parentId: () => parent.id, updatedAt: child.updatedAt + 1).toJson(),
+        doomed.copyWith(removed: true, updatedAt: doomed.updatedAt + 1).toJson(),
+      ],
+      'notes': [note.toJson()],
+    });
+    await restoreBackup(store, backup, asNew: true);
+    for (final entry in before.entries) {
+      expect((await store.folder(entry.key))!.toJson(), entry.value);
+    }
+    final copy = (await store.allNotes()).singleWhere((restored) => restored.id != note.id);
+    final copiedChild = (await store.folder(copy.folderId))!;
+    final copiedParent = (await store.folder(copiedChild.parentId!))!;
+    final root = (await store.folder(copiedParent.parentId!))!;
+    expect(root.name, 'Restored Notes');
+    expect(copiedParent.name, 'Backup name');
+    expect(copiedChild.name, child.name);
+    expect([copiedParent.id, copiedChild.id, root.id], everyElement(isNot(isIn(before.keys))));
+    expect((await store.allFolders()).length, before.length + 3);
+  });
 
   test('a file that is not a backup is refused', () async {
     final store = await open('bad.db', clock);

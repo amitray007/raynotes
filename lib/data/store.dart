@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:math' show max;
 
+import 'package:cryptography/cryptography.dart' show SecretKeyData;
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
@@ -33,12 +35,15 @@ String? passwordRevision(NotePasswordState password) =>
 
 const lockRevisionKey = 'passwordRevision';
 const _rotationBaseKey = 'rotationBase';
+const deviceDraftLockKey = 'deviceDraft';
+const _deviceDraftKey = 'lock.recoveryDraftKey';
 
 typedef LockRecovery = ({String key, Note note, bool fromSync});
 
 typedef BackupRows = ({
   List<Map<String, Object?>> folders,
   List<Map<String, Object?>> notes,
+  List<Map<String, Object?>> recoveries,
   Map<String, Object?> settings,
 });
 
@@ -64,6 +69,7 @@ class NotesStore {
   static Future<NotesStore> open(Database db, {Clock now = systemClock}) async {
     final store = NotesStore._(db, now);
     await store._ensureDefaultFolder();
+    await store._scrubLegacyLockedRows();
     return store;
   }
 
@@ -457,38 +463,20 @@ class NotesStore {
     );
   }
 
-  Future<Note?> saveRecoveredDraft(
-    Note base,
-    Map<String, Object?> document, {
-    Map<String, Object?>? envelope,
-    NotePasswordState? expectedPassword,
-  }) => _db.transaction((txn) async {
-    if (envelope == null) {
-      final current = await _notes.record(base.id).get(txn);
-      if (base.locked || current?['lock'] != null) return null;
-    }
-    if (envelope != null &&
-        (expectedPassword == null ||
-            !samePasswordState(expectedPassword, await _passwordState(txn)))) {
-      return null;
-    }
-    final copy = await _newCopy(txn, base);
-    final recovered = envelope == null
-        ? _withDocument(copy, document)
-        : _sealedNote(copy, {
-            ...envelope,
-            if (passwordRevision(expectedPassword!) case final String revision)
-              lockRevisionKey: revision,
-          }, readNoteText(document).title);
-    await _putNote(recovered, txn);
-    return recovered;
-  });
+  Future<Note?> saveRecoveredDraft(Note base, Map<String, Object?> document) =>
+      _db.transaction((txn) async {
+        final current = await _notes.record(base.id).get(txn);
+        if (base.locked || current?['lock'] != null) return null;
+        final recovered = _withDocument(await _newCopy(txn, base), document);
+        await _putNote(recovered, txn);
+        return recovered;
+      });
 
-  Future<Note> _newCopy(DatabaseClient txn, Note base) async {
+  Future<Note> _newCopy(DatabaseClient txn, Note base, {String? folderId}) async {
     final now = _now();
     return base.copyWith(
       id: _uuid.v4(),
-      folderId: await _liveDestination(base.folderId, txn),
+      folderId: folderId ?? await _liveDestination(base.folderId, txn),
       createdAt: now,
       updatedAt: now,
       editedAt: now,
@@ -882,6 +870,39 @@ class NotesStore {
 
   // Backup
 
+  Future<void> _scrubLegacyLockedRows() async {
+    const version = 'migration.scrubLockedBody';
+    final needsCompaction = await _db.transaction((txn) async {
+      final state = await _meta.record(version).get(txn);
+      if (state != null) return state == 'compact';
+      var changed = false;
+      for (final store in [_notes, _lockRecoveries]) {
+        for (final row in await store.find(txn, finder: Finder(filter: Filter.notNull('lock')))) {
+          final note = Note.fromJson(row.value);
+          final projected = _sealedNote(note, note.lock!, note.title);
+          final cleanDocument = jsonEncode(note.document) == jsonEncode(projected.document);
+          if (cleanDocument &&
+              note.preview.isEmpty &&
+              note.plainText == note.title &&
+              note.tags.isEmpty) {
+            continue;
+          }
+          // Old edits could also replace the title with text from the clear document.
+          final scrubbed = _sealedNote(note, note.lock!, '');
+          await store.record(row.key).put(txn, scrubbed.toJson());
+          changed = true;
+        }
+      }
+      await _meta.record(version).put(txn, changed ? 'compact' : 'done');
+      return changed;
+    });
+    if (needsCompaction) {
+      // Sembast can still hold an older row in its append-only database file.
+      await _db.compact();
+      await _meta.record(version).put(_db, 'done');
+    }
+  }
+
   /// Stored records for encoding a backup outside the UI isolate.
   Future<BackupRows> backupRows() => _db.transaction(
     (txn) async => (
@@ -890,6 +911,13 @@ class NotesStore {
         for (final row in await _notes.find(
           txn,
           finder: Finder(filter: Filter.notEquals('purged', true)),
+        ))
+          row.value,
+      ],
+      recoveries: [
+        for (final row in await _lockRecoveries.find(
+          txn,
+          finder: Finder(filter: Filter.notEquals('lock.$deviceDraftLockKey', true)),
         ))
           row.value,
       ],
@@ -936,6 +964,7 @@ class NotesStore {
   Future<int> mergeBackup({
     required Iterable<Folder> folders,
     required Iterable<Note> notes,
+    Iterable<Note> recoveries = const [],
     Map<String, Object?> settings = const {},
     bool asNew = false,
     NotePasswordState? verifiedPassword,
@@ -949,16 +978,32 @@ class NotesStore {
             !samePasswordState(verifiedPassword, await _passwordState(txn)))) {
       throw const FormatException('The Notes password changed. Try restoring again.');
     }
-    var changed = 0;
-    for (final folder in folders) {
-      final local = await _folders.record(folder.id).get(txn);
-      if (local != null && (local['updatedAt'] as int) >= folder.updatedAt) continue;
-      await _putFolder(folder, txn);
+    final copiedFolders =
+        asNew && (folders.isNotEmpty || candidates.isNotEmpty || recoveries.isNotEmpty)
+        ? await _copyBackupFolders(txn, folders)
+        : const <String, String>{};
+    var changed = copiedFolders.length;
+    if (!asNew) {
+      for (final folder in folders) {
+        final local = await _folders.record(folder.id).get(txn);
+        if (local != null && (local['updatedAt'] as int) >= folder.updatedAt) continue;
+        await _putFolder(folder, txn);
+        changed++;
+      }
+    }
+    String? copiedDestination(Note note) =>
+        copiedFolders[note.folderId] ?? copiedFolders[defaultFolderId];
+    for (final note in candidates) {
+      final restored = asNew ? await _newCopy(txn, note, folderId: copiedDestination(note)) : note;
+      await _putNote(restored, txn);
       changed++;
     }
-    for (final note in candidates) {
-      final restored = asNew ? await _newCopy(txn, note) : note;
-      await _putNote(restored, txn);
+    for (final note in recoveries) {
+      if (!note.locked || note.purged || note.lock?[deviceDraftLockKey] == true) continue;
+      final restored = asNew ? await _newCopy(txn, note, folderId: copiedDestination(note)) : note;
+      final key = _lockRecoveryKey(restored);
+      if (await _lockRecoveries.record(key).exists(txn)) continue;
+      await _writeLockRecovery(txn, restored);
       changed++;
     }
     if (!asNew) {
@@ -969,6 +1014,42 @@ class NotesStore {
     }
     return changed;
   });
+
+  Future<Map<String, String>> _copyBackupFolders(
+    DatabaseClient txn,
+    Iterable<Folder> folders,
+  ) async {
+    final now = _now();
+    final root = Folder(id: _uuid.v4(), name: 'Restored Notes', createdAt: now, updatedAt: now);
+    await _putFolder(root, txn);
+    final restored = {defaultFolderId: root.id};
+    // Recover trashed folders as live copies, and follow the same cycle-safe tree as the UI.
+    final tree = FolderTree([
+      for (final folder in folders)
+        if (!folder.removed) folder.copyWith(deletedAt: () => null, trashRootId: () => null),
+    ]);
+    final parents = [root.id];
+    for (final (:folder, :depth) in tree.rows()) {
+      final id = folder.id == defaultFolderId ? root.id : _uuid.v4();
+      if (folder.id != defaultFolderId) {
+        await _putFolder(
+          Folder(
+            id: id,
+            name: folder.name,
+            createdAt: now,
+            updatedAt: now,
+            parentId: parents[depth],
+            appearance: folder.appearance,
+          ),
+          txn,
+        );
+        restored[folder.id] = id;
+      }
+      parents.length = depth + 1;
+      parents.add(id);
+    }
+    return restored;
+  }
 
   // Settings and sync state
 
@@ -1035,13 +1116,37 @@ class NotesStore {
     return true;
   });
 
-  Future<void> _quarantine(DatabaseClient txn, Map<String, Object?> json) async {
-    final note = Note.fromJson(json);
-    final lock = note.lock!;
-    await _lockRecoveries
-        .record("${note.id}/${note.updatedAt}/${lock['mac']}")
-        .put(txn, _sealedNote(note, lock, note.title).toJson());
+  String _lockRecoveryKey(Note note) => "${note.id}/${note.updatedAt}/${note.lock!['mac']}";
+
+  Future<LockRecovery> _writeLockRecovery(DatabaseClient txn, Note note) async {
+    final key = _lockRecoveryKey(note);
+    final sealed = _sealedNote(note, note.lock!, note.title);
+    await _lockRecoveries.record(key).put(txn, sealed.toJson());
+    return (key: key, note: sealed, fromSync: true);
   }
+
+  Future<void> _quarantine(DatabaseClient txn, Map<String, Object?> json) async {
+    await _writeLockRecovery(txn, Note.fromJson(json));
+  }
+
+  Stream<bool> watchQuarantinedNotes() => _lockRecoveries
+      .query(finder: Finder(limit: 1))
+      .onSnapshots(_db)
+      .map((rows) => rows.isNotEmpty)
+      .distinct();
+
+  Future<LockRecovery> quarantineDraft(Note base, Map<String, Object?> envelope) =>
+      _db.transaction((txn) => _writeLockRecovery(txn, base.copyWith(lock: () => envelope)));
+
+  Future<List<int>?> deviceDraftKey({bool create = false}) => _db.transaction((txn) async {
+    final record = _meta.record(_deviceDraftKey);
+    final saved = await record.get(txn) as List?;
+    if (saved != null) return saved.cast<int>();
+    if (!create) return null;
+    final key = SecretKeyData.random(length: 32).bytes;
+    await record.put(txn, key);
+    return key;
+  });
 
   Future<bool> hasLockRecoveries() async {
     if (await _lockRecoveries.count(_db) > 0) return true;

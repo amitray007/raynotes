@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../app.dart';
 import '../data/note_lock.dart';
+import '../data/store.dart' show deviceDraftLockKey;
 import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
 
@@ -60,15 +61,18 @@ Future<void> recoverLockedNotes(BuildContext context) async {
   );
   if (index == null || !context.mounted) return;
   final recovery = recoveries[index];
-  final password = await promptForText(
-    context,
-    title: 'Previous Password',
-    message: 'Enter the password used to lock this version of the note.',
-    placeholder: 'Password',
-    confirmLabel: 'Continue',
-    secure: true,
-  );
-  if (password == null || !context.mounted) return;
+  String? password;
+  if (recovery.note.lock?[deviceDraftLockKey] != true) {
+    password = await promptForText(
+      context,
+      title: 'Previous Password',
+      message: 'Enter the password used to lock this version of the note.',
+      placeholder: 'Password',
+      confirmLabel: 'Continue',
+      secure: true,
+    );
+    if (password == null || !context.mounted) return;
+  }
   if (!await ensureNotesPassword(context) || !context.mounted) return;
   if (await scope.locker.recoverLockedNote(scope.store, recovery, password)) {
     scope.sync.noteLocalChange();

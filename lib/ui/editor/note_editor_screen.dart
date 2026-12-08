@@ -13,7 +13,7 @@ import '../../data/preferences.dart';
 import '../../data/note_groups.dart';
 import '../../theme/tokens.dart';
 import '../../data/note_lock.dart';
-import '../../data/store.dart' show lockRevisionKey, passwordRevision, sameEditBase;
+import '../../data/store.dart' show LockRecovery, sameEditBase;
 import '../lock_ui.dart';
 import '../note_actions.dart';
 import '../note_sharing.dart';
@@ -57,7 +57,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   CheckedSort _checkedSort = CheckedSort.manual;
   Timer? _saveTimer;
   bool _dirty = false;
-  ({Note base, Map<String, Object?> document})? _lockedDraft;
+  ({Note base, Map<String, Object?> document, NoteKey? key})? _lockedDraft;
+  LockRecovery? _quarantinedDraft;
+  Future<LockRecovery?>? _draftWrite;
   final _canPop = ValueNotifier(true);
   bool _leaving = false;
   bool _storedDuringWrite = false;
@@ -226,24 +228,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       _hideLockedEditor(note);
       return;
     }
-    _rememberLockedDraft();
-    final draft = _lockedDraft;
-    if (draft != null) {
-      final revision = passwordRevision(await _scope.store.notePasswordState());
-      if (!mounted) return;
-      if (lockRevision != _lockRevision) {
-        _hideLockedEditor(note);
-        return;
-      }
-      final sealedUnder = note.lock?[lockRevisionKey];
-      if (sameEditBase(draft.base, note) && (sealedUnder == null || sealedUnder == revision)) {
-        _key = key;
-        _attach(note, document: draft.document);
-        _dirty = true;
-        await _save();
-        return;
-      }
-      if (_editor != null) _hideLockedEditor(note);
+    if (_lockedDraft != null) {
       if (!await _recoverLockedDraft(ask: ask) || !mounted) return;
       final current = await _scope.store.note(note.id);
       if (!mounted || current == null || !sameEditBase(current, note)) return;
@@ -267,10 +252,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final draft = _lockedDraft;
     if (draft == null) return true;
     if (ask && !await ensureNotesPassword(context)) return false;
-    final recovered = await _scope.locker.recoverDraft(_scope.store, draft.base, draft.document);
-    if (recovered == null) return false;
+    final quarantine = await _quarantineLockedDraft();
+    if (quarantine == null) return false;
+    final recovered = await _scope.locker.recoverDraft(_scope.store, quarantine, draft.document);
+    if (!recovered) return false;
     _scope.sync.noteLocalChange();
     _lockedDraft = null;
+    _quarantinedDraft = null;
     if (mounted && !_disposing) {
       _updateCanPop();
       showToast(context, 'Recovered Note Saved');
@@ -296,15 +284,35 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final editor = _editor;
     final base = _editBase;
     if (editor != null && base != null && _dirty) {
-      _lockedDraft = (base: base, document: Map<String, Object?>.from(editor.document.toJson()));
+      _lockedDraft = (
+        base: base,
+        document: Map<String, Object?>.from(editor.document.toJson()),
+        key: _key,
+      );
       _updateCanPop();
     }
+  }
+
+  Future<LockRecovery?> _quarantineLockedDraft() async {
+    final draft = _lockedDraft;
+    if (draft == null) return null;
+    if (_quarantinedDraft case final saved?) return saved;
+    if (_draftWrite case final pending?) return pending;
+    return _draftWrite = _scope.locker
+        .quarantineDraft(_scope.store, draft.base, draft.document, draft.key)
+        .then<LockRecovery?>((saved) => _quarantinedDraft = saved)
+        .catchError((Object _) {
+          if (mounted && !_disposing) showToast(context, 'Couldn’t save recovery draft');
+          return null;
+        })
+        .whenComplete(() => _draftWrite = null);
   }
 
   void _hideLockedEditor(Note note) {
     _clearEntrancePreview();
     if (_editor == null && _note?.updatedAt == note.updatedAt) return;
     _rememberLockedDraft();
+    unawaited(_quarantineLockedDraft());
     _dirty = false;
     _saveTimer?.cancel();
     _detach();
@@ -432,7 +440,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The OS can end the app after it leaves the foreground without disposing
     // this screen, so unsaved edits are written now.
-    if (state != AppLifecycleState.resumed) _save();
+    if (state == AppLifecycleState.resumed) return;
+    if (_lockedDraft != null) unawaited(_quarantineLockedDraft());
+    _save();
   }
 
   void _updateChrome() {
@@ -542,8 +552,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         : await _scope.store.saveRecoveredDraft(base, document);
     if (recovered == null) {
       latest = await _scope.store.note(widget.noteId);
-      _lockedDraft = (base: base, document: document);
-      if (mounted && !_disposing) _hideLockedEditor(latest?.locked == true ? latest! : base);
+      _lockedDraft = (base: base, document: document, key: _key);
+      if (mounted && !_disposing) {
+        _hideLockedEditor(latest?.locked == true ? latest! : base);
+      }
+      await _quarantineLockedDraft();
       return false;
     }
     _scope.sync.noteLocalChange();

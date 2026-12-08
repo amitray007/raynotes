@@ -95,7 +95,9 @@ Future<void> restoreBackupFrom(
           ? promptForText(
               context,
               title: 'Backup Password',
-              message: 'Enter the password used to lock “${note.title}”.',
+              message: note.title.isEmpty
+                  ? 'Enter the password used to lock this note.'
+                  : 'Enter the password used to lock “${note.title}”.',
               placeholder: 'Password',
               confirmLabel: 'Restore',
               secure: true,
