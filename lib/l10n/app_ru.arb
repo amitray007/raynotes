@@ -549,6 +549,8 @@
   "syncHttpError": "Ошибка сервера синхронизации {code}.",
   "deviceOnlyDraft": "Черновик только на этом устройстве",
   "draftNeedsOriginalDevice": "Этот черновик можно открыть только на устройстве, где вы его написали.",
+  "draftKeyTemporarilyUnavailable": "Ключ черновика временно недоступен.",
+  "tryAgainAction": "Повторить попытку",
   "recoverDraft": "Восстановить черновик",
   "discardDraft": "Удалить черновик",
   "discardDraftTitle": "Удалить черновик?",

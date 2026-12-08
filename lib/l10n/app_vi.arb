@@ -549,6 +549,8 @@
   "syncHttpError": "Lỗi đồng bộ máy chủ {code}.",
   "deviceOnlyDraft": "Bản nháp chỉ trên thiết bị này",
   "draftNeedsOriginalDevice": "Bản nháp này chỉ mở được trên thiết bị mà bạn đã viết nó.",
+  "draftKeyTemporarilyUnavailable": "Tạm thời không thể truy cập khóa của bản nháp.",
+  "tryAgainAction": "Thử lại",
   "recoverDraft": "Khôi phục bản nháp",
   "discardDraft": "Bỏ bản nháp",
   "discardDraftTitle": "Bỏ bản nháp?",

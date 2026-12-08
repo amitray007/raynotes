@@ -210,6 +210,32 @@ void main() {
     expect(await tester.runAsync(store.lockRecoveries), isEmpty);
   });
 
+  testWidgets('temporary draft key error offers Try Again and never Discard', (tester) async {
+    final storage = _IntermittentDraftStorage();
+    final db = await newDatabaseFactoryMemory().openDatabase('draft-settings');
+    addTearDown(db.close);
+    store = await NotesStore.open(db, draftStorage: storage);
+    await tester.runAsync(() async {
+      final note = await store.createNote(document: noteDocumentFromLines(['Draft title']));
+      await locker.quarantineDraft(store, note, noteDocumentFromLines(['Draft body']), null);
+    });
+    storage.unavailable = true;
+    await open(tester, const NoteLockSettings());
+    await tester.tap(find.text('Recover Locked Notes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Draft title'));
+    await tester.pumpAndSettle();
+    expect(find.text('The draft key is temporarily unavailable.'), findsOneWidget);
+    expect(find.text('Discard Draft'), findsNothing);
+
+    storage.unavailable = false;
+    await tester.tap(find.text('Try Again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recover Draft'), findsOneWidget);
+    expect(find.text('Discard Draft'), findsNothing);
+    expect(await tester.runAsync(store.lockRecoveries), hasLength(1));
+  });
+
   testWidgets('a device with a screen lock uses its credential', (tester) async {
     bool approve = false;
     await open(
@@ -308,4 +334,37 @@ void main() {
     expect(protected, [true, false]);
     expect(find.text('Math Results'), findsOneWidget);
   });
+}
+
+class _IntermittentDraftStorage extends FlutterSecureStorage {
+  bool unavailable = false;
+  String? value;
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (unavailable) throw PlatformException(code: 'keystore-unavailable');
+    return value;
+  }
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    this.value = value;
+  }
 }

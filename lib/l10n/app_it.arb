@@ -549,6 +549,8 @@
   "syncHttpError": "Errore del server di sincronizzazione {code}.",
   "deviceOnlyDraft": "Bozza solo su questo dispositivo",
   "draftNeedsOriginalDevice": "Questa bozza si può aprire solo sul dispositivo su cui l’hai scritta.",
+  "draftKeyTemporarilyUnavailable": "La chiave della bozza è temporaneamente non disponibile.",
+  "tryAgainAction": "Riprova",
   "recoverDraft": "Recupera bozza",
   "discardDraft": "Elimina bozza",
   "discardDraftTitle": "Eliminare la bozza?",

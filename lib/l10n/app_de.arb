@@ -549,6 +549,8 @@
   "syncHttpError": "Fehler beim Synchronisierungsserver {code}.",
   "deviceOnlyDraft": "Nur auf diesem Gerät",
   "draftNeedsOriginalDevice": "Dieser Entwurf lässt sich nur auf dem Gerät öffnen, auf dem du ihn geschrieben hast.",
+  "draftKeyTemporarilyUnavailable": "Der Schlüssel für den Entwurf ist gerade nicht verfügbar.",
+  "tryAgainAction": "Erneut versuchen",
   "recoverDraft": "Entwurf wiederherstellen",
   "discardDraft": "Entwurf verwerfen",
   "discardDraftTitle": "Entwurf verwerfen?",

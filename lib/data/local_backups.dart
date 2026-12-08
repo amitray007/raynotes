@@ -15,7 +15,7 @@ const localBackupLimit = 5;
 final _byStore = Expando<LocalBackups>();
 const _folderKey = 'localBackup.folder';
 const _folderChannel = MethodChannel('raynotes/backup-folder');
-final _backupName = RegExp(r'^(\d+)\.raynotes$');
+final _backupName = RegExp(r'^(\d+)(?:-omitted-(\d+))?\.raynotes$');
 
 LocalBackups localBackups(NotesStore store) => _byStore[store] ??= LocalBackups(store);
 
@@ -51,7 +51,6 @@ class LocalBackups {
   String? _activeTree;
   bool _started = false;
   String? automaticError;
-  int lastOmittedDrafts = 0;
 
   Future<Map?> get _destination => _store.readMeta<Map>(_folderKey);
 
@@ -93,6 +92,7 @@ class LocalBackups {
           entry.value,
           DateTime.fromMillisecondsSinceEpoch(stamp),
           shared: tree != null,
+          omittedDrafts: int.tryParse(match?.group(2) ?? '') ?? 0,
         ),
       );
     }
@@ -138,7 +138,6 @@ class LocalBackups {
     final uniqueStamp = stamp > previousStamp ? stamp : previousStamp + 1;
     final directory = await (await _directory()).create(recursive: true);
     final staging = File('${directory.path}/.staging');
-    final path = '${directory.path}/$uniqueStamp.$backupExtension';
     var omittedDrafts = 0;
     final text = await createBackup(
       _store,
@@ -147,13 +146,16 @@ class LocalBackups {
         omittedDrafts = count;
       },
     );
+    // Listing can recover each archive's warning without reading its note bodies.
+    final suffix = omittedDrafts == 0 ? '' : '-omitted-$omittedDrafts';
+    final name = '$uniqueStamp$suffix.$backupExtension';
     try {
       await staging.writeAsString(text, flush: true);
       final location = tree == null
-          ? (await staging.rename(path)).path
+          ? (await staging.rename('${directory.path}/$name')).path
           : (await _folderChannel.invokeMethod<String>('write', {
               'tree': tree,
-              'name': '$uniqueStamp.$backupExtension',
+              'name': name,
               'file': staging.path,
             }))!;
       final saved = LocalBackup._(
@@ -174,7 +176,6 @@ class LocalBackups {
         }
       }
       automaticError = null;
-      lastOmittedDrafts = omittedDrafts;
       _revision.value++;
       return saved;
     } finally {

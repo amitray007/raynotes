@@ -227,6 +227,64 @@ void main() {
     );
   });
 
+  test('re-exported recoveries merge once even after resealing', () async {
+    final source = await open('original-recovery', clock);
+    final middle = await open('reexport-source', clock);
+    final originalLocker = NoteLocker(iterations: 1);
+    final middleLocker = NoteLocker(iterations: 1);
+    addTearDown(originalLocker.dispose);
+    addTearDown(middleLocker.dispose);
+    await originalLocker.configurePassword(source, 'original');
+    await middleLocker.configurePassword(middle, 'middle');
+    final document = noteDocumentFromLines(['Draft', 'Recover me']);
+    final note = await source.createNote(document: document);
+    await originalLocker.lockNote(source, note);
+    final rejected = (await source.pendingChanges()).singleWhere((r) => r.key.id == note.id);
+    await source.applyRemote([], rejectedLocks: [rejected]);
+    final now = DateTime.utc(2026, 12, 8);
+
+    // Simulate the original v3 archive, which did not include recoveryId.
+    final old = jsonDecode(await createBackup(source, now: now)) as Map;
+    (old['recoveries'] as List).single.remove('recoveryId');
+    final original = jsonEncode(old);
+    expect(
+      await restoreBackup(
+        middle,
+        original,
+        locker: middleLocker,
+        requestBackupPassword: (_) async => 'original',
+      ),
+      1,
+    );
+    final reexported = await createBackup(middle, now: now);
+    final newRecovery = (jsonDecode(reexported)['recoveries'] as List).single as Map;
+    expect(newRecovery['lock']['mac'], isNot((old['recoveries'] as List).single['lock']['mac']));
+
+    for (final reversed in [false, true]) {
+      final target = await open('merge-recovery-$reversed', clock);
+      final targetLocker = NoteLocker(iterations: 1);
+      addTearDown(targetLocker.dispose);
+      await targetLocker.configurePassword(target, 'target');
+      expect(
+        await restoreBackup(
+          target,
+          reversed ? reexported : original,
+          locker: targetLocker,
+          requestBackupPassword: (_) async => reversed ? 'middle' : 'original',
+        ),
+        1,
+      );
+      expect(await restoreBackup(target, reversed ? original : reexported), 0);
+      final recovery = (await target.lockRecoveries()).single;
+      expect(await targetLocker.recoverLockedNote(target, recovery, null), isTrue);
+      final saved = (await target.allNotes()).single;
+      expect(
+        await targetLocker.open(saved.lock!, (await targetLocker.keyFor(saved.lock!))!),
+        document,
+      );
+    }
+  });
+
   test('a foreign backup envelope remains quarantined for its original password', () async {
     final source = await open('archive-account', clock);
     final foreignStore = await open('foreign-account', clock);
@@ -396,7 +454,7 @@ void main() {
     );
     expect(omitted, 1);
     expect(jsonDecode(text)['recoveries'], isEmpty);
-    expect(await locker.canOpenDeviceDraft(store, recovery), isTrue);
+    expect(await locker.deviceDraftAccess(store, recovery), DeviceDraftAccess.available);
 
     // Move the same key back to its old location to exercise the upgrade path.
     await store.writeMeta(keyName, base64Decode(secureKey).toList());
@@ -437,9 +495,9 @@ void main() {
     // Android transfers the database and leaves its original Keystore behind.
     FlutterSecureStorage.setMockInitialValues({});
     final transferred = await NotesStore.open(db);
-    expect(await locker.canOpenDeviceDraft(transferred, lost), isFalse);
+    expect(await locker.deviceDraftAccess(transferred, lost), DeviceDraftAccess.keyMissing);
     await transferred.deviceDraftKey(create: true);
-    expect(await locker.canOpenDeviceDraft(transferred, lost), isFalse);
+    expect(await locker.deviceDraftAccess(transferred, lost), DeviceDraftAccess.keyMissing);
     expect(await transferred.discardDeviceDraft(transferable), isFalse);
     expect(await transferred.discardDeviceDraft(lost), isTrue);
     expect(await transferred.discardDeviceDraft(lost), isFalse);

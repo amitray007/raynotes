@@ -2318,6 +2318,8 @@
   },
   "deviceOnlyDraft": "Device-Only Draft",
   "draftNeedsOriginalDevice": "This draft can only open on the device where you wrote it.",
+  "draftKeyTemporarilyUnavailable": "The draft key is temporarily unavailable.",
+  "tryAgainAction": "Try Again",
   "recoverDraft": "Recover Draft",
   "discardDraft": "Discard Draft",
   "discardDraftTitle": "Discard Draft?",
@@ -2328,6 +2330,12 @@
   },
   "@draftNeedsOriginalDevice": {
     "description": "Device-only locked draft recovery."
+  },
+  "@draftKeyTemporarilyUnavailable": {
+    "description": "Title shown when the device draft key cannot be read right now."
+  },
+  "@tryAgainAction": {
+    "description": "Action that retries reading the device draft key."
   },
   "@recoverDraft": {
     "description": "Device-only locked draft recovery."

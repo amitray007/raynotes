@@ -549,6 +549,8 @@
   "syncHttpError": "Помилка сервера синхронізації {code}.",
   "deviceOnlyDraft": "Чернетка лише на цьому пристрої",
   "draftNeedsOriginalDevice": "Цю чернетку можна відкрити лише на пристрої, де ви її написали.",
+  "draftKeyTemporarilyUnavailable": "Ключ чернетки тимчасово недоступний.",
+  "tryAgainAction": "Спробувати ще раз",
   "recoverDraft": "Відновити чернетку",
   "discardDraft": "Видалити чернетку",
   "discardDraftTitle": "Видалити чернетку?",

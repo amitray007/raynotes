@@ -151,7 +151,6 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final store = AppScope.of(context).store;
-    final omittedDrafts = _backups?.lastOmittedDrafts ?? 0;
     return SettingsPage(context.l10n.localBackup, [
       InsetGroup(
         children: [
@@ -199,11 +198,10 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
           final automatic = schedule != BackupSchedule.off;
           return InsetGroup(
             separatorIndent: 16,
-            footer:
-                _backups?.automaticError ??
-                (omittedDrafts > 0
-                    ? backupDraftNotice(context.l10n, omittedDrafts)
-                    : context.l10n.localBackupRetention(localBackupLimit)),
+            footer: [
+              context.l10n.localBackupRetention(localBackupLimit),
+              ?_backups?.automaticError,
+            ].join('\n'),
             children: [
               ListRow(
                 title: context.l10n.automaticBackup,
@@ -274,6 +272,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
         future: _files,
         builder: (_, snap) {
           final latest = snap.data?.firstOrNull;
+          final omittedDrafts = latest?.omittedDrafts ?? 0;
           final status = snap.hasError
               ? context.l10n.unavailable
               : latest != null
@@ -283,7 +282,10 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
               : null;
           return InsetGroup(
             separatorIndent: 16,
-            footer: context.l10n.localBackupRestoreHelp,
+            footer: [
+              if (omittedDrafts > 0) backupDraftNotice(context.l10n, omittedDrafts),
+              context.l10n.localBackupRestoreHelp,
+            ].join('\n'),
             children: [
               ListRow(title: context.l10n.lastBackup, value: status, chevron: false),
               ListRow(
@@ -355,6 +357,9 @@ class _RestorePageState extends State<_RestorePage> {
             for (final file in snap.requireData)
               ListRow(
                 title: context.dateFormat('yMMMd').add_jms().format(file.createdAt),
+                subtitle: file.omittedDrafts == 0
+                    ? null
+                    : backupDraftNotice(context.l10n, file.omittedDrafts),
                 onTap: _restoring ? null : () => _restore(file),
               ),
         ],

@@ -549,6 +549,8 @@
   "syncHttpError": "Error del servidor de sincronización {code}.",
   "deviceOnlyDraft": "Borrador solo en este dispositivo",
   "draftNeedsOriginalDevice": "Este borrador solo se puede abrir en el dispositivo donde lo escribiste.",
+  "draftKeyTemporarilyUnavailable": "La clave del borrador no está disponible en este momento.",
+  "tryAgainAction": "Volver a intentar",
   "recoverDraft": "Recuperar borrador",
   "discardDraft": "Descartar borrador",
   "discardDraftTitle": "¿Descartar borrador?",

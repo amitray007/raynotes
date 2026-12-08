@@ -549,6 +549,8 @@
   "syncHttpError": "Kesalahan sinkronisasi server {code}.",
   "deviceOnlyDraft": "Draf Hanya di Perangkat Ini",
   "draftNeedsOriginalDevice": "Draf ini hanya bisa dibuka di perangkat tempat Anda menulisnya.",
+  "draftKeyTemporarilyUnavailable": "Kunci draf tidak tersedia untuk sementara.",
+  "tryAgainAction": "Coba lagi",
   "recoverDraft": "Pulihkan Draf",
   "discardDraft": "Buang Draf",
   "discardDraftTitle": "Buang draf?",

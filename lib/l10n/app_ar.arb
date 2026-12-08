@@ -549,6 +549,8 @@
   "syncHttpError": "خطأ في خادم المزامنة {code}.",
   "deviceOnlyDraft": "مسودة على هذا الجهاز فقط",
   "draftNeedsOriginalDevice": "لا يمكن فتح هذه المسودة إلا على الجهاز الذي كتبتها عليه.",
+  "draftKeyTemporarilyUnavailable": "مفتاح المسودة غير متاح الآن.",
+  "tryAgainAction": "حاول مرة أخرى",
   "recoverDraft": "استعادة المسودة",
   "discardDraft": "حذف المسودة",
   "discardDraftTitle": "حذف المسودة؟",

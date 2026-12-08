@@ -549,6 +549,8 @@
   "syncHttpError": "Erreur du serveur de synchronisation {code}.",
   "deviceOnlyDraft": "Brouillon local",
   "draftNeedsOriginalDevice": "Ce brouillon ne peut s’ouvrir que sur l’appareil où vous l’avez écrit.",
+  "draftKeyTemporarilyUnavailable": "La clé du brouillon est temporairement indisponible.",
+  "tryAgainAction": "Réessayer",
   "recoverDraft": "Récupérer le brouillon",
   "discardDraft": "Supprimer le brouillon",
   "discardDraftTitle": "Supprimer le brouillon ?",

@@ -53,7 +53,7 @@ typedef LockRecovery = ({String key, Note note, bool fromSync});
 typedef BackupRows = ({
   List<Map<String, Object?>> folders,
   List<Map<String, Object?>> notes,
-  List<Map<String, Object?>> recoveries,
+  Map<String, Map<String, Object?>> recoveries,
   Map<String, Object?> settings,
   Map<String, Object?>? passwordCheck,
 });
@@ -988,7 +988,7 @@ class NotesStore {
         ))
           row.value,
       ],
-      recoveries: [for (final row in await _lockRecoveries.find(txn)) row.value],
+      recoveries: {for (final row in await _lockRecoveries.find(txn)) row.key: row.value},
       settings: await _metaEntries(txn, 'pref.'),
       passwordCheck: (await _passwordState(txn)).check,
     ),
@@ -1022,15 +1022,19 @@ class NotesStore {
       });
 
   Future<List<BackupRecovery>> backupRecoveryCandidates(
-    Iterable<Note> recoveries, {
+    Iterable<({String? key, Note note})> recoveries, {
     required bool asNew,
   }) => _db.transaction((txn) async {
     final candidates = <BackupRecovery>[];
-    for (final note in recoveries) {
+    final seen = <String>{};
+    for (final (:key, :note) in recoveries) {
       if (!note.locked || note.purged || note.lock?[deviceDraftLockKey] == true) continue;
-      final key = _lockRecoveryKey(note);
-      if (asNew || !await _lockRecoveries.record(key).exists(txn)) {
-        candidates.add((key: key, note: note));
+      final prefix = _lockRecoveryPrefix(note);
+      final identity = key != null && key.startsWith(prefix) && key.length > prefix.length
+          ? key
+          : _lockRecoveryKey(note);
+      if (asNew || (seen.add(identity) && !await _lockRecoveries.record(identity).exists(txn))) {
+        candidates.add((key: identity, note: note));
       }
     }
     return candidates;
@@ -1210,7 +1214,9 @@ class NotesStore {
     return true;
   });
 
-  String _lockRecoveryKey(Note note) => "${note.id}/${note.updatedAt}/${note.lock!['mac']}";
+  String _lockRecoveryPrefix(Note note) => '${note.id}/${note.updatedAt}/';
+
+  String _lockRecoveryKey(Note note) => "${_lockRecoveryPrefix(note)}${note.lock!['mac']}";
 
   Future<LockRecovery> _writeLockRecovery(DatabaseClient txn, Note note, {String? key}) async {
     final recoveryKey = key ?? _lockRecoveryKey(note);

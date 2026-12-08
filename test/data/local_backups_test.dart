@@ -51,14 +51,19 @@ void main() {
   });
 
   test(
-    'manual and scheduled backups report omitted device-only drafts and save the archive',
+    'archive omission warnings survive reopening and a complete backup clears the latest warning',
     () async {
       FlutterSecureStorage.setMockInitialValues({});
       final locker = NoteLocker(iterations: 1);
       addTearDown(locker.dispose);
       await backups.backupNow(first);
       final note = await store.createNote();
-      await locker.quarantineDraft(store, note, noteDocumentFromLines(['Draft']), null);
+      final recovery = await locker.quarantineDraft(
+        store,
+        note,
+        noteDocumentFromLines(['Draft']),
+        null,
+      );
       final manual = await backups.backupNow(first.add(const Duration(hours: 1)));
       expect(manual.omittedDrafts, 1);
       final scheduled = await backups.backupIfDue(
@@ -66,10 +71,19 @@ void main() {
         first.add(const Duration(hours: 25)),
       );
       expect(scheduled?.omittedDrafts, 1);
-      expect(backups.lastOmittedDrafts, 1);
-      expect(jsonDecode(await backups.read(scheduled!))['recoveries'], isEmpty);
-      expect((await backups.list()).first.createdAt.toUtc(), first.add(const Duration(hours: 25)));
+      final reopened = LocalBackups(store, directory: () async => directory);
+      final files = await reopened.list();
+      expect(files.map((file) => file.omittedDrafts), [1, 1, 0]);
+      expect(files.first.createdAt.toUtc(), first.add(const Duration(hours: 25)));
+      final archive = jsonDecode(await reopened.read(files.first)) as Map;
+      expect(archive['recoveries'], isEmpty);
+      expect(archive['omittedDrafts'], 1);
       expect(await store.lockRecoveries(), hasLength(1));
+
+      await locker.configurePassword(store, 'notes');
+      expect(await locker.recoverLockedNote(store, recovery, null), isTrue);
+      await reopened.backupNow(first.add(const Duration(hours: 26)));
+      expect((await backups.list()).map((file) => file.omittedDrafts), [0, 1, 1, 0]);
     },
   );
 

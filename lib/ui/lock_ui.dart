@@ -97,29 +97,47 @@ Future<void> recoverLockedNotes(BuildContext context) async {
   }
 }
 
-enum _DraftAction { recover, discard }
+enum _DraftAction { recover, retry, discard }
 
 Future<bool> _chooseDeviceDraftAction(BuildContext context, LockRecovery recovery) async {
   final scope = AppScope.of(context);
-  final available = await scope.locker.canOpenDeviceDraft(scope.store, recovery);
-  if (!context.mounted) return false;
-  final action = await showActionMenu<_DraftAction>(
-    context,
-    title: available ? context.l10n.deviceOnlyDraft : context.l10n.draftNeedsOriginalDevice,
-    actions: [
-      if (available) MenuAction(_DraftAction.recover, context.l10n.recoverDraft),
-      MenuAction(_DraftAction.discard, context.l10n.discardDraft, destructive: true),
-    ],
-  );
-  if (action == _DraftAction.recover) return true;
-  if (action != _DraftAction.discard || !context.mounted) return false;
-  if (await confirmDestructive(
-    context,
-    title: context.l10n.discardDraftTitle,
-    message: context.l10n.discardDraftMessage,
-    actionLabel: context.l10n.discardDraft,
-  )) {
-    await scope.store.discardDeviceDraft(recovery);
+  while (context.mounted) {
+    final access = await scope.locker.deviceDraftAccess(scope.store, recovery);
+    if (!context.mounted) return false;
+    final strings = context.l10n;
+    final (title, option) = switch (access) {
+      DeviceDraftAccess.available => (
+        strings.deviceOnlyDraft,
+        MenuAction(_DraftAction.recover, strings.recoverDraft),
+      ),
+      DeviceDraftAccess.keyMissing => (
+        strings.draftNeedsOriginalDevice,
+        MenuAction(_DraftAction.discard, strings.discardDraft, destructive: true),
+      ),
+      DeviceDraftAccess.temporarilyUnavailable => (
+        strings.draftKeyTemporarilyUnavailable,
+        MenuAction(_DraftAction.retry, strings.tryAgainAction),
+      ),
+    };
+    final action = await showActionMenu<_DraftAction>(context, title: title, actions: [option]);
+    if (!context.mounted) return false;
+    if (action == _DraftAction.recover) return true;
+    if (action == _DraftAction.retry) continue;
+    if (action == _DraftAction.discard &&
+        await confirmDestructive(
+          context,
+          title: strings.discardDraftTitle,
+          message: strings.discardDraftMessage,
+          actionLabel: strings.discardDraft,
+        )) {
+      // Storage can recover while the confirmation is open.
+      if (await scope.locker.deviceDraftAccess(scope.store, recovery) !=
+          DeviceDraftAccess.keyMissing) {
+        continue;
+      }
+      await scope.store.discardDeviceDraft(recovery);
+    }
+    return false;
   }
   return false;
 }

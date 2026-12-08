@@ -549,6 +549,8 @@
   "syncHttpError": "Senkronizasyon sunucusu hatası {code}.",
   "deviceOnlyDraft": "Yalnızca Bu Cihazdaki Taslak",
   "draftNeedsOriginalDevice": "Bu taslak yalnızca yazdığınız cihazda açılabilir.",
+  "draftKeyTemporarilyUnavailable": "Taslak anahtarı şu anda kullanılamıyor.",
+  "tryAgainAction": "Tekrar dene",
   "recoverDraft": "Taslağı Kurtar",
   "discardDraft": "Taslağı Sil",
   "discardDraftTitle": "Taslak silinsin mi?",

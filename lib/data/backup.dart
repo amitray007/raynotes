@@ -28,22 +28,31 @@ Future<String> createBackup(
   if (stored.notes.any((row) => isLocalSyncCopy(row['id'] as String) && row['lock'] == null)) {
     throw const FormatException('Lock local sync copies before backing up.');
   }
-  final rows = _portableRows(stored);
-  final text = await compute((input) => jsonEncode(_backupPayload(input)), (now: now, rows: rows));
-  onOmittedDrafts?.call(stored.recoveries.length - rows.recoveries.length);
+  final input = _backupInput(stored, now);
+  final text = await compute((input) => jsonEncode(_backupPayload(input)), input);
+  onOmittedDrafts?.call(input.omittedDrafts);
   return text;
 }
 
-BackupRows _portableRows(BackupRows rows) => (
-  folders: rows.folders,
-  notes: rows.notes,
-  recoveries: [
-    for (final row in rows.recoveries)
-      if ((row['lock'] as Map?)?[deviceDraftLockKey] != true) row,
-  ],
-  settings: rows.settings,
-  passwordCheck: rows.passwordCheck,
-);
+typedef _BackupInput = ({DateTime now, BackupRows rows, int omittedDrafts});
+
+_BackupInput _backupInput(BackupRows rows, DateTime now) {
+  final portable = {
+    for (final entry in rows.recoveries.entries)
+      if ((entry.value['lock'] as Map?)?[deviceDraftLockKey] != true) entry.key: entry.value,
+  };
+  return (
+    now: now,
+    rows: (
+      folders: rows.folders,
+      notes: rows.notes,
+      recoveries: portable,
+      settings: rows.settings,
+      passwordCheck: rows.passwordCheck,
+    ),
+    omittedDrafts: rows.recoveries.length - portable.length,
+  );
+}
 
 Future<({int notes, int bytes})> backupSize(NotesStore store) async => compute((input) {
   final counter = _ByteCount();
@@ -51,7 +60,7 @@ Future<({int notes, int bytes})> backupSize(NotesStore store) async => compute((
     ..add(_backupPayload(input))
     ..close();
   return (notes: input.rows.notes.length + input.rows.recoveries.length, bytes: counter.bytes);
-}, (now: DateTime.now(), rows: _portableRows(await store.backupRows())));
+}, _backupInput(await store.backupRows(), DateTime.now()));
 
 class _ByteCount implements Sink<List<int>> {
   int bytes = 0;
@@ -63,13 +72,17 @@ class _ByteCount implements Sink<List<int>> {
   void close() {}
 }
 
-Map<String, Object?> _backupPayload(({DateTime now, BackupRows rows}) input) => {
+Map<String, Object?> _backupPayload(_BackupInput input) => {
   'format': _format,
   'version': _version,
   'exportedAt': input.now.toUtc().toIso8601String(),
   'folders': [for (final folder in input.rows.folders) Folder.fromJson(folder).toJson()],
   'notes': [for (final note in input.rows.notes) _backupNote(note)],
-  'recoveries': [for (final note in input.rows.recoveries) _backupNote(note)],
+  'recoveries': [
+    for (final entry in input.rows.recoveries.entries)
+      {..._backupNote(entry.value), 'recoveryId': entry.key},
+  ],
+  if (input.omittedDrafts > 0) 'omittedDrafts': input.omittedDrafts,
   if (input.rows.recoveries.isNotEmpty || input.rows.notes.any((note) => note['lock'] != null))
     'passwordCheck': ?input.rows.passwordCheck,
   // App Lock belongs to a device: its biometrics may not exist on another.
@@ -111,7 +124,7 @@ Future<int> restoreBackup(
   }
   final List<Folder> folders;
   final List<Note> notes;
-  final List<Note> recoveries;
+  final List<({String? key, Note note})> recoveries;
   final Map<String, Object?>? passwordCheck;
   try {
     folders = [
@@ -122,7 +135,7 @@ Future<int> restoreBackup(
     ];
     recoveries = [
       for (final n in (json['recoveries'] as List?) ?? const [])
-        Note.fromJson((n as Map).cast<String, Object?>()),
+        (key: (n as Map)['recoveryId'] as String?, note: Note.fromJson(n.cast<String, Object?>())),
     ];
     passwordCheck = (json['passwordCheck'] as Map?)?.cast<String, Object?>();
   } on Object {

@@ -549,6 +549,8 @@
   "syncHttpError": "ข้อผิดพลาดของเซิร์ฟเวอร์ซิงค์ {code}",
   "deviceOnlyDraft": "ฉบับร่างในอุปกรณ์เท่านั้น",
   "draftNeedsOriginalDevice": "เปิดฉบับร่างนี้ได้เฉพาะบนอุปกรณ์ที่ใช้เขียน",
+  "draftKeyTemporarilyUnavailable": "ไม่สามารถใช้กุญแจของฉบับร่างได้ชั่วคราว",
+  "tryAgainAction": "ลองอีกครั้ง",
   "recoverDraft": "กู้คืนฉบับร่าง",
   "discardDraft": "ละทิ้งฉบับร่าง",
   "discardDraftTitle": "ละทิ้งฉบับร่างหรือไม่",

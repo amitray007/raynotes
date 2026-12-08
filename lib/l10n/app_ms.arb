@@ -549,6 +549,8 @@
   "syncHttpError": "Ralat pelayan penyegerakan {code}.",
   "deviceOnlyDraft": "Draf Peranti Ini Sahaja",
   "draftNeedsOriginalDevice": "Draf ini hanya boleh dibuka pada peranti tempat anda menulisnya.",
+  "draftKeyTemporarilyUnavailable": "Kunci draf tidak tersedia buat sementara waktu.",
+  "tryAgainAction": "Cuba lagi",
   "recoverDraft": "Pulihkan Draf",
   "discardDraft": "Buang Draf",
   "discardDraftTitle": "Buang draf?",

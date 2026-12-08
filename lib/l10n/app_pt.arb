@@ -549,6 +549,8 @@
   "syncHttpError": "Erro no servidor de sincronização {code}.",
   "deviceOnlyDraft": "Rascunho só neste dispositivo",
   "draftNeedsOriginalDevice": "Este rascunho só pode ser aberto no dispositivo onde você o escreveu.",
+  "draftKeyTemporarilyUnavailable": "A chave do rascunho está temporariamente indisponível.",
+  "tryAgainAction": "Tentar novamente",
   "recoverDraft": "Recuperar rascunho",
   "discardDraft": "Descartar rascunho",
   "discardDraftTitle": "Descartar rascunho?",

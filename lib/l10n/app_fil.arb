@@ -549,6 +549,8 @@
   "syncHttpError": "Error sa server ng pag-sync {code}.",
   "deviceOnlyDraft": "Draft sa Device na Ito Lang",
   "draftNeedsOriginalDevice": "Mabubuksan lang ang draft na ito sa device kung saan mo ito isinulat.",
+  "draftKeyTemporarilyUnavailable": "Pansamantalang hindi available ang susi ng draft.",
+  "tryAgainAction": "Subukan muli",
   "recoverDraft": "I-recover ang Draft",
   "discardDraft": "Itapon ang Draft",
   "discardDraftTitle": "Itapon ang draft?",

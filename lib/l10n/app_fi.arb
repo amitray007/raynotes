@@ -549,6 +549,8 @@
   "syncHttpError": "Synkronointipalvelinvirhe {code}.",
   "deviceOnlyDraft": "Vain tämän laitteen luonnos",
   "draftNeedsOriginalDevice": "Tämän luonnoksen voi avata vain laitteella, jolla kirjoitit sen.",
+  "draftKeyTemporarilyUnavailable": "Luonnoksen avain ei ole juuri nyt käytettävissä.",
+  "tryAgainAction": "Yritä uudelleen",
   "recoverDraft": "Palauta luonnos",
   "discardDraft": "Hylkää luonnos",
   "discardDraftTitle": "Hylätäänkö luonnos?",

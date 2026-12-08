@@ -21,6 +21,8 @@ class NoteKey {
 
 enum PasswordChange { changed, wrongPassword, mixedPasswords, conflict }
 
+enum DeviceDraftAccess { available, keyMissing, temporarilyUnavailable }
+
 class BackupRestoreCancelled implements Exception {
   const BackupRestoreCancelled();
 }
@@ -355,7 +357,7 @@ class NoteLocker extends ChangeNotifier {
     final lock = recovery.note.lock!;
     Map<String, Object?>? document;
     if (lock[deviceDraftLockKey] == true) {
-      document = await _openDeviceDraft(store, lock);
+      document = (await _readDeviceDraft(store, lock)).document;
     } else {
       final current = _password!;
       final key = await _findKey(lock, current, _previousPasswords);
@@ -369,18 +371,26 @@ class NoteLocker extends ChangeNotifier {
     return _restoreRecoveryDocument(store, recovery, document, password);
   }
 
-  Future<bool> canOpenDeviceDraft(NotesStore store, LockRecovery recovery) async =>
-      await _openDeviceDraft(store, recovery.note.lock!) != null;
+  Future<DeviceDraftAccess> deviceDraftAccess(NotesStore store, LockRecovery recovery) async =>
+      (await _readDeviceDraft(store, recovery.note.lock!)).access;
 
-  Future<Map<String, Object?>?> _openDeviceDraft(
+  Future<({DeviceDraftAccess access, Map<String, Object?>? document})> _readDeviceDraft(
     NotesStore store,
     Map<String, Object?> lock,
   ) async {
     try {
       final bytes = await store.deviceDraftKey();
-      return bytes == null ? null : await open(lock, NoteKey(SecretKeyData(bytes), const [], 1));
-    } on Exception {
-      return null;
+      if (bytes == null) return (access: DeviceDraftAccess.keyMissing, document: null);
+      if (bytes.length != 32) {
+        return (access: DeviceDraftAccess.temporarilyUnavailable, document: null);
+      }
+      final document = await open(lock, NoteKey(SecretKeyData(bytes), const [], 1));
+      return (
+        access: document == null ? DeviceDraftAccess.keyMissing : DeviceDraftAccess.available,
+        document: document,
+      );
+    } catch (_) {
+      return (access: DeviceDraftAccess.temporarilyUnavailable, document: null);
     }
   }
 
