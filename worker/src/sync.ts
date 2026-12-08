@@ -31,6 +31,7 @@ export interface IndexEntry {
 export interface RecordStore {
   prepareWrite?(): Promise<void>;
   verifyRead?(): Promise<void>;
+  scrubLegacyPage?(cursor: string): Promise<{ rewritten: number; removedStages: number; cursor: string | null }>;
   get(key: string): Promise<StoredRecord | null>;
   put(record: StoredRecord, existing: StoredRecord | null): Promise<void>;
   /** Publishes a fully validated legacy batch at one commit point. */

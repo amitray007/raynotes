@@ -12,7 +12,7 @@ export interface Env {
 
 export default {
   async fetch(request: Request, env: Env) {
-    if (isPush(request)) {
+    if (isWrite(request)) {
       try {
         return await env.SYNC_WRITES.get(env.SYNC_WRITES.idFromName('raynotes')).fetch(request);
       } catch {
@@ -23,6 +23,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+const SCRUB_PATH = '/v3/maintenance/scrub-locked';
 const PUSH_TIMEOUT_MS = 20_000;
 
 // One queue per bucket keeps the password check stable across R2 writes.
@@ -57,9 +58,9 @@ export class SyncWrites {
   }
 }
 
-function isPush(request: Request): boolean {
+function isWrite(request: Request): boolean {
   const path = new URL(request.url).pathname;
-  return request.method === 'POST' && (path === '/v1/push' || path === '/v2/push' || path === '/v3/rotate');
+  return request.method === 'POST' && (path === '/v1/push' || path === '/v2/push' || path === '/v3/rotate' || path === SCRUB_PATH);
 }
 
 function retryPush(request: Request, env: Env): Response {
@@ -82,7 +83,11 @@ export async function handle(request: Request, env: Env, store: RecordStore): Pr
       const includePasswordCheck = url.searchParams.get('lock') === '1';
       return json(await pull(store, since, rewind, includePasswordCheck), 200, cors);
     }
-    if (isPush(request)) {
+    if (request.method === 'POST' && url.pathname === SCRUB_PATH && store.scrubLegacyPage) {
+      await store.prepareWrite?.();
+      return json(await store.scrubLegacyPage(url.searchParams.get('cursor') ?? ''), 200, cors);
+    }
+    if (isWrite(request)) {
       const body = await request.json().catch(() => null);
       await store.prepareWrite?.();
       if (url.pathname === '/v3/rotate') {

@@ -37,6 +37,55 @@ class MemoryStore implements RecordStore {
   }
 }
 
+type BucketItem = {
+  value: string | Uint8Array;
+  httpEtag: string;
+  customMetadata?: Record<string, string>;
+};
+
+function memoryBucket({
+  beforePut,
+  afterPut,
+}: {
+  beforePut?: (key: string, value: BucketItem['value']) => Promise<void>;
+  afterPut?: (key: string) => void;
+} = {}) {
+  const objects = new Map<string, BucketItem>();
+  const bucket = {
+    get: async (key: string) => {
+      const item = objects.get(key);
+      if (!item) return null;
+      return {
+        ...item,
+        json: async () => JSON.parse(String(item.value)),
+        arrayBuffer: async () => (item.value as Uint8Array).slice().buffer,
+      };
+    },
+    put: async (key: string, value: BucketItem['value'], options?: R2PutOptions) => {
+      await beforePut?.(key, value);
+      const headers = options?.onlyIf as Headers | undefined;
+      const existing = objects.get(key);
+      if (headers && (existing ? headers.get('if-match') !== existing.httpEtag :
+          headers.get('if-none-match') !== '*')) return null;
+      const item = { value, httpEtag: crypto.randomUUID(), customMetadata: options?.customMetadata };
+      objects.set(key, item);
+      afterPut?.(key);
+      return item;
+    },
+    list: async ({ prefix, cursor, limit = 1000 }: { prefix: string; cursor?: string; limit?: number }) => {
+      const keys = [...objects.keys()].sort().filter((key) => key.startsWith(prefix) && key > (cursor ?? ''));
+      const page = keys.slice(0, limit);
+      return {
+        objects: page.map((key) => ({ key, ...objects.get(key)! })),
+        truncated: keys.length > limit,
+        cursor: page.at(-1),
+      };
+    },
+    delete: async (keys: string[]) => keys.forEach((key) => objects.delete(key)),
+  } as unknown as R2Bucket;
+  return { bucket, objects };
+}
+
 const note = (id: string, updatedAt: number, title = id) => ({
   key: `note/${id}`,
   updatedAt,
@@ -333,6 +382,30 @@ describe('handler', () => {
     expect((await store.get('note/new'))?.data.title).toBe('new');
   });
 
+  it('lets the upgraded client drain a mixed queue after a legacy lock conflict', async () => {
+    store = new MemoryStore();
+    const locked = sealed('a', 2, 'current', 'seen-mac');
+    await push(store, [check('current', 1, null), locked], () => 1);
+    const ordinary = note('b', 3, 'Unrelated edit');
+    const stale = note('a', 4, 'Offline clear draft');
+    const send = (path: string) => call(path, { method: 'POST', body: JSON.stringify({
+      records: [ordinary, stale],
+    }) });
+    const legacy = await send('/v1/push');
+    expect(legacy.status).toBe(409);
+    expect(await legacy.json()).toEqual({ error: 'Update Raynotes to sync these Note Lock changes.' });
+    expect(await store.get(ordinary.key)).toBeNull();
+
+    const upgraded = await send('/v2/push');
+    expect(upgraded.status).toBe(200);
+    expect(await upgraded.json()).toEqual({
+      accepted: [{ key: ordinary.key, updatedAt: ordinary.updatedAt }],
+      newer: [locked],
+      rejectedPlaintext: [stale.key],
+    });
+    expect((await (await call('/v1/pull')).json() as PullResponse).records).toEqual([locked, ordinary]);
+  });
+
   it('scrubs stored legacy locked and purged rows in pull and conflict replies', async () => {
     store = new MemoryStore();
     const sealedRow = sealed('a', 3, 'current', 'secret-mac');
@@ -488,39 +561,15 @@ describe('push queue', () => {
 
   it('publishes a legacy batch together and recovers an interrupted R2 stage', async () => {
     let dropStage = false;
-    const objects = new Map<string, { value: string; httpEtag: string; customMetadata?: Record<string, string> }>();
-    const bucket = {
-      get: async (key: string) => {
-        const item = objects.get(key);
-        return item && { ...item, json: async () => JSON.parse(item.value) };
-      },
-      put: async (key: string, value: string, options?: R2PutOptions) => {
-        const headers = options?.onlyIf as Headers | undefined;
-        const existing = objects.get(key);
-        if (headers && (existing ? headers.get('if-match') !== existing.httpEtag :
-            headers.get('if-none-match') !== '*')) return null;
+    const { bucket: nativeBucket, objects } = memoryBucket({
+      beforePut: async (key, value) => {
         if (dropStage && key.endsWith('/note/b')) throw new Error('Stage interrupted');
-        if (key === 'legacy-push/marker' && JSON.parse(value).committed) {
+        if (key === 'legacy-push/marker' && JSON.parse(String(value)).committed) {
           // All stage objects are present, but no reader can see any of them.
           expect((await pull(new R2RecordStore(nativeBucket), '', false)).records).toEqual([]);
         }
-        const item = {
-          value,
-          httpEtag: crypto.randomUUID(),
-          customMetadata: options?.customMetadata,
-        };
-        objects.set(key, item);
-        return item;
       },
-      list: async ({ prefix }: { prefix: string }) => ({
-        objects: [...objects.entries()]
-          .filter(([key]) => key.startsWith(prefix))
-          .map(([key, item]) => ({ key, ...item })),
-        truncated: false,
-      }),
-      delete: async (keys: string[]) => keys.forEach((key) => objects.delete(key)),
-    };
-    const nativeBucket = bucket as unknown as R2Bucket;
+    });
     const read = () => pull(new R2RecordStore(nativeBucket), '', false);
     const submit = (store: R2RecordStore) =>
       push(store, [note('a', 2), note('b', 2)], () => 10, { legacy: true });
@@ -542,6 +591,118 @@ describe('push queue', () => {
     await resumed.prepareWrite();
     expect([...objects.keys()].sort()).toEqual(['legacy-push/marker', 'records/note/a', 'records/note/b']);
     expect((await read()).records).toEqual([note('a', 2), note('b', 2)]);
+  });
+
+  it('seals a late stage PUT that lands after writer reset and a newer lock', async () => {
+    let onDispatch!: () => void;
+    const dispatched = new Promise<void>((resolve) => { onDispatch = resolve; });
+    let onRelease!: () => void;
+    const released = new Promise<void>((resolve) => { onRelease = resolve; });
+    let lateKey: string | undefined;
+    const { bucket, objects } = memoryBucket({
+      beforePut: async (key) => {
+        if (key.startsWith('legacy-push/') && key.endsWith('/note/a')) {
+          lateKey = key;
+          onDispatch();
+          await released;
+        }
+      },
+      afterPut: (key) => {
+        // R2 completes the write, but the reset caller never receives its result.
+        if (key === lateKey) throw new Error('Writer reset');
+      },
+    });
+    await push(new R2RecordStore(bucket), [note('a', 1)], () => 1);
+    const stopped = new R2RecordStore(bucket);
+    await stopped.prepareWrite();
+    const pending = push(stopped, [
+      note('a', 2, 'Private offline body'), note('b', 2, 'Other edit'),
+    ], () => 2, { legacy: true });
+    const reset = expect(pending).rejects.toThrow('Writer reset');
+    await dispatched;
+    expect(String(objects.get('legacy-push/marker')?.value)).not.toContain('sealKey');
+
+    const resumed = new R2RecordStore(bucket);
+    await resumed.prepareWrite();
+    const locked = sealed('a', 3, 'current', 'new-mac');
+    await push(resumed, [check('current', 3, null), locked], () => 3);
+    onRelease();
+    await reset;
+
+    const orphan = objects.get(lateKey!);
+    expect(orphan?.value).toBeInstanceOf(Uint8Array);
+    expect(new TextDecoder().decode(orphan!.value as Uint8Array)).not.toContain('Private offline body');
+    expect(String(objects.get('legacy-push/marker')?.value)).not.toContain('sealKey');
+    expect((await pull(new R2RecordStore(bucket), '', false)).records).toEqual([locked]);
+  });
+
+  it('scrubs locked R2 bodies on read, unchanged push, and paged maintenance', async () => {
+    const { bucket, objects } = memoryBucket();
+    const seed = async (id: string, rev: number, staged = false) => {
+      const valid = sealed(id, 20, 'current', 'valid-mac');
+      const dirty = { ...valid, data: { ...valid.data, preview: 'Private old note body',
+        document: { old: 'Private old note body' }, plainText: 'Private old note body', tags: ['secret'],
+      } };
+      const row = { ...dirty, rev, ...(staged && { staged: { attempt: 'rotate', record: dirty } }) };
+      await bucket.put('records/' + valid.key, JSON.stringify(row), { customMetadata: { rev: String(rev) } });
+      return valid;
+    };
+    const first = await seed('first', 10);
+    expect((await pull(new R2RecordStore(bucket), '', false)).records).toEqual([first]);
+    expect(String(objects.get('records/note/first')?.value)).not.toContain('Private old note body');
+
+    const replay = await seed('replay', 20);
+    const writer = new R2RecordStore(bucket);
+    await writer.prepareWrite();
+    expect((await push(writer, [check('current', 1, null), replay], () => 10)).accepted)
+      .toContainEqual({ key: replay.key, updatedAt: replay.updatedAt });
+    expect(String(objects.get('records/note/replay')?.value)).not.toContain('Private old note body');
+
+    const tombstone = { ...note('purged', 20), data: { purged: true, plainText: 'Removed body' } };
+    await push(writer, [tombstone], () => 11);
+    const tombstoneTag = objects.get('records/note/purged')?.httpEtag;
+
+    const stored = await seed('z-staged', 1, true);
+    for (let i = 0; i < 16; i++) await seed('batch-' + i, 2 + i);
+    const unlocked = { ...note('untouched', 3, 'Clear note'), rev: 30 };
+    await bucket.put('records/note/untouched', JSON.stringify(unlocked), { customMetadata: { rev: '30' } });
+    await bucket.put('legacy-push/old/note/plain', JSON.stringify(note('plain', 1, 'Orphan body')));
+
+    const env = { SYNC_TOKEN: 'secret' } as Env;
+    const scrub = (token: string, cursor = '') => handle(
+      new Request('https://sync.test/v3/maintenance/scrub-locked?' + new URLSearchParams({ cursor }), {
+        method: 'POST', headers: { authorization: `Bearer ${token}` },
+      }), env, new R2RecordStore(bucket),
+    );
+    expect((await scrub('invalid')).status).toBe(401);
+    expect(String(objects.get('records/note/z-staged')?.value)).toContain('Private old note body');
+    expect((await scrub('secret', 'bad')).status).toBe(400);
+    async function sweep() {
+      let cursor: string | null = '';
+      let rewritten = 0;
+      let removedStages = 0;
+      let pages = 0;
+      while (cursor !== null && pages++ < 5) {
+        const response = await scrub('secret', cursor);
+        expect(response.status).toBe(200);
+        const page = await response.json() as { rewritten: number; removedStages: number; cursor: string | null };
+        rewritten += page.rewritten;
+        removedStages += page.removedStages;
+        cursor = page.cursor;
+      }
+      expect(cursor).toBeNull();
+      return { pages, rewritten, removedStages };
+    }
+    expect(await sweep()).toEqual({ pages: 3, rewritten: 17, removedStages: 1 });
+    const row = objects.get('records/note/z-staged')!;
+    expect(JSON.parse(String(row.value))).toMatchObject({
+      ...stored, rev: 1, staged: { attempt: 'rotate', record: stored },
+    });
+    expect(row.customMetadata).toEqual({ rev: '1', lockRevision: 'current', stagedAttempt: 'rotate' });
+    expect(String(row.value)).not.toContain('Private old note body');
+    expect(JSON.parse(String(objects.get('records/note/untouched')?.value))).toEqual(unlocked);
+    expect(await sweep()).toEqual({ pages: 3, rewritten: 0, removedStages: 0 });
+    expect(objects.get('records/note/purged')?.httpEtag).toBe(tombstoneTag);
   });
 
   it('uses the observed R2 version so a late write cannot replace a concurrent lock', async () => {

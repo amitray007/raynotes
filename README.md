@@ -90,6 +90,9 @@ encrypted notes in R2 before it commits the new password. Keep a protocol 3 Work
 after the first rotation so it can read any committed notes still waiting to be copied into
 their regular records.
 
+See the [Worker guide](worker/README.md) for the post-deploy R2 scrub and recovery from a v0.3.0
+lock conflict.
+
 ### Device-only drafts
 
 Raynotes uses Android Keystore-backed storage for the key to local recovery drafts.
