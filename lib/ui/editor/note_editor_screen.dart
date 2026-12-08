@@ -5,12 +5,12 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../app.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/preferences.dart';
-import '../../data/note_groups.dart';
 import '../../theme/tokens.dart';
 import '../../data/note_lock.dart';
 import '../../data/store.dart' show LockRecovery, sameEditBase;
@@ -36,6 +36,9 @@ import 'table_tools.dart';
 import 'editor_surface.dart';
 
 const _saveDelay = Duration(milliseconds: 400);
+
+String _editorDate(int millis) =>
+    DateFormat.yMMMd().add_jm().format(DateTime.fromMillisecondsSinceEpoch(millis));
 
 class NoteEditorScreen extends StatefulWidget {
   const NoteEditorScreen({super.key, required this.noteId, this.isNew = false});
@@ -77,8 +80,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   bool _initialized = false;
   ModalRoute<dynamic>? _entrance;
   Completer<void>? _entranceReady;
-  StreamSubscription<Note?>? _entranceNotes;
-  Note? _entranceNote;
 
   /// Set while Find in Note is open.
   FindController? _find;
@@ -118,8 +119,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   void _openAfterEntrance(AnimationStatus status) {
     if (status != AnimationStatus.completed) return;
-    // The store can deliver the note as the route enters. Build the document
-    // model and mount editor blocks after the final slide frame has painted.
+    // Keep the editor chrome in sync with the last painted slide frame.
     WidgetsBinding.instance.addPostFrameCallback(_finishPaintedEntrance);
   }
 
@@ -153,17 +153,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       if (mounted && step != _fontStep) setState(() => _fontStep = step);
     });
     _checkedSortChanges = _scope.store.watchCheckedSort().listen((value) => _checkedSort = value);
-    var notes = _scope.store.watchNote(widget.noteId);
-    if (_entranceReady != null) {
-      // Keep observing lock, trash and sync changes while asyncMap awaits the slide.
-      notes = notes.asBroadcastStream(onCancel: (subscription) => subscription.cancel());
-      _entranceNotes = notes.listen((note) {
-        if (!mounted) return;
-        final preview = note != null && note.visible && !note.locked ? note : null;
-        if (preview != _entranceNote) setState(() => _entranceNote = preview);
-      });
-    }
-    _stored = notes
+    _stored = _scope.store
+        .watchNote(widget.noteId)
         .asyncMap((note) async {
           if (_note == null) {
             await _openInitialNote(note);
@@ -183,9 +174,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (note.locked) {
       await _openLocked(note);
     } else {
-      if (_entranceReady case final ready?) await ready.future;
-      if (!mounted) return;
-      // Skip snapshots superseded while the watch was paused by the entrance.
+      // Use the same lazy block renderer during the slide and after it.
       final latest = await _scope.store.note(widget.noteId);
       if (!mounted || latest == null || !sameEditBase(latest, note)) return;
       _attach(latest);
@@ -309,7 +298,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   Future<void> _hideLockedEditor(Note note) async {
-    _clearEntrancePreview();
     if (_editor == null && _note?.updatedAt == note.updatedAt) return;
     _rememberLockedDraft();
     _saveTimer?.cancel();
@@ -351,7 +339,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// [document] is the decrypted text of a locked note.
   void _attach(Note note, {Map<String, Object?>? document}) {
-    _clearEntrancePreview();
     _detach();
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
@@ -380,12 +367,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       _dirty = false;
     });
     _updateSelection();
-  }
-
-  void _clearEntrancePreview() {
-    _entranceNotes?.cancel();
-    _entranceNotes = null;
-    _entranceNote = null;
   }
 
   void _detach() {
@@ -656,7 +637,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     WidgetsBinding.instance.removeObserver(this);
     _entrance?.animation?.removeStatusListener(_openAfterEntrance);
     _finishEntrance();
-    _clearEntrancePreview();
     _scope.locker.removeListener(_onLockChanged);
     _saveTimer?.cancel();
     unawaited(_discardEmptyOnExit());
@@ -704,13 +684,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final media = MediaQuery.of(context);
     final keyboard = media.viewInsets.bottom;
     final find = _find;
-    final preview = _entranceNote;
-    final displayed = note ?? preview;
-    final scale = effectiveNoteScale(displayed?.textSize ?? NoteTextSize.standard, _fontStep);
-    final background = pageBackgroundColor(
-      context,
-      displayed?.pageBackground ?? PageBackground.none,
-    );
+    final scale = effectiveNoteScale(note?.textSize ?? NoteTextSize.standard, _fontStep);
+    final background = pageBackgroundColor(context, note?.pageBackground ?? PageBackground.none);
     final page = Scaffold(
       backgroundColor: background,
       resizeToAvoidBottomInset: false,
@@ -718,19 +693,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           ? _LockedView(onBack: () => Navigator.of(context).maybePop(), onView: _viewLockedNote)
           : Stack(
               children: [
-                if (editor == null && preview != null)
-                  Positioned.fill(
-                    child: NoteEntrancePreview(
-                      note: preview,
-                      scale: scale,
-                      header: _DateLine(
-                        text: editorDate(preview.editedAt),
-                        readOnly: preview.readOnly,
-                        top: media.padding.top + 64,
-                        colors: colors,
-                      ),
-                    ),
-                  ),
                 if (editor != null && note != null)
                   Positioned.fill(
                     child: ListenableBuilder(
@@ -796,7 +758,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                             ValueListenableBuilder(
                               valueListenable: _editedAt,
                               builder: (context, date, _) => _DateLine(
-                                text: editorDate(date),
+                                text: _editorDate(date),
                                 readOnly: note.readOnly,
                                 top: media.padding.top + 64,
                                 colors: colors,
@@ -835,11 +797,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       valueListenable: _editing,
                       builder: (context, editing, _) => _TopBar(
                         editing: editing && find == null,
-                        hasNote: displayed != null,
+                        hasNote: note != null,
                         entrance: _entrance?.animation,
                         onBack: () => Navigator.of(context).maybePop(),
-                        menuActions: displayed == null ? const [] : _menuActions(displayed),
-                        headerActions: displayed == null ? const [] : _headerActions(displayed),
+                        menuActions: note == null ? const [] : _menuActions(note),
+                        headerActions: note == null ? const [] : _headerActions(note),
                         onMenuChoice: _onMenuChoice,
                         onDone: _done,
                       ),
@@ -887,7 +849,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                                 : IgnorePointer(
                                     ignoring: note == null || editor == null,
                                     child: IdleToolbar(
-                                      editable: displayed?.readOnly != true,
+                                      editable: note?.readOnly != true,
                                       onChecklist: () => _startEditingThen(toggleChecklist),
                                       onAttach: (source) => _addAttachment(editor!, source),
                                       onCompose: () =>
@@ -1083,27 +1045,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   List<MenuAction<String>> _menuActions(Note note) => [
     MenuAction('find', 'Find in Note', icon: CupertinoIcons.search, enabled: _editor != null),
-    const MenuAction(
-      'moveNote',
-      'Move Note',
-      icon: NotesIcons.move,
-      submenu: [
-        MenuAction('move', 'Choose Folder', icon: NotesIcons.move),
-        MenuAction('duplicate', 'Duplicate', icon: CupertinoIcons.square_on_square),
-      ],
-    ),
+    const MenuAction('move', 'Move Note', icon: NotesIcons.move),
     const MenuAction('overview', 'Summarize', icon: CupertinoIcons.doc_text),
     MenuAction(
       'options',
       'Note Options',
       icon: CupertinoIcons.slider_horizontal_3,
-      submenu: noteOptions(
-        note,
-        hasPhoto: _editor == null
-            ? readPagePhoto(note.document) != null
-            : _editor!.document.root.attributes[pagePhotoAttribute] is Map,
-        canEditDocument: _editor != null,
-      ),
+      submenu: [
+        ...noteOptions(
+          note,
+          hasPhoto: _editor == null
+              ? readPagePhoto(note.document) != null
+              : _editor!.document.root.attributes[pagePhotoAttribute] is Map,
+          canEditDocument: _editor != null,
+        ),
+        const MenuAction('duplicate', 'Duplicate', icon: CupertinoIcons.square_on_square),
+      ],
     ),
     MenuAction(
       'attachment',
@@ -1163,7 +1120,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     PageBackground? pageBackground,
   }) async {
     await _save();
-    final base = _editBase ?? _entranceNote;
+    final base = _editBase;
     if (!mounted || _dirty || _lockedDraft != null || base == null) return;
     final updated = await _scope.store.setNoteOptions(
       widget.noteId,
@@ -1242,7 +1199,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   Future<void> _onMenuChoice(String choice) async {
-    final note = _note ?? _entranceNote;
+    final note = _note;
     if (!mounted || note == null || (_editor == null && note.locked)) return;
     switch (choice) {
       case 'scan':
@@ -1274,7 +1231,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       case 'pin':
         await _save();
         if (!mounted || _dirty) return;
-        final current = _note ?? _entranceNote;
+        final current = _note;
         if (current != null) await togglePin(context, current);
       case 'lock':
         await (note.locked ? _setLock(remove: true) : _lockNote());

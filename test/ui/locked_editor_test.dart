@@ -75,7 +75,7 @@ Future<void> _waitFor(WidgetTester tester, Finder target) async {
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
-  testWidgets('an existing note shows chrome during the slide and mounts the current document', (
+  testWidgets('the entrance shows chrome and follows the current document before editing', (
     tester,
   ) async {
     final locker = NoteLocker(iterations: 1);
@@ -98,9 +98,9 @@ void main() {
     final route = ModalRoute.of(tester.element(screen))!;
     final editor = find.byType(AppFlowyEditor);
     expect(route.animation!.status, AnimationStatus.forward);
-    expect(editor, findsNothing);
-    expect(find.text('Old document'), findsOneWidget);
-    expect(find.text('Body during entry'), findsOneWidget);
+    expect(editor, findsOneWidget);
+    expect(find.text('Old document', findRichText: true), findsOneWidget);
+    expect(find.text('Body during entry', findRichText: true), findsOneWidget);
     final buttons = find.descendant(of: screen, matching: find.byType(BarIcon));
     final chrome = tester.widgetList<BarIcon>(buttons);
     final viewWidth = tester.view.physicalSize.width / tester.view.devicePixelRatio;
@@ -137,12 +137,13 @@ void main() {
       1,
     );
     await tester.pump();
-    expect(editor, findsNothing);
-    expect(find.text('Old document'), findsNothing);
-    expect(find.text('Current document'), findsOneWidget);
+    expect(editor, findsOneWidget);
+    expect(find.text('Old document', findRichText: true), findsNothing);
+    expect(find.text('Current document', findRichText: true), findsOneWidget);
+    final entranceEditor = tester.state(editor);
     await tester.pump(route.transitionDuration);
     expect(route.animation!.isCompleted, isTrue);
-    expect(editor, findsNothing);
+    expect(tester.state(editor), same(entranceEditor));
 
     await tester.pumpAndSettle();
     final state = tester.widget<AppFlowyEditor>(editor).editorState;
@@ -176,19 +177,22 @@ void main() {
     unawaited(openNote(tester.element(find.text('All Notes')), note.id));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Clear preview'), findsOneWidget);
+    expect(find.text('Clear preview', findRichText: true), findsOneWidget);
 
     await tester.runAsync(() async {
       expect(await locker.lockNote(store, note), isNotNull);
       locker.lockAll();
     });
     await tester.pump();
-    expect(find.text('Clear preview'), findsNothing);
+    expect(find.text('Clear preview', findRichText: true), findsNothing);
 
     await tester.pumpAndSettle();
     await _waitFor(tester, find.text('View Note'));
     expect(find.byType(AppFlowyEditor), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
+    // Drain Sembast's cooperative query yield even with no frame queued.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
   });
 
   testWidgets('a sync update supersedes a locked snapshot while its key is loading', (
@@ -461,6 +465,10 @@ void main() {
     expect(saved.id, base.id);
     expect(saved.pinned, isTrue);
     expect(saved.plainText, contains('Draft Body'));
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Drain Sembast's cooperative query yield even with no frame queued.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
   });
 
   testWidgets('a dirty locked editor survives disposal after sync removes the note', (

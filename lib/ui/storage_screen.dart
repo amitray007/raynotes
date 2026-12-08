@@ -239,7 +239,7 @@ class _StorageScreenState extends State<StorageScreen> {
         if (notes.isNotEmpty) ...[
           const SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverToBoxAdapter(child: SectionHeader(title: 'Notes')),
+            sliver: SliverToBoxAdapter(child: SettingsSectionLabel('Notes')),
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),

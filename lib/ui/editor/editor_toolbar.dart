@@ -233,28 +233,38 @@ class _ParagraphStyles extends StatelessWidget {
   final BlockStyle? selected;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 7, 4, 0),
-    child: Row(
-      children: [
-        for (final style in const [
-          BlockStyle.title,
-          BlockStyle.heading,
-          BlockStyle.subheading,
-          BlockStyle.body,
-        ])
-          Expanded(
-            flex: style == BlockStyle.subheading ? 13 : 10,
-            child: _StyleChip(
-              style: style,
-              selected: style == selected,
-              onTap: () => applyBlockStyle(editor, style),
-              colors: NotesColors.of(context),
-            ),
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final dark = CupertinoTheme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: colors.fill, borderRadius: BorderRadius.circular(17)),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: Row(
+            children: [
+              for (final style in const [
+                BlockStyle.title,
+                BlockStyle.heading,
+                BlockStyle.subheading,
+                BlockStyle.body,
+              ])
+                Expanded(
+                  child: _StyleChip(
+                    style: style,
+                    selected: style == selected,
+                    onTap: () => applyBlockStyle(editor, style),
+                    labelColor: colors.label,
+                    thumbColor: dark ? const Color(0xFF636366) : CupertinoColors.white,
+                  ),
+                ),
+            ],
           ),
-      ],
-    ),
-  );
+        ),
+      ),
+    );
+  }
 }
 
 /// Text marks are available only while a range is selected.
@@ -523,13 +533,15 @@ class _StyleChip extends StatelessWidget {
     required this.style,
     required this.selected,
     required this.onTap,
-    required this.colors,
+    required this.labelColor,
+    required this.thumbColor,
   });
 
   final BlockStyle style;
   final bool selected;
   final VoidCallback onTap;
-  final NotesColors colors;
+  final Color labelColor;
+  final Color thumbColor;
 
   @override
   Widget build(BuildContext context) {
@@ -540,23 +552,25 @@ class _StyleChip extends StatelessWidget {
       BlockStyle.body => NotesText.subheadline,
       BlockStyle.monostyled => NotesText.subheadline.copyWith(fontFamily: 'monospace'),
     };
-    return PressScale(
-      onPressed: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        height: 34,
-        margin: const EdgeInsets.symmetric(horizontal: 3),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? colors.accent : colors.fill,
-          borderRadius: BorderRadius.circular(17),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: Text(
-          style.label,
-          style: text.copyWith(color: selected ? const Color(0xFFFFFFFF) : colors.label),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: PressScale(
+        onPressed: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? thumbColor : null,
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: Text(
+            style.label,
+            style: text.copyWith(color: labelColor),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ),
     );

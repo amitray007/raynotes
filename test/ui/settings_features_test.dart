@@ -11,10 +11,12 @@ import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/sync/sync_engine.dart';
 import 'package:raynotes/theme/tokens.dart';
+import 'package:raynotes/ui/settings/appearance.dart';
 import 'package:raynotes/ui/settings/lock_pages.dart';
 import 'package:raynotes/ui/settings/math_page.dart';
 import 'package:raynotes/ui/settings/passcode_entry.dart';
 import 'package:raynotes/ui/settings_screen.dart';
+import 'package:raynotes/ui/user_guide_screen.dart';
 import 'package:sembast/sembast_memory.dart' show newDatabaseFactoryMemory;
 
 void main() {
@@ -73,7 +75,35 @@ void main() {
     expect(await tester.runAsync(() => store.watchLanguage().first), AppLanguage.english);
   });
 
+  testWidgets('appearance uses a grey section label and a green Auto switch', (tester) async {
+    await open(tester, const AppearancePage());
+    final title = tester.widget<Text>(find.text('Theme'));
+    expect(title.style?.fontSize, 13);
+    expect(title.style?.color, NotesColors.light.secondaryLabel);
+    final toggle = tester.widget<CupertinoSwitch>(find.byType(CupertinoSwitch));
+    expect(toggle.value, isTrue);
+    expect(toggle.activeTrackColor, CupertinoColors.systemGreen);
+  });
+
+  testWidgets('Auto Save explains the setting in one line', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await open(tester, const SettingsScreen());
+    await tester.tap(find.text('Auto Save'));
+    await tester.pumpAndSettle();
+    final footer = find.text('Save notes as you type.');
+    expect(tester.getSize(footer).height, lessThan(22));
+  });
+
+  testWidgets('User Guide body uses the primary text colour', (tester) async {
+    await open(tester, const UserGuideScreen());
+    final body = find.textContaining('Folders keep related notes');
+    expect(tester.widget<Text>(body).style?.color, NotesColors.light.label);
+  });
+
   testWidgets('Math Results links to examples and still sets the new-note default', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await open(tester, const MathResultsPage());
     await tester.tap(find.text('Insert Results'));
     await tester.pumpAndSettle();
@@ -82,6 +112,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('How it works'), findsOneWidget);
     expect(find.text('2 + 2 * 2 = 6'), findsOneWidget);
+    expect(find.text('Percentages'), findsOneWidget);
+    final sums = find.byWidgetPredicate(
+      (w) => w is Text && (w.textSpan?.toPlainText().contains(' = ') ?? false),
+    );
+    expect(sums, findsNWidgets(14));
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Math Results'), findsOneWidget);

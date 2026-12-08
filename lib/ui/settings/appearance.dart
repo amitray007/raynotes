@@ -23,7 +23,7 @@ class AppearancePage extends StatelessWidget {
           final mode = snap.requireData;
           final isDark = mode == ThemeMode.dark || mode == ThemeMode.system && dark;
           return InsetGroup(
-            header: const SectionHeader(title: 'Theme'),
+            header: const SettingsSectionLabel('Theme'),
             separatorIndent: 16,
             children: [
               Row(
@@ -44,7 +44,7 @@ class AppearancePage extends StatelessWidget {
                 chevron: false,
                 trailing: CupertinoSwitch(
                   value: mode == ThemeMode.system,
-                  activeTrackColor: NotesColors.of(context).accent,
+                  activeTrackColor: CupertinoColors.systemGreen,
                   onChanged: (on) => store.setThemeMode(
                     on
                         ? ThemeMode.system
@@ -141,7 +141,7 @@ class _StylePage extends StatelessWidget {
               chevron: false,
               trailing: CupertinoSwitch(
                 value: snap.requireData,
-                activeTrackColor: NotesColors.of(context).accent,
+                activeTrackColor: CupertinoColors.systemGreen,
                 onChanged: store.setReduceTransparency,
               ),
             ),

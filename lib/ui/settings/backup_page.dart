@@ -38,7 +38,7 @@ class BackupPage extends StatelessWidget {
           ],
         ),
       InsetGroup(
-        header: const SectionHeader(title: 'Backup Files'),
+        header: const SettingsSectionLabel('Backup Files'),
         footer: kIsWeb ? 'Web backups are manual.' : null,
         separatorIndent: 16,
         children: [
@@ -146,7 +146,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
     final store = AppScope.of(context).store;
     return SettingsPage('Local Backup', [
       InsetGroup(
-        header: const SectionHeader(title: 'Schedule'),
+        header: const SettingsSectionLabel('Schedule'),
         separatorIndent: 16,
         footer:
             _backups?.automaticError ??

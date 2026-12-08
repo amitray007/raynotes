@@ -13,7 +13,7 @@ class HelpGroup extends StatelessWidget {
   const HelpGroup({super.key});
   @override
   Widget build(BuildContext context) => InsetGroup(
-    header: const SectionHeader(title: 'Help'),
+    header: const SettingsSectionLabel('Help'),
     children: [
       // The guide loads on first open to keep it out of the web start-up bundle.
       ListRow(
@@ -88,7 +88,7 @@ class _AboutPageState extends State<AboutPage> {
         ],
       ),
       InsetGroup(
-        header: const SectionHeader(title: 'Contact'),
+        header: const SettingsSectionLabel('Contact'),
         children: [
           ListRow(
             title: 'Send Feedback',
@@ -106,7 +106,7 @@ class _AboutPageState extends State<AboutPage> {
         ],
       ),
       const InsetGroup(
-        header: SectionHeader(title: 'Legal'),
+        header: SettingsSectionLabel('Legal'),
         children: [
           DestinationRow('Privacy', CupertinoIcons.lock_shield_fill, Color(0xff565ed3), _Privacy()),
           DestinationRow('Licenses', CupertinoIcons.doc_text_fill, Color(0xff75808e), _Licenses()),

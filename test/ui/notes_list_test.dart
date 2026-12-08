@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:appflowy_editor/appflowy_editor.dart' show AppFlowyEditor, TextTransaction;
+import 'package:appflowy_editor/appflowy_editor.dart';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +12,9 @@ import 'package:raynotes/data/store.dart';
 import 'package:raynotes/data/sync_record.dart';
 import 'package:raynotes/sync/sync_engine.dart';
 import 'package:raynotes/theme/tokens.dart';
+import 'package:raynotes/ui/editor/editor_commands.dart' show monostyledKey;
+import 'package:raynotes/ui/editor/media_block.dart' show NotePhoto;
+import 'package:raynotes/ui/editor/note_editor_screen.dart';
 import 'package:raynotes/ui/note_sharing.dart';
 import 'package:raynotes/ui/search_screen.dart';
 import 'package:raynotes/ui/widgets/glass.dart';
@@ -51,7 +54,7 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('a held note highlights and keeps its row text style through lift and Back', (
+  testWidgets('a held note highlights and swaps titles without overlap through lift and Back', (
     tester,
   ) async {
     await _launch(tester);
@@ -78,10 +81,23 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(title));
     await tester.pump(const Duration(milliseconds: 120));
     expect(pressedFill, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 80));
-    expect(titleStyles(), [resting, resting]);
-    await tester.pump(const Duration(milliseconds: 300));
-    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Pin Note'), findsNothing);
+    await gesture.up(timeStamp: const Duration(milliseconds: 500));
+    await tester.pump();
+    for (var frame = 0; frame < 32; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final shownTitles = title.evaluate().where(
+        (element) => find
+            .ancestor(
+              of: find.byElementPredicate((candidate) => candidate == element),
+              matching: find.byWidgetPredicate((w) => w is Opacity && w.opacity == 0),
+            )
+            .evaluate()
+            .isEmpty,
+      );
+      expect(shownTitles.length, lessThanOrEqualTo(1));
+    }
     await tester.pumpAndSettle();
     expect(find.text('Pin Note'), findsOneWidget);
 
@@ -96,6 +112,136 @@ void main() {
     expect(find.text('Pin Note'), findsNothing);
     expect(title.hitTestable(), findsOneWidget);
     expect(titleStyles(), [resting]);
+  });
+
+  testWidgets('a delayed 20 ms tap opens the note without showing its context menu', (
+    tester,
+  ) async {
+    await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    final gesture = await tester.startGesture(tester.getCenter(find.text('Trip Budget')));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text('Pin Note'), findsNothing);
+    await gesture.up(timeStamp: const Duration(milliseconds: 20));
+    await tester.pumpAndSettle();
+    expect(find.byType(NoteEditorScreen), findsOneWidget);
+    expect(find.text('Pin Note'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the entrance paints the same document blocks that remain after the slide', (
+    tester,
+  ) async {
+    final store = await _launch(tester);
+    const pixel =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jOioAAAAASUVORK5CYII=';
+    const labels = [
+      'Styled note',
+      'Quote text',
+      'Checklist text',
+      'Code text',
+      'Table text',
+      'After photo',
+    ];
+    final document = Document(
+      root: pageNode(
+        children: [
+          headingNode(level: 1, text: labels[0]),
+          quoteNode(delta: Delta()..insert(labels[1])),
+          todoListNode(checked: true, text: labels[2]),
+          paragraphNode(text: labels[3], attributes: {monostyledKey: true}),
+          TableNode.fromList([
+            [labels[4]],
+          ]).node,
+          imageNode(url: pixel, width: 48, height: 48),
+          paragraphNode(text: labels[5]),
+        ],
+      ),
+    );
+    await tester.runAsync(() => store.createNote(document: document.toJson()));
+    await _tap(tester, find.text('All Notes'));
+    await tester.tap(find.text(labels.first));
+    await tester.pump();
+    final editor = find.byType(AppFlowyEditor);
+    for (var i = 0; i < 8 && editor.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump(const Duration(milliseconds: 16));
+    final state = tester.state(editor);
+    final route = ModalRoute.of(tester.element(editor))!;
+    expect(route.animation!.status, AnimationStatus.forward);
+
+    Finder rich(String label) => find.descendant(
+      of: editor,
+      matching: find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == label),
+    );
+    TextStyle? style(String label) {
+      final span = tester.widget<RichText>(rich(label)).text;
+      return span.getSpanForPosition(const TextPosition(offset: 0))?.style ?? span.style;
+    }
+
+    List<Rect> geometry() {
+      final origin = tester.getTopLeft(editor);
+      return [
+        for (final block in [...labels.map(rich), find.byType(NotePhoto)])
+          tester.getRect(block).shift(-origin),
+      ];
+    }
+
+    expect(style(labels[1])?.color, NotesColors.light.secondaryLabel);
+    expect(style(labels[3])?.fontFamily, 'monospace');
+    final during = geometry();
+    await tester.pumpAndSettle();
+    expect(tester.state(editor), same(state));
+    final after = geometry();
+    for (var i = 0; i < during.length; i++) {
+      expect((after[i].topLeft - during[i].topLeft).distance, lessThan(0.01));
+      expect(after[i].width, closeTo(during[i].width, 0.01));
+      expect(after[i].height, closeTo(during[i].height, 0.01));
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('format segments apply a heading and show selection', (tester) async {
+    final store = await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, find.text('Trip Budget'));
+    final editor = tester.widget<AppFlowyEditor>(find.byType(AppFlowyEditor)).editorState;
+    editor.selection = Selection.collapsed(Position(path: [1]));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.bySemanticsLabel(RegExp(r'^Format')));
+    await _tap(tester, find.text('Heading'));
+    final node = editor.getNodeAtPath([1])!;
+    expect(node.type, HeadingBlockKeys.type);
+    expect(node.attributes[HeadingBlockKeys.level], 2);
+    expect(
+      find.ancestor(
+        of: find.text('Heading'),
+        matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.selected == true),
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.runAsync(store.allNotes);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 100));
+  });
+
+  testWidgets('one tap on editor Move Note opens the folder sheet', (tester) async {
+    await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, find.text('Trip Budget'));
+    await _tap(tester, find.bySemanticsLabel('More').hitTestable());
+    await _tap(tester, find.text('Move Note'));
+    expect(find.text('Move to Folder'), findsOneWidget);
+    raynotesNavigator!.pop();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a rejected locked note leaves a notice that opens recovery', (tester) async {

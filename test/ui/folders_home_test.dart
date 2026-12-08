@@ -10,7 +10,7 @@ import 'package:raynotes/theme/tokens.dart';
 import 'package:raynotes/ui/folders_screen.dart';
 import 'package:raynotes/ui/notes_screen.dart';
 import 'package:raynotes/ui/widgets/inset_group.dart';
-import 'package:sembast/sembast_memory.dart';
+import 'package:sembast/sembast_memory.dart' show newDatabaseFactoryMemory;
 
 void main() {
   late NotesStore store;
@@ -50,6 +50,20 @@ void main() {
       'All Notes',
     ]);
     expect(rows.firstWhere((row) => row.title == 'Project').value, '1');
+
+    Finder folderRow(String title) =>
+        find.byWidgetPredicate((widget) => widget is ListRow && widget.title == title);
+    for (final name in ['Work', 'Project']) {
+      expect(tester.getSize(folderRow(name)).height, 52);
+    }
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Folder options'), findsNWidgets(2));
+    for (final name in ['Work', 'Project']) {
+      expect(tester.getSize(folderRow(name)).height, 52);
+    }
+    await tester.tap(find.bySemanticsLabel('Done'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Collapse Work'));
     await tester.pumpAndSettle();

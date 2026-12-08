@@ -277,6 +277,7 @@ class GlassContextMenu extends StatefulWidget {
     this.onOpened,
     this.onDismissed,
     this.longPressDuration = const Duration(milliseconds: 700),
+    this.commitLongPressOnRelease = false,
   });
 
   /// The widget that triggers the context menu.
@@ -355,6 +356,10 @@ class GlassContextMenu extends StatefulWidget {
   /// 27 context menu (the row lifts after ~200ms and the menu commits at ~700ms).
   final Duration longPressDuration;
 
+  /// Confirm a primary press with pointer timestamps on release. A queued
+  /// short tap can otherwise lose to a deadline after the UI thread stalls.
+  final bool commitLongPressOnRelease;
+
   @override
   State<GlassContextMenu> createState() => _GlassContextMenuState();
 }
@@ -363,21 +368,30 @@ class _ContextMenuLongPressRecognizer extends LongPressGestureRecognizer {
   _ContextMenuLongPressRecognizer({
     super.debugOwner,
     super.duration,
-    this.onRejected,
+    required this.commitOnRelease,
+    required this.pressDuration,
   });
 
-  final VoidCallback? onRejected;
+  final bool commitOnRelease;
+  final Duration pressDuration;
+  Duration? _downTime;
 
   @override
-  void rejectGesture(int pointer) {
-    onRejected?.call();
-    super.rejectGesture(pointer);
+  void didExceedDeadline() {
+    if (!commitOnRelease) super.didExceedDeadline();
   }
 
   @override
-  void didStopTrackingLastPointer(int pointer) {
-    onRejected?.call();
-    super.didStopTrackingLastPointer(pointer);
+  void handlePrimaryPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _downTime = event.timeStamp;
+    final downTime = _downTime;
+    if (commitOnRelease &&
+        event is PointerUpEvent &&
+        downTime != null &&
+        event.timeStamp - downTime >= pressDuration) {
+      super.didExceedDeadline();
+    }
+    super.handlePrimaryPointer(event);
   }
 }
 
@@ -462,12 +476,13 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
           () => _ContextMenuLongPressRecognizer(
             duration: recognizerDuration,
             debugOwner: this,
-            onRejected: () {},
+            commitOnRelease: widget.commitLongPressOnRelease,
+            pressDuration: widget.longPressDuration,
           ),
           (instance) {
             instance
               ..onLongPressStart = (_) {
-                _openContextMenu(isInteractive: true);
+                _openContextMenu(isInteractive: !widget.commitLongPressOnRelease);
               }
               ..onLongPressMoveUpdate = (details) {
                 if (_isRouteOpen && _routeStaticKey != null) {
@@ -476,8 +491,8 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
                 }
               }
               ..onLongPressEnd = (_) {
-                if (_isRouteOpen && _routeStaticKey != null) {
-                  _routeStaticKey!.currentState?.endGlide();
+                if (!widget.commitLongPressOnRelease && _isRouteOpen) {
+                  _routeStaticKey?.currentState?.endGlide();
                 }
               };
           },
@@ -1428,14 +1443,16 @@ class _GlassContextMenuRouteStaticState
           final double springOpen =
               tNorm >= 1.0 ? 1.0 : _kOpenPlatterSim.x(tOpenSec);
           final double m = springOpen.clamp(0.0, 1.0);
-          final double c =
-              Curves.easeInOut.transform((tOpenSec / 0.180).clamp(0.0, 1.0));
+          const fadeDuration = 0.090;
+          final double rowFade = (tOpenSec / fadeDuration).clamp(0.0, 1.0);
+          final double previewFade = (tOpenSec / fadeDuration - 1.0).clamp(0.0, 1.0);
 
           cardRect = Rect.lerp(liftedRowRect, restingPreviewRect, springOpen)!;
           cardRadii = BorderRadius.lerp(rowRadii, previewRadii, m)!;
           shadowFactor = 1.0;
-          rowAlpha = hasCustomPreview ? 1.0 - c : 1.0;
-          previewAlpha = hasCustomPreview ? c : 0.0;
+          // Fade through the card surface so the two titles never overlap.
+          rowAlpha = hasCustomPreview ? 1.0 - Curves.easeInOut.transform(rowFade) : 1.0;
+          previewAlpha = hasCustomPreview ? Curves.easeInOut.transform(previewFade) : 0.0;
           rowScale =
               hasCustomPreview ? _kLiftScale : lerpDouble(_kLiftScale, 1.0, m)!;
           previewScale = lerpDouble(

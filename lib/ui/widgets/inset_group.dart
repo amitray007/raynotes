@@ -169,6 +169,25 @@ class InsetDivider extends StatelessWidget {
   );
 }
 
+/// A label above an inset group in Settings.
+class SettingsSectionLabel extends StatelessWidget {
+  const SettingsSectionLabel(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    child: Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: NotesText.footnote.copyWith(color: NotesColors.of(context).secondaryLabel),
+      ),
+    ),
+  );
+}
+
 /// A section title such as "Pinned" or "Today", with an optional collapse chevron.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({

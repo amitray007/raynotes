@@ -200,6 +200,7 @@ class _NoteRowState extends State<NoteRow> {
             active: _menuOpen,
             child: lg.GlassContextMenu(
               longPressDuration: const Duration(milliseconds: 450),
+              commitLongPressOnRelease: true,
               originSlotColor: colors.groupedBackground,
               barrierColor: colors.previewScrim,
               backdropBlur: 2,

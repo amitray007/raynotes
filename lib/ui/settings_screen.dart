@@ -72,7 +72,7 @@ class SettingsScreen extends StatelessWidget {
                   true,
                   const {true: 'On', false: 'Off'},
                   store.setAutoSave,
-                  footer: 'Save while typing. With Auto Save off, edits are saved when you leave the note or the app.',
+                  footer: 'Save notes as you type.',
                 ),
                 StreamBuilder(
                   stream: store.watchDefaultMathResults(),

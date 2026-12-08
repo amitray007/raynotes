@@ -535,6 +535,7 @@ class _FolderTile extends StatelessWidget {
               onPressed: onToggle,
               constraints: const BoxConstraints.tightFor(width: 44, height: 44),
               padding: EdgeInsets.zero,
+              style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
               icon: AnimatedRotation(
                 turns: collapsed ? -0.25 : 0,
                 duration: _duration(context),
@@ -550,6 +551,7 @@ class _FolderTile extends StatelessWidget {
                 onPressed: open,
                 constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                 padding: EdgeInsets.zero,
+                style: const ButtonStyle(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                 icon: Container(
                   width: 26,
                   height: 26,
