@@ -152,27 +152,28 @@ class _TableEdgesState extends State<TableEdges> {
     return start + size(index) / 2 - 22;
   }
 
-  Widget _handle(TableSpot cell, NotesColors colors, {required bool row}) => EditorActionMenu<TableEdit>(
-    actions: row
-        ? [
-            MenuAction(TableEdit.rowAbove, context.l10n.addRowAbove),
-            MenuAction(TableEdit.rowBelow, context.l10n.addRowBelow),
-            MenuAction(TableEdit.deleteRow, context.l10n.deleteRow, destructive: true),
-          ]
-        : [
-            MenuAction(TableEdit.columnLeft, context.l10n.addColumnLeft),
-            MenuAction(TableEdit.columnRight, context.l10n.addColumnRight),
-            MenuAction(TableEdit.deleteColumn, context.l10n.deleteColumn, destructive: true),
-          ],
-    onSelected: (edit) => editTable(widget.editor, cell, edit),
-    builder: (context, open) => Semantics(
-      label: row ? context.l10n.rowActions : context.l10n.columnActions,
-      child: CupertinoButton(
-        minimumSize: const Size(44, 44),
-        padding: EdgeInsets.zero,
-        onPressed: open,
-        child: Icon(CupertinoIcons.ellipsis_circle, size: 18, color: colors.accent),
-      ),
-    ),
-  );
+  Widget _handle(TableSpot cell, NotesColors colors, {required bool row}) =>
+      EditorActionMenu<TableEdit>(
+        actions: row
+            ? [
+                MenuAction(TableEdit.rowAbove, context.l10n.addRowAbove),
+                MenuAction(TableEdit.rowBelow, context.l10n.addRowBelow),
+                MenuAction(TableEdit.deleteRow, context.l10n.deleteRow, destructive: true),
+              ]
+            : [
+                MenuAction(TableEdit.columnLeft, context.l10n.addColumnLeft),
+                MenuAction(TableEdit.columnRight, context.l10n.addColumnRight),
+                MenuAction(TableEdit.deleteColumn, context.l10n.deleteColumn, destructive: true),
+              ],
+        onSelected: (edit) => editTable(widget.editor, cell, edit),
+        builder: (context, open) => Semantics(
+          label: row ? context.l10n.rowActions : context.l10n.columnActions,
+          child: CupertinoButton(
+            minimumSize: const Size(44, 44),
+            padding: EdgeInsets.zero,
+            onPressed: open,
+            child: Icon(CupertinoIcons.ellipsis_circle, size: 18, color: colors.accent),
+          ),
+        ),
+      );
 }
