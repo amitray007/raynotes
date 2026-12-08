@@ -546,5 +546,12 @@
   "syncTokenRejected": "Le jeton de synchronisation a été rejeté.",
   "syncUnreadableReply": "",
   "syncPasswordRestored": "Le mot de passe du serveur est à nouveau actif. Use Note Lock to recover local changes with the attempted new password.",
-  "syncHttpError": "Erreur du serveur de synchronisation {code}."
+  "syncHttpError": "Erreur du serveur de synchronisation {code}.",
+  "deviceOnlyDraft": "Brouillon local",
+  "draftNeedsOriginalDevice": "Ce brouillon ne peut s’ouvrir que sur l’appareil où vous l’avez écrit.",
+  "recoverDraft": "Récupérer le brouillon",
+  "discardDraft": "Supprimer le brouillon",
+  "discardDraftTitle": "Supprimer le brouillon ?",
+  "discardDraftMessage": "Le brouillon sera définitivement supprimé de cet appareil.",
+  "backupSkippedDrafts": "Brouillons locaux ignorés par la sauvegarde : {count}. Ouvrez Verrouillage des notes pour les récupérer ou les supprimer."
 }

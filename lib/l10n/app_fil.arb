@@ -546,5 +546,12 @@
   "syncTokenRejected": "Tinanggihan ang token sa pag-sync.",
   "syncUnreadableReply": "Nagpadala ang sync server ng tugon na hindi mabasa ni Raynotes.",
   "syncPasswordRestored": "Aktibo na muli ang password ng server. Gamitin ang Note Lock upang mabawi ang mga lokal na pagbabago gamit ang sinubukang bagong password.",
-  "syncHttpError": "Error sa server ng pag-sync {code}."
+  "syncHttpError": "Error sa server ng pag-sync {code}.",
+  "deviceOnlyDraft": "Draft sa Device na Ito Lang",
+  "draftNeedsOriginalDevice": "Mabubuksan lang ang draft na ito sa device kung saan mo ito isinulat.",
+  "recoverDraft": "I-recover ang Draft",
+  "discardDraft": "Itapon ang Draft",
+  "discardDraftTitle": "Itapon ang draft?",
+  "discardDraftMessage": "Permanenteng aalisin ang draft sa device na ito.",
+  "backupSkippedDrafts": "Mga lokal na draft na nilaktawan ng backup: {count}. Buksan ang Note Lock para i-recover o itapon ang mga ito."
 }

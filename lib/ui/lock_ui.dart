@@ -97,14 +97,6 @@ Future<void> recoverLockedNotes(BuildContext context) async {
   }
 }
 
-// Device draft copy for the localization pass.
-const _deviceDraftTitle = 'Device-Only Draft';
-const _draftNeedsOriginalDevice = 'This draft can only open on the device where you wrote it.';
-const _recoverDraftLabel = 'Recover Draft';
-const _discardDraftLabel = 'Discard Draft';
-const _discardDraftTitle = 'Discard Draft?';
-const _discardDraftMessage = 'This permanently removes the draft from this device.';
-
 enum _DraftAction { recover, discard }
 
 Future<bool> _chooseDeviceDraftAction(BuildContext context, LockRecovery recovery) async {
@@ -113,19 +105,19 @@ Future<bool> _chooseDeviceDraftAction(BuildContext context, LockRecovery recover
   if (!context.mounted) return false;
   final action = await showActionMenu<_DraftAction>(
     context,
-    title: available ? _deviceDraftTitle : _draftNeedsOriginalDevice,
+    title: available ? context.l10n.deviceOnlyDraft : context.l10n.draftNeedsOriginalDevice,
     actions: [
-      if (available) const MenuAction(_DraftAction.recover, _recoverDraftLabel),
-      const MenuAction(_DraftAction.discard, _discardDraftLabel, destructive: true),
+      if (available) MenuAction(_DraftAction.recover, context.l10n.recoverDraft),
+      MenuAction(_DraftAction.discard, context.l10n.discardDraft, destructive: true),
     ],
   );
   if (action == _DraftAction.recover) return true;
   if (action != _DraftAction.discard || !context.mounted) return false;
   if (await confirmDestructive(
     context,
-    title: _discardDraftTitle,
-    message: _discardDraftMessage,
-    actionLabel: _discardDraftLabel,
+    title: context.l10n.discardDraftTitle,
+    message: context.l10n.discardDraftMessage,
+    actionLabel: context.l10n.discardDraft,
   )) {
     await scope.store.discardDeviceDraft(recovery);
   }

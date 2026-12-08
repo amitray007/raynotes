@@ -546,5 +546,12 @@
   "syncTokenRejected": "Token sinkronisasi ditolak.",
   "syncUnreadableReply": "Server sinkronisasi mengirimkan balasan yang tidak dapat dibaca oleh Raynotes.",
   "syncPasswordRestored": "Password server sudah aktif kembali. Gunakan Note Lock untuk memulihkan perubahan lokal dengan percobaan kata sandi baru.",
-  "syncHttpError": "Kesalahan sinkronisasi server {code}."
+  "syncHttpError": "Kesalahan sinkronisasi server {code}.",
+  "deviceOnlyDraft": "Draf Hanya di Perangkat Ini",
+  "draftNeedsOriginalDevice": "Draf ini hanya bisa dibuka di perangkat tempat Anda menulisnya.",
+  "recoverDraft": "Pulihkan Draf",
+  "discardDraft": "Buang Draf",
+  "discardDraftTitle": "Buang draf?",
+  "discardDraftMessage": "Draf akan dihapus permanen dari perangkat ini.",
+  "backupSkippedDrafts": "Draf lokal yang dilewati cadangan: {count}. Buka Kunci Catatan untuk memulihkan atau membuangnya."
 }

@@ -546,5 +546,12 @@
   "syncTokenRejected": "Token penyegerakan telah ditolak.",
   "syncUnreadableReply": "Pelayan penyegerakan menghantar balasan Raynotes tidak boleh membaca.",
   "syncPasswordRestored": "Kata laluan pelayan aktif semula. Gunakan Kunci Nota untuk memulihkan perubahan setempat dengan kata laluan baharu yang dicuba.",
-  "syncHttpError": "Ralat pelayan penyegerakan {code}."
+  "syncHttpError": "Ralat pelayan penyegerakan {code}.",
+  "deviceOnlyDraft": "Draf Peranti Ini Sahaja",
+  "draftNeedsOriginalDevice": "Draf ini hanya boleh dibuka pada peranti tempat anda menulisnya.",
+  "recoverDraft": "Pulihkan Draf",
+  "discardDraft": "Buang Draf",
+  "discardDraftTitle": "Buang draf?",
+  "discardDraftMessage": "Draf akan dipadam secara kekal daripada peranti ini.",
+  "backupSkippedDrafts": "Draf setempat yang dilangkau sandaran: {count}. Buka Kunci Nota untuk memulihkan atau membuangnya."
 }

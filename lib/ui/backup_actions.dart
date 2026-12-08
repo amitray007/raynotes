@@ -52,10 +52,7 @@ Future<void> exportBackup(BuildContext context) async {
   }
 }
 
-// Device draft backup copy for the localization pass.
-String backupDraftNotice(int count) => count == 1
-    ? 'Backup skipped one device-only draft. Open Note Lock to recover or discard it.'
-    : 'Backup skipped $count device-only drafts. Open Note Lock to recover or discard them.';
+String backupDraftNotice(AppLocalizations strings, int count) => strings.backupSkippedDrafts(count);
 
 Future<void> announceBackupSaved(BuildContext context, int omittedDrafts) async {
   if (omittedDrafts == 0) {
@@ -64,7 +61,7 @@ Future<void> announceBackupSaved(BuildContext context, int omittedDrafts) async 
     await showNotice(
       context,
       title: context.l10n.backupSaved,
-      message: backupDraftNotice(omittedDrafts),
+      message: backupDraftNotice(context.l10n, omittedDrafts),
     );
   }
 }

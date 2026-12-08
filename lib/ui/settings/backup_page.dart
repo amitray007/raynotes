@@ -158,7 +158,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
         footer:
             _backups?.automaticError ??
             (omittedDrafts > 0
-                ? backupDraftNotice(omittedDrafts)
+                ? backupDraftNotice(context.l10n, omittedDrafts)
                 : context.l10n.localBackupRetention(localBackupLimit)),
         children: [
           StreamBuilder(

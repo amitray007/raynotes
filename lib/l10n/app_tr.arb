@@ -546,5 +546,12 @@
   "syncTokenRejected": "Senkronizasyon jetonu reddedildi.",
   "syncUnreadableReply": "Senkronizasyon sunucusu bir yanıt gönderdi Raynotes okuyamıyor.",
   "syncPasswordRestored": "Sunucu şifresi tekrar aktiftir. Denenen yeni parolayla yerel değişiklikleri kurtarmak için Not Kilidi'ni kullanın.",
-  "syncHttpError": "Senkronizasyon sunucusu hatası {code}."
+  "syncHttpError": "Senkronizasyon sunucusu hatası {code}.",
+  "deviceOnlyDraft": "Yalnızca Bu Cihazdaki Taslak",
+  "draftNeedsOriginalDevice": "Bu taslak yalnızca yazdığınız cihazda açılabilir.",
+  "recoverDraft": "Taslağı Kurtar",
+  "discardDraft": "Taslağı Sil",
+  "discardDraftTitle": "Taslak silinsin mi?",
+  "discardDraftMessage": "Taslak bu cihazdan kalıcı olarak silinir.",
+  "backupSkippedDrafts": "Yedeklemede atlanan yerel taslak sayısı: {count}. Kurtarmak veya silmek için Not Kilidi’ni açın."
 }

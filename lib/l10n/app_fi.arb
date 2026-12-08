@@ -546,5 +546,12 @@
   "syncTokenRejected": "Synkronointitunnus hylättiin.",
   "syncUnreadableReply": "Synkronointipalvelin lähetti vastauksen Raynotes ei voi lukea.",
   "syncPasswordRestored": "Palvelimen salasana on taas aktiivinen. Käytä Note Lockia palauttaaksesi paikalliset muutokset uudella salasanalla.",
-  "syncHttpError": "Synkronointipalvelinvirhe {code}."
+  "syncHttpError": "Synkronointipalvelinvirhe {code}.",
+  "deviceOnlyDraft": "Vain tämän laitteen luonnos",
+  "draftNeedsOriginalDevice": "Tämän luonnoksen voi avata vain laitteella, jolla kirjoitit sen.",
+  "recoverDraft": "Palauta luonnos",
+  "discardDraft": "Hylkää luonnos",
+  "discardDraftTitle": "Hylätäänkö luonnos?",
+  "discardDraftMessage": "Luonnos poistetaan pysyvästi tältä laitteelta.",
+  "backupSkippedDrafts": "Varmuuskopiosta ohitetut paikalliset luonnokset: {count}. Avaa Muistiinpanojen lukitus palauttaaksesi tai hylätäksesi ne."
 }

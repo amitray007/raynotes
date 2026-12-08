@@ -546,5 +546,12 @@
   "syncTokenRejected": "تم رفض رمز المزامنة.",
   "syncUnreadableReply": "أرسل خادم المزامنة ردًا لا يمكن لـ Raynotes قراءته.",
   "syncPasswordRestored": "كلمة مرور الخادم نشطة مرة أخرى. استخدم قفل الملاحظات لاستعادة التغييرات المحلية باستخدام كلمة المرور الجديدة التي حاولت تجربتها.",
-  "syncHttpError": "خطأ في خادم المزامنة {code}."
+  "syncHttpError": "خطأ في خادم المزامنة {code}.",
+  "deviceOnlyDraft": "مسودة على هذا الجهاز فقط",
+  "draftNeedsOriginalDevice": "لا يمكن فتح هذه المسودة إلا على الجهاز الذي كتبتها عليه.",
+  "recoverDraft": "استعادة المسودة",
+  "discardDraft": "حذف المسودة",
+  "discardDraftTitle": "حذف المسودة؟",
+  "discardDraftMessage": "ستُحذف المسودة نهائيًا من هذا الجهاز.",
+  "backupSkippedDrafts": "عدد المسودات المحلية التي تخطاها النسخ الاحتياطي: {count}. افتح قفل الملاحظات لاستعادتها أو حذفها."
 }

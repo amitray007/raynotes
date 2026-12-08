@@ -2315,5 +2315,39 @@
         "type": "String"
       }
     }
+  },
+  "deviceOnlyDraft": "Device-Only Draft",
+  "draftNeedsOriginalDevice": "This draft can only open on the device where you wrote it.",
+  "recoverDraft": "Recover Draft",
+  "discardDraft": "Discard Draft",
+  "discardDraftTitle": "Discard Draft?",
+  "discardDraftMessage": "This permanently removes the draft from this device.",
+  "backupSkippedDrafts": "{count, plural, one{Backup skipped one device-only draft. Open Note Lock to recover or discard it.} other{Backup skipped {count} device-only drafts. Open Note Lock to recover or discard them.}}",
+  "@deviceOnlyDraft": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@draftNeedsOriginalDevice": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@recoverDraft": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@discardDraft": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@discardDraftTitle": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@discardDraftMessage": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@backupSkippedDrafts": {
+    "description": "Notice after a backup that skipped drafts sealed to this device.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
   }
 }

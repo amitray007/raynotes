@@ -546,5 +546,12 @@
   "syncTokenRejected": "Il token di sincronizzazione è stato rifiutato.",
   "syncUnreadableReply": "Il server di sincronizzazione ha inviato una risposta che Raynotes non può leggere.",
   "syncPasswordRestored": "La password del server è di nuovo attiva. Utilizzare Blocco note per ripristinare le modifiche locali con la nuova password tentata.",
-  "syncHttpError": "Errore del server di sincronizzazione {code}."
+  "syncHttpError": "Errore del server di sincronizzazione {code}.",
+  "deviceOnlyDraft": "Bozza solo su questo dispositivo",
+  "draftNeedsOriginalDevice": "Questa bozza si può aprire solo sul dispositivo su cui l’hai scritta.",
+  "recoverDraft": "Recupera bozza",
+  "discardDraft": "Elimina bozza",
+  "discardDraftTitle": "Eliminare la bozza?",
+  "discardDraftMessage": "La bozza verrà rimossa definitivamente da questo dispositivo.",
+  "backupSkippedDrafts": "Bozze locali escluse dal backup: {count}. Apri Blocco note per recuperarle o eliminarle."
 }

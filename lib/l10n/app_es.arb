@@ -546,5 +546,12 @@
   "syncTokenRejected": "El token de sincronización fue rechazado.",
   "syncUnreadableReply": "El servidor de sincronización envió una respuesta que Raynotes no puede leer.",
   "syncPasswordRestored": "La contraseña del servidor vuelve a estar activa. Utilice Note Lock para recuperar los cambios locales con la nueva contraseña intentada.",
-  "syncHttpError": "Error del servidor de sincronización {code}."
+  "syncHttpError": "Error del servidor de sincronización {code}.",
+  "deviceOnlyDraft": "Borrador solo en este dispositivo",
+  "draftNeedsOriginalDevice": "Este borrador solo se puede abrir en el dispositivo donde lo escribiste.",
+  "recoverDraft": "Recuperar borrador",
+  "discardDraft": "Descartar borrador",
+  "discardDraftTitle": "¿Descartar borrador?",
+  "discardDraftMessage": "El borrador se eliminará de forma permanente de este dispositivo.",
+  "backupSkippedDrafts": "Borradores locales omitidos en la copia: {count}. Abre Bloqueo de notas para recuperarlos o descartarlos."
 }

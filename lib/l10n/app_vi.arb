@@ -546,5 +546,12 @@
   "syncTokenRejected": "Mã thông báo đồng bộ hóa đã bị từ chối.",
   "syncUnreadableReply": "Máy chủ đồng bộ đã gửi phản hồi Raynotes không thể đọc.",
   "syncPasswordRestored": "Mật khẩu máy chủ đang hoạt động trở lại. Sử dụng Note Lock để khôi phục các thay đổi cục bộ bằng mật khẩu mới đã thử.",
-  "syncHttpError": "Lỗi đồng bộ máy chủ {code}."
+  "syncHttpError": "Lỗi đồng bộ máy chủ {code}.",
+  "deviceOnlyDraft": "Bản nháp chỉ trên thiết bị này",
+  "draftNeedsOriginalDevice": "Bản nháp này chỉ mở được trên thiết bị mà bạn đã viết nó.",
+  "recoverDraft": "Khôi phục bản nháp",
+  "discardDraft": "Bỏ bản nháp",
+  "discardDraftTitle": "Bỏ bản nháp?",
+  "discardDraftMessage": "Bản nháp sẽ bị xóa vĩnh viễn khỏi thiết bị này.",
+  "backupSkippedDrafts": "Số bản nháp cục bộ bị bỏ qua khi sao lưu: {count}. Mở Khóa ghi chú để khôi phục hoặc bỏ chúng."
 }

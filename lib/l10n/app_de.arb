@@ -546,5 +546,12 @@
   "syncTokenRejected": "Das Synchronisierungstoken wurde abgelehnt.",
   "syncUnreadableReply": "Der Synchronisierungsserver hat eine Antwort gesendet, die Raynotes nicht lesen kann.",
   "syncPasswordRestored": "Das Serverpasswort ist wieder aktiv. Verwenden Sie Note Lock, um lokale Änderungen mit dem versuchten neuen Passwort wiederherzustellen.",
-  "syncHttpError": "Fehler beim Synchronisierungsserver {code}."
+  "syncHttpError": "Fehler beim Synchronisierungsserver {code}.",
+  "deviceOnlyDraft": "Nur auf diesem Gerät",
+  "draftNeedsOriginalDevice": "Dieser Entwurf lässt sich nur auf dem Gerät öffnen, auf dem du ihn geschrieben hast.",
+  "recoverDraft": "Entwurf wiederherstellen",
+  "discardDraft": "Entwurf verwerfen",
+  "discardDraftTitle": "Entwurf verwerfen?",
+  "discardDraftMessage": "Der Entwurf wird endgültig von diesem Gerät entfernt.",
+  "backupSkippedDrafts": "Übersprungene Entwürfe nur auf diesem Gerät: {count}. Öffne „Notizsperre“, um sie wiederherzustellen oder zu verwerfen."
 }
