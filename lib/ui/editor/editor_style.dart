@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../theme/tokens.dart';
+import 'collapsible.dart' show blockGutter;
 import 'editor_commands.dart';
 import 'find_in_note.dart';
 import 'media_block.dart';
@@ -117,17 +118,11 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
     ),
     HeadingBlockKeys.type: HeadingBlockComponentBuilder(
       configuration: config.copyWith(
-        padding: (node) => EdgeInsets.only(
-          top: (node.attributes[HeadingBlockKeys.level] as int? ?? 1) == 1 ? 4 : 10,
-          bottom: 4,
-        ),
+        padding: (node) => _headingPadding(node.attributes[HeadingBlockKeys.level] as int? ?? 1),
         placeholderText: (node) => node.path.equals([0]) ? 'Title' : ' ',
       ),
-      textStyleBuilder: (level) => (switch (level) {
-        1 => NotesText.title1,
-        2 => NotesText.title2,
-        _ => NotesText.headline.copyWith(fontSize: 17),
-      }).copyWith(fontFamily: editor.editorStyle.textStyleConfiguration.text.fontFamily),
+      textStyleBuilder: (level) =>
+          _headingStyle(level, editor.editorStyle.textStyleConfiguration.text.fontFamily),
     ),
     TodoListBlockKeys.type: TodoListBlockComponentBuilder(
       configuration: config,
@@ -171,6 +166,130 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
       height: 1,
     ),
   };
+}
+
+EdgeInsets _headingPadding(int level) => EdgeInsets.only(top: level == 1 ? 4 : 10, bottom: 4);
+
+TextStyle _headingStyle(int level, String? font) => (switch (level) {
+  1 => NotesText.title1,
+  2 => NotesText.title2,
+  _ => NotesText.headline,
+}).copyWith(fontFamily: font);
+
+/// Paints a bounded, read-only excerpt while the editable document mounts.
+class NoteEntrancePreview extends StatelessWidget {
+  const NoteEntrancePreview({
+    super.key,
+    required this.note,
+    required this.scale,
+    required this.header,
+  });
+
+  final Note note;
+  final double scale;
+  final Widget header;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final root = note.document['document'];
+    final blocks = root is Map && root['children'] is List ? root['children'] as List : const [];
+    final lines = <Widget>[];
+    int? folded;
+    for (final block in blocks.take(24)) {
+      if (block is! Map || block['data'] is! Map) continue;
+      final data = block['data'] as Map;
+      final type = block['type'];
+      final level = type == HeadingBlockKeys.type
+          ? (switch (data[HeadingBlockKeys.level]) {
+              final int value => value,
+              _ => 1,
+            })
+          : null;
+      if (level != null && folded != null && level <= folded) folded = null;
+      if (folded != null) continue;
+      if (level != null && data[collapsedKey] == true) folded = level;
+      final delta = data['delta'];
+      if (delta is! List) continue;
+      final style = level != null
+          ? _headingStyle(level, note.font.family)
+          : NotesText.body.copyWith(
+              height: 1.35,
+              fontFamily: data['monostyled'] == true ? 'monospace' : note.font.family,
+              fontSize: data['monostyled'] == true ? 15 : null,
+            );
+      final text = Text(
+        _excerpt(delta),
+        style: style.copyWith(color: colors.label),
+        textScaler: TextScaler.linear(scale),
+        maxLines: 24,
+        overflow: TextOverflow.clip,
+      );
+      final padding = level == null
+          ? const EdgeInsets.symmetric(vertical: 3)
+          : _headingPadding(level);
+      lines.add(
+        Padding(
+          padding: padding.copyWith(left: blockGutter, right: 20),
+          child: type != TodoListBlockKeys.type
+              ? text
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _ChecklistCircle(
+                      checked: data[TodoListBlockKeys.checked] == true,
+                      onTap: null,
+                      colors: colors,
+                    ),
+                    Expanded(child: text),
+                  ],
+                ),
+        ),
+      );
+    }
+    return IgnorePointer(
+      child: ListView(
+        primary: false,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        children: [
+          header,
+          if (readPageCover(note.document) != null) const SizedBox(height: 162),
+          if (lines.isEmpty && note.title.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: blockGutter),
+              child: Text(
+                note.title,
+                style: _headingStyle(1, note.font.family).copyWith(color: colors.label),
+                textScaler: TextScaler.linear(scale),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            )
+          else
+            ...lines,
+        ],
+      ),
+    );
+  }
+
+  static String _excerpt(List delta) {
+    var remaining = 1024;
+    final buffer = StringBuffer();
+    for (final operation in delta.take(64)) {
+      if (operation is! Map || operation['insert'] is! String) continue;
+      final text = operation['insert'] as String;
+      if (text.length > remaining) {
+        buffer.write(text.substring(0, remaining));
+        break;
+      }
+      buffer.write(text);
+      remaining -= text.length;
+      if (remaining == 0) break;
+    }
+    return buffer.isEmpty ? ' ' : buffer.toString();
+  }
 }
 
 /// The bullet of a bulleted line: a dot that changes with the nesting level,

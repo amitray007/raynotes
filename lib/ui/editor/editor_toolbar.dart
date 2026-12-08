@@ -392,7 +392,7 @@ class IdleToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter / 2),
+      padding: const EdgeInsets.only(left: NotesMetrics.gutter / 2, right: 20),
       child: Row(
         children: [
           if (editable)

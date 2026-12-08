@@ -77,6 +77,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   bool _initialized = false;
   ModalRoute<dynamic>? _entrance;
   Completer<void>? _entranceReady;
+  StreamSubscription<Note?>? _entranceNotes;
+  Note? _entranceNote;
 
   /// Set while Find in Note is open.
   FindController? _find;
@@ -151,8 +153,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       if (mounted && step != _fontStep) setState(() => _fontStep = step);
     });
     _checkedSortChanges = _scope.store.watchCheckedSort().listen((value) => _checkedSort = value);
-    _stored = _scope.store
-        .watchNote(widget.noteId)
+    var notes = _scope.store.watchNote(widget.noteId);
+    if (_entranceReady != null) {
+      // Keep observing lock, trash and sync changes while asyncMap awaits the slide.
+      notes = notes.asBroadcastStream(onCancel: (subscription) => subscription.cancel());
+      _entranceNotes = notes.listen((note) {
+        if (!mounted) return;
+        final preview = note != null && note.visible && !note.locked ? note : null;
+        if (preview != _entranceNote) setState(() => _entranceNote = preview);
+      });
+    }
+    _stored = notes
         .asyncMap((note) async {
           if (_note == null) {
             await _openInitialNote(note);
@@ -291,6 +302,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   void _hideLockedEditor(Note note) {
+    _clearEntrancePreview();
     if (_editor == null && _note?.updatedAt == note.updatedAt) return;
     _rememberLockedDraft();
     _dirty = false;
@@ -322,6 +334,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// [document] is the decrypted text of a locked note.
   void _attach(Note note, {Map<String, Object?>? document}) {
+    _clearEntrancePreview();
     _detach();
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
@@ -351,6 +364,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       _dirty = false;
     });
     _updateChrome();
+  }
+
+  void _clearEntrancePreview() {
+    _entranceNotes?.cancel();
+    _entranceNotes = null;
+    _entranceNote = null;
   }
 
   void _detach() {
@@ -602,6 +621,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     WidgetsBinding.instance.removeObserver(this);
     _entrance?.animation?.removeStatusListener(_openAfterEntrance);
     _finishEntrance();
+    _clearEntrancePreview();
     _scope.locker.removeListener(_onLockChanged);
     _saveTimer?.cancel();
     unawaited(_discardEmptyOnExit());
@@ -650,8 +670,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final media = MediaQuery.of(context);
     final keyboard = media.viewInsets.bottom;
     final find = _find;
-    final scale = effectiveNoteScale(note?.textSize ?? NoteTextSize.standard, _fontStep);
-    final background = pageBackgroundColor(context, note?.pageBackground ?? PageBackground.none);
+    final preview = _entranceNote;
+    final displayed = note ?? preview;
+    final scale = effectiveNoteScale(displayed?.textSize ?? NoteTextSize.standard, _fontStep);
+    final background = pageBackgroundColor(
+      context,
+      displayed?.pageBackground ?? PageBackground.none,
+    );
     final page = Scaffold(
       backgroundColor: background,
       resizeToAvoidBottomInset: false,
@@ -659,6 +684,19 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           ? _LockedView(onBack: () => Navigator.of(context).maybePop(), onView: _viewLockedNote)
           : Stack(
               children: [
+                if (editor == null && preview != null)
+                  Positioned.fill(
+                    child: NoteEntrancePreview(
+                      note: preview,
+                      scale: scale,
+                      header: _DateLine(
+                        text: editorDate(preview.editedAt),
+                        readOnly: preview.readOnly,
+                        top: media.padding.top + 64,
+                        colors: colors,
+                      ),
+                    ),
+                  ),
                 if (editor != null && note != null)
                   Positioned.fill(
                     child: ListenableBuilder(
@@ -807,7 +845,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                                 : IgnorePointer(
                                     ignoring: note == null || editor == null,
                                     child: IdleToolbar(
-                                      editable: note?.readOnly != true,
+                                      editable: displayed?.readOnly != true,
                                       onChecklist: () => _startEditingThen(toggleChecklist),
                                       onAttach: (source) => _addAttachment(editor!, source),
                                       onCompose: () =>
@@ -1265,8 +1303,9 @@ class _TopBar extends StatelessWidget {
           child: IgnorePointer(
             ignoring: editor == null,
             child: GlassButtonGroup(
-              endInset: 0,
+              endInset: editing ? 0 : 8,
               children: [
+                if (!editing) const SizedBox(width: 4),
                 if (editing) ...[
                   BarIcon(
                     icon: NotesIcons.undo,
@@ -1281,7 +1320,10 @@ class _TopBar extends StatelessWidget {
                 ],
                 if (editor == null) ...[
                   BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: _ignoreTap),
-                  BarIcon(icon: NotesIcons.more, label: 'More', onPressed: _ignoreTap),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 4),
+                    child: BarIcon(icon: NotesIcons.more, label: 'More', onPressed: _ignoreTap),
+                  ),
                 ] else ...[
                   // Share As grows out of the share button, like the More menu.
                   ActionMenu<String>(
