@@ -61,7 +61,11 @@ Future<void> announceBackupSaved(BuildContext context, int omittedDrafts) async 
   if (omittedDrafts == 0) {
     showToast(context, context.l10n.backupSaved);
   } else {
-    await showNotice(context, title: context.l10n.backupSaved, message: backupDraftNotice(omittedDrafts));
+    await showNotice(
+      context,
+      title: context.l10n.backupSaved,
+      message: backupDraftNotice(omittedDrafts),
+    );
   }
 }
 
