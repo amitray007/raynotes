@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Scaffold;
 import 'package:local_auth/local_auth.dart';
 
 import '../data/preferences.dart';
@@ -151,9 +152,9 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                       onGenerateRoute: (_) => CupertinoPageRoute<void>(
                         builder: (_) {
                           final colors = NotesColors.of(context);
-                          return CupertinoPageScaffold(
+                          return Scaffold(
                             backgroundColor: colors.groupedBackground,
-                            child: SafeArea(
+                            body: SafeArea(
                               child: Center(
                                 child: SingleChildScrollView(
                                   child: PasscodeEntry(
