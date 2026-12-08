@@ -87,7 +87,9 @@ class _NotesPageState extends State<NotesPage> {
             physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
             slivers: [
               SliverToBoxAdapter(
-                child: SizedBox(height: padding.top + barTop + NotesMetrics.iconButton + widget.titleTopSpacing),
+                child: SizedBox(
+                  height: padding.top + barTop + NotesMetrics.iconButton + widget.titleTopSpacing,
+                ),
               ),
               SliverToBoxAdapter(
                 child: _LargeTitle(
