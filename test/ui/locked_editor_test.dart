@@ -88,6 +88,8 @@ void main() {
     final loader = find.descendant(of: screen, matching: find.byType(CupertinoActivityIndicator));
     expect(loader, findsNothing);
     expect(find.descendant(of: screen, matching: find.byType(IdleToolbar)), findsOneWidget);
+    chrome.first.onPressed!();
+    await tester.pump();
 
     final updatedAt = base.updatedAt + 100;
     final newer = base.copyWith(
@@ -120,6 +122,7 @@ void main() {
     await tester.pumpAndSettle();
     final state = tester.widget<AppFlowyEditor>(editor).editorState;
     expect(state.getNodeAtPath([0])!.delta!.toPlainText(), 'Current document');
+    expect(find.text('Copy as Markdown'), findsOneWidget);
     expect(loader, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });

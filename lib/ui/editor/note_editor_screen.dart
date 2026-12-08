@@ -789,6 +789,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                   ),
                 _TopFade(height: media.padding.top + 64, color: background),
                 Positioned(
+                  key: const ValueKey('note-editor-top-bar'),
                   top: media.padding.top + 8,
                   left: NotesMetrics.gutter,
                   right: NotesMetrics.gutter,
