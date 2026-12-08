@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy_editor/appflowy_editor.dart';
@@ -81,10 +82,7 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(title));
     await tester.pump(const Duration(milliseconds: 120));
     expect(pressedFill, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Pin Note'), findsNothing);
-    await gesture.up(timeStamp: const Duration(milliseconds: 500));
-    await tester.pump();
+    // Like iOS, the menu lifts and opens while the finger is still down.
     for (var frame = 0; frame < 32; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
       final shownTitles = title.evaluate().where(
@@ -98,6 +96,9 @@ void main() {
       );
       expect(shownTitles.length, lessThanOrEqualTo(1));
     }
+    await tester.pumpAndSettle();
+    expect(find.text('Pin Note'), findsOneWidget);
+    await gesture.up(timeStamp: const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
     expect(find.text('Pin Note'), findsOneWidget);
 
@@ -119,10 +120,21 @@ void main() {
   ) async {
     await _launch(tester);
     await _tap(tester, find.text('All Notes'));
-    final gesture = await tester.startGesture(tester.getCenter(find.text('Trip Budget')));
-    await tester.pump(const Duration(milliseconds: 700));
-    expect(find.text('Pin Note'), findsNothing);
-    await gesture.up(timeStamp: const Duration(milliseconds: 20));
+    final position = tester.getCenter(find.text('Trip Budget'));
+    final gesture = await tester.createGesture(pointer: 41);
+    await gesture.down(position);
+    // A stalled frame: the release is already queued when the lift deadline
+    // fires (this timer is due with it but runs right after it).
+    Timer(const Duration(milliseconds: 180), () {
+      tester.binding.handlePointerEvent(
+        PointerUpEvent(
+          pointer: 41,
+          position: position,
+          timeStamp: const Duration(milliseconds: 20),
+        ),
+      );
+    });
+    await tester.pump(const Duration(milliseconds: 180));
     await tester.pumpAndSettle();
     expect(find.byType(NoteEditorScreen), findsOneWidget);
     expect(find.text('Pin Note'), findsNothing);
@@ -246,7 +258,9 @@ void main() {
 
   testWidgets('a rejected locked note leaves a notice that opens recovery', (tester) async {
     Future<void> waitFor(Finder finder) async {
-      for (var frame = 0; frame < 30 && finder.evaluate().isEmpty; frame++) {
+      // Store streams and key derivation finish on real async time.
+      for (var frame = 0; frame < 100 && finder.evaluate().isEmpty; frame++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(finder, findsOneWidget);

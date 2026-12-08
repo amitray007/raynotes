@@ -277,7 +277,6 @@ class GlassContextMenu extends StatefulWidget {
     this.onOpened,
     this.onDismissed,
     this.longPressDuration = const Duration(milliseconds: 700),
-    this.commitLongPressOnRelease = false,
   });
 
   /// The widget that triggers the context menu.
@@ -356,10 +355,6 @@ class GlassContextMenu extends StatefulWidget {
   /// 27 context menu (the row lifts after ~200ms and the menu commits at ~700ms).
   final Duration longPressDuration;
 
-  /// Confirm a primary press with pointer timestamps on release. A queued
-  /// short tap can otherwise lose to a deadline after the UI thread stalls.
-  final bool commitLongPressOnRelease;
-
   @override
   State<GlassContextMenu> createState() => _GlassContextMenuState();
 }
@@ -368,28 +363,26 @@ class _ContextMenuLongPressRecognizer extends LongPressGestureRecognizer {
   _ContextMenuLongPressRecognizer({
     super.debugOwner,
     super.duration,
-    required this.commitOnRelease,
-    required this.pressDuration,
   });
 
-  final bool commitOnRelease;
-  final Duration pressDuration;
-  Duration? _downTime;
+  bool _released = false;
 
+  /// The deadline timer can run ahead of a pointer-up that is already queued
+  /// behind a stalled frame (browsers in particular run timers before input).
+  /// Wait one event-loop turn so a queued tap release wins over the lift.
   @override
   void didExceedDeadline() {
-    if (!commitOnRelease) super.didExceedDeadline();
+    Timer.run(() {
+      if (_released || state != GestureRecognizerState.possible) return;
+      super.didExceedDeadline();
+    });
   }
 
   @override
   void handlePrimaryPointer(PointerEvent event) {
-    if (event is PointerDownEvent) _downTime = event.timeStamp;
-    final downTime = _downTime;
-    if (commitOnRelease &&
-        event is PointerUpEvent &&
-        downTime != null &&
-        event.timeStamp - downTime >= pressDuration) {
-      super.didExceedDeadline();
+    if (event is PointerDownEvent) _released = false;
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _released = true;
     }
     super.handlePrimaryPointer(event);
   }
@@ -476,13 +469,11 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
           () => _ContextMenuLongPressRecognizer(
             duration: recognizerDuration,
             debugOwner: this,
-            commitOnRelease: widget.commitLongPressOnRelease,
-            pressDuration: widget.longPressDuration,
           ),
           (instance) {
             instance
               ..onLongPressStart = (_) {
-                _openContextMenu(isInteractive: !widget.commitLongPressOnRelease);
+                _openContextMenu(isInteractive: true);
               }
               ..onLongPressMoveUpdate = (details) {
                 if (_isRouteOpen && _routeStaticKey != null) {
@@ -491,8 +482,8 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
                 }
               }
               ..onLongPressEnd = (_) {
-                if (!widget.commitLongPressOnRelease && _isRouteOpen) {
-                  _routeStaticKey?.currentState?.endGlide();
+                if (_isRouteOpen && _routeStaticKey != null) {
+                  _routeStaticKey!.currentState?.endGlide();
                 }
               };
           },
@@ -548,7 +539,8 @@ Future<T?> showGlassContextMenu<T>({
     from: context,
     to: navigator.context,
   );
-  final capturedReduceMotion = GlassAccessibilityData.read(context).reduceMotion;
+  final capturedReduceMotion =
+      GlassAccessibilityData.read(context).reduceMotion;
   final rowStyle = DefaultTextStyle.of(context);
   final route = _GlassContextMenuRoute<T>(
     targetRect: targetRect,
@@ -1402,8 +1394,10 @@ class _GlassContextMenuRouteStaticState
               math.pow((1.0 - tCloseSec / 0.145).clamp(0.0, 1.0), 2).toDouble();
           // Fade through the card color so the enlarged preview title and
           // compact row title never draw on top of each other.
-          rowAlpha = hasCustomPreview ? ((u - 0.24) / 0.22).clamp(0.0, 1.0) : 1.0;
-          previewAlpha = hasCustomPreview ? (1.0 - u / 0.24).clamp(0.0, 1.0) : 0.0;
+          rowAlpha =
+              hasCustomPreview ? ((u - 0.24) / 0.22).clamp(0.0, 1.0) : 1.0;
+          previewAlpha =
+              hasCustomPreview ? (1.0 - u / 0.24).clamp(0.0, 1.0) : 0.0;
           rowScale = catchScale;
           previewScale = lerpDouble(
                 1.0,
@@ -1445,14 +1439,18 @@ class _GlassContextMenuRouteStaticState
           final double m = springOpen.clamp(0.0, 1.0);
           const fadeDuration = 0.090;
           final double rowFade = (tOpenSec / fadeDuration).clamp(0.0, 1.0);
-          final double previewFade = (tOpenSec / fadeDuration - 1.0).clamp(0.0, 1.0);
+          final double previewFade =
+              (tOpenSec / fadeDuration - 1.0).clamp(0.0, 1.0);
 
           cardRect = Rect.lerp(liftedRowRect, restingPreviewRect, springOpen)!;
           cardRadii = BorderRadius.lerp(rowRadii, previewRadii, m)!;
           shadowFactor = 1.0;
           // Fade through the card surface so the two titles never overlap.
-          rowAlpha = hasCustomPreview ? 1.0 - Curves.easeInOut.transform(rowFade) : 1.0;
-          previewAlpha = hasCustomPreview ? Curves.easeInOut.transform(previewFade) : 0.0;
+          rowAlpha = hasCustomPreview
+              ? 1.0 - Curves.easeInOut.transform(rowFade)
+              : 1.0;
+          previewAlpha =
+              hasCustomPreview ? Curves.easeInOut.transform(previewFade) : 0.0;
           rowScale =
               hasCustomPreview ? _kLiftScale : lerpDouble(_kLiftScale, 1.0, m)!;
           previewScale = lerpDouble(
@@ -1471,7 +1469,10 @@ class _GlassContextMenuRouteStaticState
         final Widget scrimLayer = GestureDetector(
           onTap: () => Navigator.of(context, rootNavigator: true).pop(),
           behavior: HitTestBehavior.opaque,
-          child: !opaque && !vectorPlatter && widget.backdropBlur > 0.0 && scrimAmount > 0.001
+          child: !opaque &&
+                  !vectorPlatter &&
+                  widget.backdropBlur > 0.0 &&
+                  scrimAmount > 0.001
               ? BackdropFilter(
                   filter: ImageFilter.blur(
                     sigmaX: widget.backdropBlur * scrimAmount,
