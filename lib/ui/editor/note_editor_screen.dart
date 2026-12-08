@@ -75,7 +75,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   final _attachmentView = ValueNotifier(AttachmentView.large);
   final _math = ValueNotifier<MathSuggestion?>(null);
   bool _initialized = false;
-  Animation<double>? _entrance;
+  ModalRoute<dynamic>? _entrance;
   Completer<void>? _entranceReady;
 
   /// Set while Find in Note is open.
@@ -100,11 +100,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       _initialized = true;
       _scope.locker.addListener(_onLockChanged);
       // A new note is empty and can open with its keyboard immediately.
-      final entrance = ModalRoute.of(context)?.animation;
-      if (!widget.isNew && entrance != null && !entrance.isCompleted) {
-        _entrance = entrance;
+      final route = ModalRoute.of(context);
+      if (!widget.isNew &&
+          route != null &&
+          (route.offstage || route.animation?.isCompleted == false)) {
+        _entrance = route;
         _entranceReady = Completer<void>();
-        entrance.addStatusListener(_openAfterEntrance);
+        route.animation?.addStatusListener(_openAfterEntrance);
+        // Hero layout can temporarily report a completed animation offstage.
+        WidgetsBinding.instance.addPostFrameCallback(_finishPaintedEntrance);
       }
       _load();
     }
@@ -114,11 +118,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (status != AnimationStatus.completed) return;
     // The store can deliver the note as the route enters. Build the document
     // model and mount editor blocks after the final slide frame has painted.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _entrance?.isCompleted == false) return;
-      _entrance?.removeStatusListener(_openAfterEntrance);
-      _finishEntrance();
-    });
+    WidgetsBinding.instance.addPostFrameCallback(_finishPaintedEntrance);
+  }
+
+  void _finishPaintedEntrance(Duration _) {
+    final route = _entrance;
+    if (!mounted || route == null || route.offstage || route.animation?.isCompleted == false) {
+      return;
+    }
+    route.animation?.removeStatusListener(_openAfterEntrance);
+    _entrance = null;
+    _finishEntrance();
   }
 
   void _finishEntrance() {
@@ -580,7 +590,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   void dispose() {
     _disposing = true;
     WidgetsBinding.instance.removeObserver(this);
-    _entrance?.removeStatusListener(_openAfterEntrance);
+    _entrance?.animation?.removeStatusListener(_openAfterEntrance);
     _finishEntrance();
     _scope.locker.removeListener(_onLockChanged);
     _saveTimer?.cancel();
