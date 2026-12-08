@@ -66,6 +66,7 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
 
     return lg.GlassMenu(
       autoAdjustToScreen: true,
+      revealContentWithPlatter: true,
       useRootOverlay: true,
       menuAlignment: widget.alignment,
       // Cover the group's tighter corner so its rim can't show around the menu.

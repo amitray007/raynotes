@@ -799,6 +799,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       builder: (context, editing, _) => _TopBar(
                         editing: editing && find == null,
                         hasNote: displayed != null,
+                        entrance: _entrance?.animation,
                         onBack: () => Navigator.of(context).maybePop(),
                         menuActions: displayed == null ? const [] : _menuActions(displayed),
                         headerActions: displayed == null ? const [] : _headerActions(displayed),
@@ -868,7 +869,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       builder: (_, canPop, child) => PopScope(
         canPop: canPop,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !canPop) unawaited(_leaveEditor());
+          if (didPop || canPop) return;
+          // An anchored menu adds local history to this route. Let Back
+          // consume that entry before the dirty-editor exit guard runs.
+          if (ModalRoute.of(context)?.willHandlePopInternally == true) {
+            Navigator.of(context).pop();
+          } else {
+            unawaited(_leaveEditor());
+          }
         },
         child: child!,
       ),
@@ -1276,6 +1284,7 @@ class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.editing,
     required this.hasNote,
+    required this.entrance,
     required this.onBack,
     required this.menuActions,
     required this.headerActions,
@@ -1285,6 +1294,7 @@ class _TopBar extends StatelessWidget {
 
   final bool editing;
   final bool hasNote;
+  final Animation<double>? entrance;
   final VoidCallback onBack;
   final List<MenuAction<String>> menuActions;
   final List<MenuAction<String>> headerActions;
@@ -1294,6 +1304,39 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final edge = ShapeDecoration(shape: StadiumBorder(side: editorOverlayBorder(context)));
+    final actions = DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: edge,
+      child: GlassButtonGroup(
+        endInset: 8,
+        children: [
+          const SizedBox(width: 4),
+          ActionMenu<String>(
+            border: editorOverlayBorder(context),
+            surfaceColor: editorOverlayColor(context),
+            actions: _shareActions,
+            onSelected: onMenuChoice,
+            builder: (context, open) =>
+                BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: hasNote ? open : null),
+          ),
+          ActionMenu<String>(
+            border: editorOverlayBorder(context),
+            surfaceColor: editorOverlayColor(context),
+            actions: menuActions,
+            header: headerActions,
+            onSelected: onMenuChoice,
+            builder: (context, open) => Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: BarIcon(
+                icon: NotesIcons.more,
+                label: 'More',
+                onPressed: hasNote ? open : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return Row(
       children: [
         DecoratedBox(
@@ -1302,41 +1345,21 @@ class _TopBar extends StatelessWidget {
           child: GlassIconButton(icon: NotesIcons.back, label: 'Back', onPressed: onBack),
         ),
         const Spacer(),
-        DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: edge,
-          child: GlassButtonGroup(
-            endInset: 8,
-            children: [
-              const SizedBox(width: 4),
-              ActionMenu<String>(
-                border: editorOverlayBorder(context),
-                surfaceColor: editorOverlayColor(context),
-                actions: _shareActions,
-                onSelected: onMenuChoice,
-                builder: (context, open) => BarIcon(
-                  icon: NotesIcons.share,
-                  label: 'Share',
-                  onPressed: hasNote ? open : null,
-                ),
-              ),
-              ActionMenu<String>(
-                border: editorOverlayBorder(context),
-                surfaceColor: editorOverlayColor(context),
-                actions: menuActions,
-                header: headerActions,
-                onSelected: onMenuChoice,
-                builder: (context, open) => Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 4),
-                  child: BarIcon(
-                    icon: NotesIcons.more,
-                    label: 'More',
-                    onPressed: hasNote ? open : null,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        AnimatedBuilder(
+          animation: entrance ?? kAlwaysCompleteAnimation,
+          child: actions,
+          builder: (context, child) {
+            // Match the Cupertino route's slide and give the trailing
+            // capsule a short entrance from the same edge of the viewport.
+            final progress = entrance?.value ?? 1.0;
+            final remaining = 1 - Curves.fastEaseInToSlowEaseOut.transform(progress);
+            final width = MediaQuery.sizeOf(context).width;
+            final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+            return Transform.translate(
+              offset: Offset(direction * (NotesMetrics.iconButton - width) * remaining, 0),
+              child: child,
+            );
+          },
         ),
         if (editing) ...[
           const SizedBox(width: 8),

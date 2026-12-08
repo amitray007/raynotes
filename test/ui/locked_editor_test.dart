@@ -60,6 +60,7 @@ void main() {
     addTearDown(locker.dispose);
     final (store, base) = (await tester.runAsync(() async {
       final store = await memoryStore('editor-entrance');
+      await store.setAutoSave(false);
       final note = await store.createNote(
         document: noteDocumentFromLines(['Old document', 'Body during entry']),
       );
@@ -78,9 +79,11 @@ void main() {
     expect(editor, findsNothing);
     expect(find.text('Old document'), findsOneWidget);
     expect(find.text('Body during entry'), findsOneWidget);
-    final chrome = tester.widgetList<BarIcon>(
-      find.descendant(of: screen, matching: find.byType(BarIcon)),
-    );
+    final buttons = find.descendant(of: screen, matching: find.byType(BarIcon));
+    final chrome = tester.widgetList<BarIcon>(buttons);
+    final viewWidth = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(tester.getRect(buttons.first).left, greaterThan(0));
+    expect(tester.getRect(buttons.last).right, lessThanOrEqualTo(viewWidth));
     expect(chrome.where((icon) => icon.onPressed != null).map((icon) => icon.label), [
       'Share',
       'More',
@@ -124,6 +127,14 @@ void main() {
     expect(state.getNodeAtPath([0])!.delta!.toPlainText(), 'Current document');
     expect(find.text('Copy as Markdown'), findsOneWidget);
     expect(loader, findsNothing);
+    await state.apply(state.transaction..insertText(state.getNodeAtPath([0])!, 0, 'Unsent '));
+    await tester.pump();
+    expect(find.text('Unsent Current document', findRichText: true), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Copy as Markdown'), findsNothing);
+    expect(editor, findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

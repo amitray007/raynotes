@@ -175,7 +175,7 @@ class _NoteRowState extends State<NoteRow> {
       child: ValueListenableBuilder(
         valueListenable: _pressed,
         builder: (context, pressed, child) => AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: pressed ? Duration.zero : const Duration(milliseconds: 150),
           height: _rowHeight,
           color: pressed ? colors.cellPressed : colors.cell,
           padding: EdgeInsets.fromLTRB(selecting ? 16 : 28, 0, 20, 0),

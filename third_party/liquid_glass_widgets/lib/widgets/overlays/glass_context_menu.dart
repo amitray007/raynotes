@@ -504,7 +504,7 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
 
 /// Displays an iOS-style liquid glass context menu attached to a target rectangle.
 ///
-/// Returns a [Future] that resolves when the context menu is dismissed.
+/// Returns a [Future] that resolves after the context menu has closed.
 Future<T?> showGlassContextMenu<T>({
   required BuildContext context,
   required Rect targetRect,
@@ -526,7 +526,7 @@ Future<T?> showGlassContextMenu<T>({
   GlobalKey? routeStaticKey,
   bool isInteractive = false,
   Duration commitDuration = const Duration(milliseconds: 520),
-}) {
+}) async {
   assert(actions.isNotEmpty, 'Context menu actions must not be empty.');
   final navigator = Navigator.of(context, rootNavigator: true);
   final capturedThemes = CapturedModalThemes.capture(
@@ -534,31 +534,46 @@ Future<T?> showGlassContextMenu<T>({
     to: navigator.context,
   );
   final capturedReduceMotion = GlassAccessibilityData.read(context).reduceMotion;
-  return navigator.push<T>(
-    _GlassContextMenuRoute<T>(
-      targetRect: targetRect,
-      actions: actions,
-      previewBuilder: previewBuilder,
-      previewChild: previewChild,
-      borderRadius: borderRadius,
-      previewBorderRadius: previewBorderRadius,
-      rowBorderRadius: rowBorderRadius,
-      rowCorners: rowCorners,
-      originSlotColor: originSlotColor,
-      backgroundColor: backgroundColor,
-      glassSettings: settings,
-      quality: quality,
-      backdropBlur: backdropBlur,
-      scrimColor: barrierColor,
-      menuWidth: menuWidth,
-      enableHaptics: enableHaptics,
-      routeStaticKey: routeStaticKey,
-      isInteractive: isInteractive,
-      commitDuration: commitDuration,
-      capturedThemes: capturedThemes,
-      capturedReduceMotion: capturedReduceMotion,
-    ),
+  final rowStyle = DefaultTextStyle.of(context);
+  final route = _GlassContextMenuRoute<T>(
+    targetRect: targetRect,
+    actions: actions,
+    previewBuilder: previewBuilder,
+    // The route leaves the source Material and any local text-style override.
+    previewChild: previewChild == null
+        ? null
+        : DefaultTextStyle(
+            style: rowStyle.style,
+            textAlign: rowStyle.textAlign,
+            softWrap: rowStyle.softWrap,
+            overflow: rowStyle.overflow,
+            maxLines: rowStyle.maxLines,
+            textWidthBasis: rowStyle.textWidthBasis,
+            textHeightBehavior: rowStyle.textHeightBehavior,
+            child: previewChild,
+          ),
+    borderRadius: borderRadius,
+    previewBorderRadius: previewBorderRadius,
+    rowBorderRadius: rowBorderRadius,
+    rowCorners: rowCorners,
+    originSlotColor: originSlotColor,
+    backgroundColor: backgroundColor,
+    glassSettings: settings,
+    quality: quality,
+    backdropBlur: backdropBlur,
+    scrimColor: barrierColor,
+    menuWidth: menuWidth,
+    enableHaptics: enableHaptics,
+    routeStaticKey: routeStaticKey,
+    isInteractive: isInteractive,
+    commitDuration: commitDuration,
+    capturedThemes: capturedThemes,
+    capturedReduceMotion: capturedReduceMotion,
   );
+  final result = await navigator.push<T>(route);
+  // Keep the source row hidden until the returning overlay leaves the screen.
+  await route.completed;
+  return result;
 }
 
 /// Fraction of the non-interactive route timeline occupied by the row "lift"
@@ -1327,7 +1342,9 @@ class _GlassContextMenuRouteStaticState
             platterScale = 1.0;
             scrimAmount = 1.0;
           }
-        } else if (dismissing) {
+        } else if (dismissing &&
+            (widget.route?.dismissStartValue ?? 1.0) >= 1.0) {
+          // A partial open follows its existing geometry backwards.
           // Authentic iOS 27 spring dismissal:
           // - Platter scales 1.0 -> 0.20 (ω0 = 18.0, ζ = 0.86) into the
           //   preview/trigger center with content opacity tracking
@@ -1368,8 +1385,10 @@ class _GlassContextMenuRouteStaticState
           cardRadii = BorderRadius.lerp(previewRadii, rowRadii, u)!;
           shadowFactor =
               math.pow((1.0 - tCloseSec / 0.145).clamp(0.0, 1.0), 2).toDouble();
-          rowAlpha = hasCustomPreview ? u : 1.0;
-          previewAlpha = hasCustomPreview ? 1.0 - u : 0.0;
+          // Fade through the card color so the enlarged preview title and
+          // compact row title never draw on top of each other.
+          rowAlpha = hasCustomPreview ? ((u - 0.24) / 0.22).clamp(0.0, 1.0) : 1.0;
+          previewAlpha = hasCustomPreview ? (1.0 - u / 0.24).clamp(0.0, 1.0) : 0.0;
           rowScale = catchScale;
           previewScale = lerpDouble(
                 1.0,
@@ -1513,8 +1532,7 @@ class _GlassContextMenuRouteStaticState
                 ),
               ),
 
-            // 4. Hero morphing card: the row layer fades out while the preview
-            // layer fades in, each carrying its own opaque background.
+            // 4. The card surface stays opaque as its contents change.
             Positioned.fromRect(
               rect: cardRect,
               child: GestureDetector(
@@ -1527,14 +1545,14 @@ class _GlassContextMenuRouteStaticState
                   ),
                   child: ClipRSuperellipse(
                     borderRadius: cardRadii,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (widget.previewChild != null && rowAlpha > 0.0)
-                          Opacity(
-                            opacity: rowAlpha,
-                            child: ColoredBox(
-                              color: cardColor,
+                    child: ColoredBox(
+                      color: cardColor,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (widget.previewChild != null && rowAlpha > 0.0)
+                            Opacity(
+                              opacity: rowAlpha,
                               child: Transform.scale(
                                 scale: rowScale,
                                 child: OverflowBox(
@@ -1547,12 +1565,9 @@ class _GlassContextMenuRouteStaticState
                                 ),
                               ),
                             ),
-                          ),
-                        if (previewAlpha > 0.0)
-                          Opacity(
-                            opacity: previewAlpha,
-                            child: ColoredBox(
-                              color: cardColor,
+                          if (previewAlpha > 0.0)
+                            Opacity(
+                              opacity: previewAlpha,
                               child: Transform.scale(
                                 scale: previewScale,
                                 child: OverflowBox(
@@ -1565,8 +1580,8 @@ class _GlassContextMenuRouteStaticState
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

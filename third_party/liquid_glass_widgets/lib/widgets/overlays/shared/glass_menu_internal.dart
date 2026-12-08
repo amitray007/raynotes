@@ -235,9 +235,33 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
   }
 
   List<ModalRoute<dynamic>> _routes = const <ModalRoute<dynamic>>[];
+  LocalHistoryEntry? _backEntry;
+
+  void _registerBackEntry() {
+    if (!widget.showDismissBarrier || _backEntry != null || _routes.isEmpty) {
+      return;
+    }
+    final entry = LocalHistoryEntry(
+      impliesAppBarDismissal: false,
+      onRemove: () {
+        if (_backEntry == null) return;
+        _backEntry = null;
+        _closeMenu();
+      },
+    );
+    _backEntry = entry;
+    _routes.first.addLocalHistoryEntry(entry);
+  }
+
+  void _removeBackEntry() {
+    final entry = _backEntry;
+    _backEntry = null;
+    entry?.remove();
+  }
 
   @override
   void dispose() {
+    _removeBackEntry();
     _removeRouteListeners();
     _routes = const [];
     widget.controller?._detach(this);
@@ -340,6 +364,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
       });
       return;
     }
+    _removeBackEntry();
     final wasClosing = _morphController.isClosing;
     if (_overlayController.isShowing) {
       _overlayController.hide();
@@ -867,6 +892,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     if (!_overlayController.isShowing) {
       _overlayController.show();
     }
+    _registerBackEntry();
     // GlassMorphController.open() uses 0.0 velocity — spring starts from rest
     // for a clean, smooth teardrop expansion with no artificial kick.
     _morphController.open();
@@ -1622,6 +1648,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
 
   void _closeMenu() {
     if (!_overlayController.isShowing || _morphController.isClosing) return;
+    _removeBackEntry();
     final bool hasPrevPlatter = _morphController.isShowing &&
         _lastPlatterRect != null &&
         _morphController.value > 0.005 &&
@@ -2357,8 +2384,11 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     final containerScale = state.containerScale;
 
     final double menuWidth = widget.menuWidth.toDouble();
-    final double contentScale =
-        menuWidth > 0.0 ? (currentWidth / menuWidth).clamp(0.20, 1.0) : 1.0;
+    final double widthScale = menuWidth > 0.0 ? currentWidth / menuWidth : 1.0;
+    final double bodyHeight = _targetBodyHeight();
+    final double contentScale = widget.revealContentWithPlatter && bodyHeight > 0
+        ? math.min(widthScale, currentHeight / bodyHeight).clamp(0.0, 1.0)
+        : widthScale.clamp(0.20, 1.0);
     // Note: On Impeller (GlassQuality.premium, useOwnLayer: false), grouped SDF
     // shapes inside AdaptiveLiquidGlassLayer remain 100% opaque until
     // !state.isPlatterActive (uShapeData[] has no per-shape opacity).
@@ -2386,7 +2416,9 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
             ),
           )
         : state.contentOpacity;
-    final double contentOpacityNow = _morphController.isClosing
+    final double contentOpacityNow = widget.revealContentWithPlatter
+        ? platterGlassOpacity
+        : _morphController.isClosing
         ? (state.contentOpacity * _closeStartContentOpacity).clamp(0.0, 1.0)
         : (_reopenStartContentOpacity != null
             ? lerpDouble(

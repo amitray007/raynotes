@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
@@ -7,6 +8,7 @@ import 'package:raynotes/data/store.dart';
 import 'package:raynotes/sync/sync_engine.dart';
 import 'package:raynotes/theme/tokens.dart';
 import 'package:raynotes/ui/folders_screen.dart';
+import 'package:raynotes/ui/notes_screen.dart';
 import 'package:raynotes/ui/widgets/inset_group.dart';
 import 'package:sembast/sembast_memory.dart';
 
@@ -71,6 +73,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Move Folder'), findsOneWidget);
     expect(find.text('All Folders').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('touch and mouse holds open folder actions and Back closes one layer', (
+    tester,
+  ) async {
+    final locker = NoteLocker();
+    final sync = SyncEngine(store);
+    addTearDown(locker.dispose);
+    addTearDown(sync.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        store: store,
+        sync: sync,
+        locker: locker,
+        child: MaterialApp(
+          theme: notesTheme(Brightness.light),
+          builder: (context, child) =>
+              lg.GlassAccessibilityScope(reduceTransparency: true, child: child!),
+          home: const FoldersScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> hold(String name, PointerDeviceKind kind) async {
+      final gesture = await tester.startGesture(tester.getCenter(find.text(name)), kind: kind);
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pump(const Duration(milliseconds: 300));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+      await hold('Notes', kind);
+      expect(find.text('New Note').hitTestable(), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('New Note'), findsNothing);
+      expect(find.text('All Folders').hitTestable(), findsOneWidget);
+    }
+
+    await hold('Project', PointerDeviceKind.mouse);
+    await tester.tap(find.text('Edit Folder').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Folder').hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Folder'), findsNothing);
+    expect(find.text('All Folders').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('Notes'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NotesScreen), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -7,6 +7,55 @@ import 'package:raynotes/ui/widgets/action_menu.dart';
 import 'package:raynotes/ui/widgets/dialogs.dart';
 
 void main() {
+  testWidgets('Back closes the anchored platter and leaves its page in place', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: notesTheme(Brightness.light),
+        builder: (context, child) =>
+            lg.GlassAccessibilityScope(reduceTransparency: true, child: child!),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => Scaffold(
+                    body: Align(
+                      alignment: Alignment.topRight,
+                      child: ActionMenu(
+                        actions: const [MenuAction('Sort', 'Sort By')],
+                        onSelected: (_) {},
+                        builder: (context, open) =>
+                            TextButton(onPressed: open, child: const Text('More')),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              child: const Text('Folders'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Folders'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('More'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('Sort By'), findsOneWidget);
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Sort By'), findsNothing);
+    expect(find.text('More'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Folders'), findsOneWidget);
+    expect(find.text('More'), findsNothing);
+  });
+
   testWidgets('full-width action rows keep their highlight inside the platter', (tester) async {
     String? selected;
     var pageBuilds = 0;

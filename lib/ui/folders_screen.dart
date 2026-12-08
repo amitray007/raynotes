@@ -13,6 +13,7 @@ import '../data/store.dart';
 import '../theme/tokens.dart';
 import 'folder_editor.dart';
 import 'folder_move.dart';
+import 'note_actions.dart';
 import 'notes_screen.dart';
 import 'settings_screen.dart';
 import 'widgets/action_menu.dart';
@@ -563,8 +564,9 @@ class _FolderTile extends StatelessWidget {
         ],
       ),
     );
-    if (locked) return editing ? Opacity(opacity: 0.4, child: IgnorePointer(child: row)) : row;
-    if (editing) return row;
+    if (editing) {
+      return locked ? Opacity(opacity: 0.4, child: IgnorePointer(child: row)) : row;
+    }
     final preview = lg.GlassContextMenu(
       longPressDuration: const Duration(milliseconds: 450),
       originSlotColor: colors.groupedBackground,
@@ -573,17 +575,26 @@ class _FolderTile extends StatelessWidget {
       barrierColor: colors.previewScrim,
       previewBorderRadius: NotesMetrics.groupRadius,
       previewBuilder: (context) => _FolderPreview(folder: folder, count: count),
-      actions: [
-        for (final action in actions)
-          lg.GlassContextMenuAction(
-            icon: Icon(action.icon),
-            isDestructive: action.destructive,
-            onPressed: () => onAction(action.value),
-            child: Text(action.label),
-          ),
-      ],
+      actions: locked
+          ? [
+              lg.GlassContextMenuAction(
+                icon: const Icon(NotesIcons.compose),
+                onPressed: () => createAndOpenNote(context, folderId: folder.id),
+                child: const Text('New Note'),
+              ),
+            ]
+          : [
+              for (final action in actions)
+                lg.GlassContextMenuAction(
+                  icon: Icon(action.icon),
+                  isDestructive: action.destructive,
+                  onPressed: () => onAction(action.value),
+                  child: Text(action.label),
+                ),
+            ],
       child: row,
     );
+    if (locked) return preview;
     return SwipeRow(
       key: ValueKey('swipe-${folder.id}'),
       endActionPane: ActionPane(

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_editor/src/flutter/overlay.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart' hide Overlay, OverlayEntry;
 import 'package:provider/provider.dart';
 
@@ -265,7 +266,7 @@ class AppFlowyEditor extends StatefulWidget {
 }
 
 class _AppFlowyEditorState extends State<AppFlowyEditor> {
-  Widget? services;
+  late final OverlayEntry _documentEntry = OverlayEntry(builder: _buildServices);
 
   EditorState get editorState => widget.editorState;
 
@@ -297,6 +298,8 @@ class _AppFlowyEditorState extends State<AppFlowyEditor> {
       editorScrollController.dispose();
     }
 
+    _documentEntry.remove();
+    _documentEntry.dispose();
     super.dispose();
   }
 
@@ -306,7 +309,8 @@ class _AppFlowyEditorState extends State<AppFlowyEditor> {
 
     _updateValues();
 
-    if (editorState.service != oldWidget.editorState.service) {
+    if (editorState.service != oldWidget.editorState.service ||
+        !mapEquals(widget.blockComponentBuilders, oldWidget.blockComponentBuilders)) {
       editorState.renderer = _renderer;
     }
 
@@ -318,23 +322,19 @@ class _AppFlowyEditorState extends State<AppFlowyEditor> {
           );
     }
 
-    services = null;
+    // Initial overlay entries are mounted once. Refresh the document in place
+    // so the editor keeps its selection and scroll state on a theme change.
+    _documentEntry.markNeedsBuild();
   }
 
   @override
   Widget build(BuildContext context) {
-    services ??= _buildServices(context);
-
     return Provider.value(
       value: editorState,
       child: FocusScope(
         child: Overlay(
           clipBehavior: Clip.none,
-          initialEntries: [
-            OverlayEntry(
-              builder: (context) => services!,
-            ),
-          ],
+          initialEntries: [_documentEntry],
         ),
       ),
     );

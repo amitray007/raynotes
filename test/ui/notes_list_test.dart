@@ -11,6 +11,7 @@ import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/data/sync_record.dart';
 import 'package:raynotes/sync/sync_engine.dart';
+import 'package:raynotes/theme/tokens.dart';
 import 'package:raynotes/ui/note_sharing.dart';
 import 'package:raynotes/ui/search_screen.dart';
 import 'package:raynotes/ui/widgets/glass.dart';
@@ -50,6 +51,53 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('a held note highlights and keeps its row text style through lift and Back', (
+    tester,
+  ) async {
+    await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    final title = find.text('Trip Budget');
+    final row = find.ancestor(of: title, matching: find.byType(NoteRow));
+    final color = NotesColors.of(tester.element(row));
+    final pressedFill = find.descendant(
+      of: row,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox && widget.decoration == BoxDecoration(color: color.cellPressed),
+      ),
+    );
+    Iterable<TextStyle?> titleStyles() => tester
+        .widgetList<RichText>(
+          find.byWidgetPredicate(
+            (widget) => widget is RichText && widget.text.toPlainText() == 'Trip Budget',
+          ),
+        )
+        .map((text) => text.text.style);
+
+    final resting = titleStyles().single;
+    final gesture = await tester.startGesture(tester.getCenter(title));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(pressedFill, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(titleStyles(), [resting, resting]);
+    await tester.pump(const Duration(milliseconds: 300));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('Pin Note'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    for (var frame = 0; frame < 28; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      // Always exactly one overlay title. The source row stays hidden.
+      expect(titleStyles().length, lessThanOrEqualTo(2));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Pin Note'), findsNothing);
+    expect(title.hitTestable(), findsOneWidget);
+    expect(titleStyles(), [resting]);
+  });
+
   testWidgets('a rejected locked note leaves a notice that opens recovery', (tester) async {
     final store = await _launch(tester);
     await _tap(tester, find.text('All Notes'));

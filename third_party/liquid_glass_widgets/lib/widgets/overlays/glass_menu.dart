@@ -297,6 +297,9 @@ class GlassMenu extends StatefulWidget {
   /// everything and swallows all input. Pairs with [controller]-driven open/close.
   final bool showDismissBarrier;
 
+  /// Scales and fades the rows together with the platter during the morph.
+  final bool revealContentWithPlatter;
+
   /// Whether the open/close morph blooms from a zero-size point at the trigger
   /// center instead of from a glass blob the size of the trigger. Defaults to
   /// `false` (the menu spawns as a small rounded "metaball" matching the trigger
@@ -413,6 +416,7 @@ class GlassMenu extends StatefulWidget {
     this.onClose,
     this.controller,
     this.showDismissBarrier = true,
+    this.revealContentWithPlatter = false,
     this.morphFromZero = false,
     this.platformViewBackdrop = false,
     this.morphSpeed = MorphSpeed.normal,
