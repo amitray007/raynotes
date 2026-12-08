@@ -45,21 +45,101 @@ void main() {
     expect(await phone.pendingChanges(), isEmpty);
   }, skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a Worker' : false);
 
-  test('a password check reaches a device even with no locked notes', () async {
-    final run = const Uuid().v4();
-    final (phone, phoneSync) = await device('phone-lock-$run');
-    final (laptop, laptopSync) = await device('laptop-lock-$run');
-    final author = NoteLocker(iterations: 1);
-    final other = NoteLocker(iterations: 1);
-    addTearDown(author.dispose);
-    addTearDown(other.dispose);
-    expect(await author.configurePassword(phone, run), isTrue);
-    await phoneSync.syncNow();
-    expect(phoneSync.status.value.phase, SyncPhase.idle, reason: phoneSync.status.value.error);
-    await laptopSync.syncNow();
-    expect(await other.validatePassword(laptop, password: run), isTrue);
-    expect(await laptop.lockedNotes(), isEmpty);
-  }, skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a fresh Worker' : false);
+  test(
+    'concurrent offline passwords and stale edits stay recoverable through the Worker',
+    () async {
+      final run = const Uuid().v4();
+      final (phone, phoneSync) = await device('phone-lock-$run');
+      final (laptop, laptopSync) = await device('laptop-lock-$run');
+      final author = NoteLocker(iterations: 1);
+      final other = NoteLocker(iterations: 1);
+      addTearDown(author.dispose);
+      addTearDown(other.dispose);
+      expect(await author.configurePassword(phone, 'phone password'), isTrue);
+      expect(await other.configurePassword(laptop, 'laptop password'), isTrue);
+      final first = await phone.createNote(
+        document: noteDocumentFromLines(['Phone', 'Phone body']),
+      );
+      final second = await laptop.createNote(
+        document: noteDocumentFromLines(['Laptop', 'Laptop body']),
+      );
+      await author.lockNote(phone, first);
+      await other.lockNote(laptop, second);
+
+      await Future.wait([phoneSync.syncNow(), laptopSync.syncNow()]);
+      await Future.wait([phoneSync.syncNow(), laptopSync.syncNow()]);
+      expect(phoneSync.status.value.phase, SyncPhase.idle, reason: phoneSync.status.value.error);
+      expect(laptopSync.status.value.phase, SyncPhase.idle, reason: laptopSync.status.value.error);
+      final phoneLost = (await phone.lockRecoveries()).isNotEmpty;
+      final (
+        winner,
+        winnerSync,
+        activeLocker,
+        winningPassword,
+        original,
+        loser,
+        loserSync,
+        losingLocker,
+        losingPassword,
+      ) = phoneLost
+          ? (
+              laptop,
+              laptopSync,
+              other,
+              'laptop password',
+              second,
+              phone,
+              phoneSync,
+              author,
+              'phone password',
+            )
+          : (
+              phone,
+              phoneSync,
+              author,
+              'phone password',
+              first,
+              laptop,
+              laptopSync,
+              other,
+              'laptop password',
+            );
+      expect(await winner.lockRecoveries(), isEmpty);
+      final recovered = (await loser.lockRecoveries()).single;
+      expect((await winner.lockedNotes()).single.id, original.id);
+      expect((await loser.lockedNotes()).single.id, original.id);
+      expect(await winner.note(recovered.note.id), isNull);
+      expect(await losingLocker.validatePassword(loser, password: winningPassword), isTrue);
+      expect(await losingLocker.recoverLockedNote(loser, recovered, losingPassword), isTrue);
+      await loserSync.syncNow();
+      await winnerSync.syncNow();
+      expect(await winner.lockedNotes(), hasLength(2));
+
+      final stale = (await loser.note(original.id))!;
+      final staleKey = (await losingLocker.keyFor(stale.lock!))!;
+      expect(
+        await activeLocker.changePassword(winner, winningPassword, 'rotated'),
+        PasswordChange.changed,
+      );
+      await winnerSync.syncNow();
+      final rotated = (await winner.note(original.id))!;
+      final lateDraft = noteDocumentFromLines([original.title, 'Unsynced offline text']);
+      final edited = await loser.saveLocked(
+        stale.id,
+        await losingLocker.seal(lateDraft, staleKey),
+        original.title,
+        expected: stale,
+      );
+      expect(edited, isNotNull);
+      await loserSync.syncNow();
+      expect((await loser.note(original.id))!.lock, rotated.lock);
+      expect((await winner.note(original.id))!.lock, rotated.lock);
+      final staleRecovery = (await loser.lockRecoveries()).single;
+      expect(staleRecovery.note.lock, edited!.lock);
+      expect(await losingLocker.open(staleRecovery.note.lock!, staleKey), lateDraft);
+    },
+    skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a fresh Worker' : false,
+  );
 
   test('a wrong token is reported', () async {
     final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('bad'));

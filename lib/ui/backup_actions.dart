@@ -8,6 +8,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../app.dart';
 import '../data/backup.dart' deferred as backup;
+import '../data/note_lock.dart';
+import 'lock_ui.dart';
 import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
 
@@ -36,7 +38,6 @@ Future<void> exportBackup(BuildContext context) async {
 
 /// Picks a backup, asks, then merges it into the notes on this device.
 Future<void> importBackup(BuildContext context) async {
-  final scope = AppScope.of(context);
   final FilePickerResult? picked;
   try {
     picked = await FilePicker.platform.pickFiles(withData: true);
@@ -48,38 +49,70 @@ Future<void> importBackup(BuildContext context) async {
   }
   final bytes = picked?.files.firstOrNull?.bytes;
   if (bytes == null || !context.mounted) return;
-  if (!await confirmBackupMerge(context, action: 'Import')) return;
-  try {
-    await backup.loadLibrary();
-    final changed = await backup.restoreBackup(scope.store, utf8.decode(bytes));
-    scope.sync.noteLocalChange();
-    if (context.mounted) {
-      showToast(context, changed == 0 ? 'Already Up to Date' : 'Backup Imported');
-    }
-  } on DeferredLoadException {
-    if (context.mounted) showToast(context, 'Couldn’t Load Backup Import');
-  } on FormatException catch (e) {
-    if (context.mounted) await showNotice(context, title: 'Couldn’t Import', message: e.message);
-  }
+  await restoreBackupFrom(context, action: 'Import', read: () async => utf8.decode(bytes));
 }
 
-Future<bool> confirmBackupMerge(BuildContext context, {required String action}) async {
-  final result = await lg.GlassDialog.show<bool>(
+enum _RestoreMode { merge, copies }
+
+Future<void> restoreBackupFrom(
+  BuildContext context, {
+  required String action,
+  required Future<String> Function() read,
+}) async {
+  final scope = AppScope.of(context);
+  final mode = await lg.GlassDialog.show<_RestoreMode>(
     context: context,
     title: '$action Backup?',
-    message: 'This keeps the newest version of each note.',
+    message:
+        'Merge to keep the newest versions, or restore copies to recover older or deleted notes.',
     barrierDismissible: true,
     actions: [
       lg.GlassDialogAction(
         label: 'Cancel',
-        onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
+        onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
       ),
       lg.GlassDialogAction(
-        label: action,
+        label: 'Restore as New Notes',
+        onPressed: () => Navigator.of(context, rootNavigator: true).pop(_RestoreMode.copies),
+      ),
+      lg.GlassDialogAction(
+        label: 'Merge',
         isPrimary: true,
-        onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
+        onPressed: () => Navigator.of(context, rootNavigator: true).pop(_RestoreMode.merge),
       ),
     ],
   );
-  return result ?? false;
+  if (mode == null || !context.mounted) return;
+  try {
+    await backup.loadLibrary();
+    final changed = await backup.restoreBackup(
+      scope.store,
+      await read(),
+      asNew: mode == _RestoreMode.copies,
+      locker: scope.locker,
+      requestCurrentPassword: () async => context.mounted && await ensureNotesPassword(context),
+      requestBackupPassword: (note) async => context.mounted
+          ? promptForText(
+              context,
+              title: 'Backup Password',
+              message: 'Enter the password used to lock “${note.title}”.',
+              placeholder: 'Password',
+              confirmLabel: 'Restore',
+              secure: true,
+            )
+          : null,
+    );
+    scope.sync.noteLocalChange();
+    if (context.mounted) {
+      showToast(context, changed == 0 ? 'Already Up to Date' : 'Backup Restored');
+    }
+  } on BackupRestoreCancelled {
+    return;
+  } on DeferredLoadException {
+    if (context.mounted) showToast(context, 'Couldn’t Load Backup');
+  } on FormatException catch (e) {
+    if (context.mounted) await showNotice(context, title: 'Couldn’t Restore', message: e.message);
+  } catch (_) {
+    if (context.mounted) await showNotice(context, title: 'Couldn’t Restore Backup');
+  }
 }

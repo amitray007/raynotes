@@ -83,6 +83,7 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                     }
                   },
                 ),
+                ListRow(title: 'Recover Locked Notes', onTap: () => recoverLockedNotes(context)),
                 ListenableBuilder(
                   listenable: scope.locker,
                   builder: (_, child) => ListRow(

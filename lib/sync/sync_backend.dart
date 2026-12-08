@@ -23,13 +23,15 @@ class PullPage {
 }
 
 class PushResult {
-  const PushResult({required this.accepted, required this.newer});
+  const PushResult({required this.accepted, required this.newer, this.rejectedLocks = const {}});
 
   /// Records the server stored, with the `updatedAt` it stored.
   final List<({SyncKey key, int updatedAt})> accepted;
 
   /// Records where the server already held a newer version.
   final List<SyncRecord> newer;
+
+  final Set<SyncKey> rejectedLocks;
 }
 
 class SyncException implements Exception {

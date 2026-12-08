@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show compute;
 
 import 'models.dart';
 import 'note_content.dart';
+import 'note_lock.dart';
 import 'store.dart';
 
 const backupExtension = 'raynotes';
@@ -36,7 +37,14 @@ String _encodeBackup(({DateTime now, BackupRows rows}) input) => jsonEncode({
 
 /// Reads a backup and merges it into [store]: by id, the newer version wins.
 /// Returns how many records changed. Throws a [FormatException] when [text] is not a Raynotes backup.
-Future<int> restoreBackup(NotesStore store, String text) async {
+Future<int> restoreBackup(
+  NotesStore store,
+  String text, {
+  bool asNew = false,
+  NoteLocker? locker,
+  Future<bool> Function()? requestCurrentPassword,
+  Future<String?> Function(Note note)? requestBackupPassword,
+}) async {
   final Object? json;
   try {
     json = jsonDecode(text);
@@ -62,7 +70,26 @@ Future<int> restoreBackup(NotesStore store, String text) async {
     throw const FormatException('This backup is damaged.');
   }
   final settings = (json['settings'] as Map?)?.cast<String, Object?>() ?? const {};
-  return store.mergeBackup(folders: folders, notes: notes, settings: settings);
+  final candidates = await store.backupCandidates(notes, asNew: asNew);
+  if (!candidates.any((note) => note.locked)) {
+    return store.mergeBackup(folders: folders, notes: candidates, settings: settings, asNew: asNew);
+  }
+  if (locker == null) {
+    throw const FormatException('Unlock Notes to restore a backup containing locked notes.');
+  }
+  final verified = await locker.prepareBackupLocks(
+    store,
+    candidates,
+    requestCurrentPassword: requestCurrentPassword,
+    requestBackupPassword: requestBackupPassword,
+  );
+  return store.mergeBackup(
+    folders: folders,
+    notes: verified.notes,
+    settings: settings,
+    asNew: asNew,
+    verifiedPassword: verified.password,
+  );
 }
 
 typedef NoteStorage = ({String id, String title, int bytes, int editedAt, bool inTrash});

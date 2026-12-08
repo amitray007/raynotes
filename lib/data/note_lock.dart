@@ -20,6 +20,10 @@ class NoteKey {
 
 enum PasswordChange { changed, wrongPassword, mixedPasswords, conflict }
 
+class BackupRestoreCancelled implements Exception {
+  const BackupRestoreCancelled();
+}
+
 /// Encrypts locked notes with one notes password, as Notes does.
 ///
 /// A locked note keeps an envelope: AES-256-GCM over the note's document,
@@ -201,6 +205,96 @@ class NoteLocker extends ChangeNotifier {
       expectedPassword: expectedPassword,
     );
     return note == null ? null : (note: note, key: key);
+  }
+
+  Future<Note?> recoverDraft(NotesStore store, Note base, Map<String, Object?> document) async {
+    if (!await validatePassword(store)) return null;
+    final password = _verifiedPassword;
+    if (password == null) return null;
+    final session = _session;
+    final envelope = await seal(document, await newKey());
+    if (session != _session) return null;
+    return store.saveRecoveredDraft(base, document, envelope: envelope, expectedPassword: password);
+  }
+
+  Future<bool> recoverLockedNote(
+    NotesStore store,
+    LockRecovery recovery,
+    String previousPassword,
+  ) async {
+    if (!await validatePassword(store)) return false;
+    final password = _verifiedPassword;
+    if (password == null) return false;
+    final session = _session;
+    final document = await _decrypt(recovery.note.lock!, previousPassword);
+    if (document == null || session != _session) return false;
+    final envelope = await seal(document, await newKey());
+    if (session != _session) return false;
+    return store.restoreLockedRecovery(
+      recovery,
+      envelope: envelope,
+      title: readNoteText(document).title,
+      password: password,
+    );
+  }
+
+  Future<({List<Note> notes, NotePasswordState password})> prepareBackupLocks(
+    NotesStore store,
+    Iterable<Note> notes, {
+    Future<bool> Function()? requestCurrentPassword,
+    Future<String?> Function(Note note)? requestBackupPassword,
+  }) async {
+    if (!await validatePassword(store)) {
+      if (requestCurrentPassword == null) {
+        throw const FormatException('Enter the current Notes password to restore locked notes.');
+      }
+      if (!await requestCurrentPassword()) throw const BackupRestoreCancelled();
+    }
+    final state = _verifiedPassword;
+    final currentPassword = _password;
+    final revision = state == null ? null : passwordRevision(state);
+    if (state == null || currentPassword == null || revision == null) {
+      throw const FormatException('The Notes password changed. Try restoring again.');
+    }
+    final session = _session;
+    final restored = <Note>[];
+    String? previousPassword;
+    for (final note in notes) {
+      if (!note.locked) {
+        restored.add(note);
+        continue;
+      }
+      final lock = note.lock!;
+      var document = await _decrypt(lock, currentPassword);
+      if (document == null && previousPassword != null) {
+        document = await _decrypt(lock, previousPassword);
+      }
+      if (document == null) {
+        if (requestBackupPassword == null) {
+          throw const FormatException('Enter the backup password to restore locked notes.');
+        }
+        previousPassword = await requestBackupPassword(note);
+        if (previousPassword == null) throw const BackupRestoreCancelled();
+        document = await _decrypt(lock, previousPassword);
+        if (document == null) throw const FormatException('The backup password is wrong.');
+      }
+      final title = readNoteText(document).title;
+      final envelope = await seal(document, await _freshKey(currentPassword));
+      restored.add(
+        note.copyWith(
+          lock: () => {...envelope, lockRevisionKey: revision},
+          document: noteDocumentFromLines([title]),
+          title: title,
+          preview: '',
+          plainText: title,
+          tags: const [],
+        ),
+      );
+    }
+    if (session != _session) {
+      throw const FormatException('The Notes password changed. Try restoring again.');
+    }
+    return (notes: restored, password: state);
   }
 
   Future<Map<String, Object?>?> _decrypt(Map<String, Object?> envelope, String password) async =>

@@ -194,14 +194,8 @@ class _RestorePageState extends State<_RestorePage> {
 
   Future<void> _restore(LocalBackup file) async {
     setState(() => _restoring = true);
-    final sync = AppScope.of(context).sync;
     try {
-      if (!await confirmBackupMerge(context, action: 'Restore') || !mounted) return;
-      final changed = await widget.backups.restore(file);
-      sync.noteLocalChange();
-      if (mounted) showToast(context, changed == 0 ? 'Already Up to Date' : 'Backup Restored');
-    } catch (_) {
-      if (mounted) await showNotice(context, title: 'Couldn’t Restore Backup');
+      await restoreBackupFrom(context, action: 'Restore', read: () => widget.backups.read(file));
     } finally {
       if (mounted) setState(() => _restoring = false);
     }

@@ -11,3 +11,11 @@ bucket_name = "raynotes"
 # the web app's address. "*" allows any origin; the token still guards every call.
 [vars]
 ALLOWED_ORIGINS = "*"
+
+[[durable_objects.bindings]]
+name = "SYNC_WRITES"
+class_name = "SyncWrites"
+
+[[migrations]]
+tag = "sync-writes-v1"
+new_sqlite_classes = ["SyncWrites"]

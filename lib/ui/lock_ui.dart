@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../app.dart';
 import '../data/note_lock.dart';
+import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
 
 /// Makes sure the notes password is known for this session: asks for it and
@@ -34,6 +35,51 @@ Future<bool> ensureNotesPassword(BuildContext context) async {
   }
   if (context.mounted) await _showChangedDuringUnlock(context);
   return false;
+}
+
+Future<void> recoverLockedNotes(BuildContext context) async {
+  final scope = AppScope.of(context);
+  final recoveries = await scope.store.lockRecoveries();
+  if (!context.mounted) return;
+  if (recoveries.isEmpty) {
+    await showNotice(context, title: 'No Locked Notes to Recover');
+    return;
+  }
+  final index = await showActionMenu<int>(
+    context,
+    title: 'Recover Locked Notes',
+    actions: [
+      for (final (index, recovery) in recoveries.indexed)
+        MenuAction(
+          index,
+          recovery.note.title.isEmpty ? 'Locked Note' : recovery.note.title,
+          subtitle: recovery.fromSync ? 'Unsynced version' : 'Synced version',
+          icon: CupertinoIcons.lock,
+        ),
+    ],
+  );
+  if (index == null || !context.mounted) return;
+  final recovery = recoveries[index];
+  final password = await promptForText(
+    context,
+    title: 'Previous Password',
+    message: 'Enter the password used to lock this version of the note.',
+    placeholder: 'Password',
+    confirmLabel: 'Continue',
+    secure: true,
+  );
+  if (password == null || !context.mounted) return;
+  if (!await ensureNotesPassword(context) || !context.mounted) return;
+  if (await scope.locker.recoverLockedNote(scope.store, recovery, password)) {
+    scope.sync.noteLocalChange();
+    if (context.mounted) showToast(context, 'Locked Note Recovered');
+  } else if (context.mounted) {
+    await showNotice(
+      context,
+      title: 'Couldn’t Recover Note',
+      message: 'Check the previous password and try again.',
+    );
+  }
 }
 
 Future<String?> askNotesPassword(BuildContext context) => promptForText(

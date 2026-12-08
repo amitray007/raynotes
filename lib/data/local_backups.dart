@@ -105,10 +105,9 @@ class LocalBackups {
     }
   }
 
-  Future<int> restore(LocalBackup backup) async {
-    final text = await backup._file.readAsString();
-    return restoreBackup(_store, text);
-  }
+  Future<String> read(LocalBackup backup) => backup._file.readAsString();
+
+  Future<int> restore(LocalBackup backup) async => restoreBackup(_store, await read(backup));
 
   /// Checks on resume and periodically during use. An enabled schedule does
   /// not need a separate process to open the live database.

@@ -71,6 +71,77 @@ describe('push', () => {
   });
 });
 
+const check = (salt: string, updatedAt: number, previousRevision: string | null) => ({
+  key: 'lock/password-check',
+  updatedAt,
+  data: { previousRevision, check: { v: 1, kdf: 'pbkdf2-sha256', iterations: 1, salt, nonce: 'n', data: 'd', mac: 'm' } },
+});
+
+const sealed = (id: string, updatedAt: number, passwordRevision: string, mac: string, rotationBase?: string) => ({
+  ...note(id, updatedAt),
+  data: {
+    ...note(id, updatedAt).data,
+    lock: { passwordRevision, salt: `salt-${passwordRevision}`, mac, rotationBase },
+  },
+});
+
+describe('locked writes', () => {
+  it('rejects a newer offline setup and its notes after a different setup wins', async () => {
+    const store = new MemoryStore();
+    const winner = check('winner', 1, null);
+    await push(store, [winner, sealed('a', 2, 'winner', 'a')], () => 1);
+    const loser = check('other', 99, null);
+    const result = await push(store, [sealed('b', 100, 'other', 'b'), loser], () => 2);
+    expect(result).toEqual({ accepted: [], newer: [winner], rejectedLocks: [loser.key, 'note/b'] });
+    expect(await store.get('note/b')).toBeNull();
+  });
+
+  it('rejects a stale reseal of a rotated note even if the stale edit is newer', async () => {
+    const store = new MemoryStore();
+    await push(store, [check('old', 1, null), sealed('a', 2, 'old', 'first')], () => 1);
+    const replacement = sealed('a', 4, 'next', 'rotated', 'first');
+    await push(store, [check('next', 3, 'old'), replacement], () => 2);
+    const stale = await push(store, [sealed('a', 100, 'old', 'stale')], () => 3);
+    expect(stale).toEqual({ accepted: [], newer: [replacement], rejectedLocks: ['note/a'] });
+    expect((await store.get('note/a'))?.data).toEqual(replacement.data);
+  });
+
+  it('preserves a remote edit made after the device took its rotation snapshot', async () => {
+    const store = new MemoryStore();
+    const edited = sealed('a', 4, 'old', 'remote edit');
+    await push(store, [check('old', 1, null), edited], () => 1);
+    const result = await push(store, [
+      check('next', 8, 'old'),
+      sealed('a', 9, 'next', 'rotated', 'initial edit'),
+    ], () => 2);
+    expect(result.rejectedLocks).toEqual(['note/a']);
+    expect((await store.get('note/a'))?.data).toEqual(edited.data);
+  });
+
+  it('lets legacy clients update an existing key and plain notes after a revision is enabled', async () => {
+    const store = new MemoryStore();
+    await push(store, [check('current', 1, null), sealed('a', 2, 'current', 'initial')], () => 1);
+    const legacy = {
+      ...note('a', 3),
+      data: { ...note('a', 3).data, lock: { salt: 'salt-current', mac: 'legacy edit' } },
+    };
+    expect((await push(store, [note('plain', 2), legacy], () => 2)).accepted).toHaveLength(2);
+    expect((await store.get('note/a'))?.data.lock).toEqual({
+      salt: 'salt-current', mac: 'legacy edit', passwordRevision: 'current',
+    });
+    const oldKey = { ...legacy, updatedAt: 4, data: { ...legacy.data, lock: { salt: 'old' } } };
+    expect((await push(store, [oldKey], () => 3)).rejectedLocks).toEqual(['note/a']);
+    const oldNewNote = {
+      ...note('legacy-new', 5),
+      data: { ...note('legacy-new', 5).data, lock: { salt: 'unbound', mac: 'new content' } },
+    };
+    expect((await push(store, [oldNewNote], () => 4)).accepted).toHaveLength(1);
+    expect((await store.get('note/legacy-new'))?.data.lock).toEqual({
+      salt: 'unbound', mac: 'new content', passwordRevision: 'unverified-legacy',
+    });
+  });
+});
+
 describe('pull', () => {
   it('pages through every record exactly in order, even with equal times', async () => {
     const store = new MemoryStore();
@@ -166,7 +237,7 @@ describe('handler', () => {
     const current = check('z');
     expect((await put([current])).status).toBe(200);
     const older = await (await put([check('a')])).json();
-    expect(older).toEqual({ accepted: [], newer: [current] });
+    expect(older).toMatchObject({ accepted: [], newer: [current] });
 
     const legacy = await (await call('/v1/pull')).json() as PullResponse;
     expect(legacy.records).toEqual([]);

@@ -17,11 +17,12 @@ enum SyncPhase { off, idle, syncing, failed }
 
 @immutable
 class SyncStatus {
-  const SyncStatus(this.phase, {this.lastSyncedAt, this.error});
+  const SyncStatus(this.phase, {this.lastSyncedAt, this.error, this.hasLockRecoveries = false});
 
   final SyncPhase phase;
   final int? lastSyncedAt;
   final String? error;
+  final bool hasLockRecoveries;
 }
 
 class SyncSettings {
@@ -120,7 +121,11 @@ class SyncEngine {
       await _purgeExpiredTrash();
       final now = DateTime.now().millisecondsSinceEpoch;
       await _store.writeMeta(_lastSyncedKey, now);
-      status.value = SyncStatus(SyncPhase.idle, lastSyncedAt: now);
+      status.value = SyncStatus(
+        SyncPhase.idle,
+        lastSyncedAt: now,
+        hasLockRecoveries: await _store.hasLockRecoveries(),
+      );
     } on SyncException catch (e) {
       status.value = SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: e.message);
     } catch (e) {
@@ -136,9 +141,19 @@ class SyncEngine {
       final batch = pending.sublist(i, (i + _pushBatch).clamp(0, pending.length));
       final result = await backend.push(batch);
       for (final accepted in result.accepted) {
-        await _store.markSynced(accepted.key, accepted.updatedAt);
+        final submitted = batch.firstWhere((record) => record.key == accepted.key);
+        await _store.markSynced(
+          accepted.key,
+          accepted.updatedAt,
+          acceptedRevision: (submitted.data['check'] as Map?)?['salt'] as String?,
+          acceptedLock: submitted.data['lock'] as Map?,
+        );
       }
-      await _store.applyRemote(result.newer, reconcileAfterPull: affected);
+      await _store.applyRemote(
+        result.newer,
+        reconcileAfterPull: affected,
+        rejectedLocks: batch.where((record) => result.rejectedLocks.contains(record.key)),
+      );
     }
   }
 

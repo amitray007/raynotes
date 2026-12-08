@@ -33,6 +33,7 @@ export interface RecordStore {
 export interface PushResponse {
   accepted: { key: string; updatedAt: number }[];
   newer: SyncRecord[];
+  rejectedLocks?: string[];
 }
 
 export interface PullResponse {
@@ -43,6 +44,7 @@ export interface PullResponse {
 }
 
 const PASSWORD_CHECK_KEY = 'lock/password-check';
+const UNVERIFIED_LEGACY = 'unverified-legacy';
 const KEY_PATTERN = /^(note|folder)\/[A-Za-z0-9_-]{1,64}$/;
 export const MAX_PUSH = 200;
 export const PAGE_SIZE = 200;
@@ -74,22 +76,114 @@ export async function push(
 ): Promise<PushResponse> {
   const accepted: PushResponse['accepted'] = [];
   const newer: SyncRecord[] = [];
+  const rejectedLocks: string[] = [];
   const base = now() * REV_SCALE;
-  for (const [index, record] of records.entries()) {
-    const existing = await store.get(record.key);
-    if (existing && (
-      existing.updatedAt > record.updatedAt ||
-      (record.key === PASSWORD_CHECK_KEY && existing.updatedAt === record.updatedAt &&
-        passwordSalt(existing) > passwordSalt(record))
-    )) {
+  let check = await store.get(PASSWORD_CHECK_KEY);
+  // An older client cannot bind an envelope to the check it used. If this
+  // request tried to replace the check, reject its unbound notes too.
+  let rejectedLegacyCheck = false;
+  const ordered = [
+    ...records.filter((record) => record.key === PASSWORD_CHECK_KEY),
+    ...records.filter((record) => record.key !== PASSWORD_CHECK_KEY),
+  ];
+  for (const [index, submitted] of ordered.entries()) {
+    const isCheck = submitted.key === PASSWORD_CHECK_KEY;
+    const existing = isCheck ? check : await store.get(submitted.key);
+    const record = isCheck ? submitted : bindLock(submitted, existing, check, rejectedLegacyCheck);
+    if (record && check && !('previousRevision' in check.data) &&
+        isObject(record.data.lock) && record.data.lock.passwordRevision === passwordSalt(check)) {
+      check = { ...check, data: { ...check.data, previousRevision: null } };
+      await store.put(check);
+    }
+    if (!record || (isCheck && check && !acceptPasswordCheck(submitted, check))) {
+      if (isCheck && !('previousRevision' in submitted.data)) rejectedLegacyCheck = true;
+      rejectedLocks.push(submitted.key);
+      if (existing) newer.push(publicRecord(existing));
+      continue;
+    }
+    if (isCheck && existing && passwordSalt(record) === passwordSalt(existing)) {
+      accepted.push({ key: record.key, updatedAt: record.updatedAt });
+      continue;
+    }
+    if (existing && existing.updatedAt > record.updatedAt) {
+      if (isObject(record.data.lock) && 'passwordRevision' in record.data.lock &&
+          (!isObject(existing.data.lock) ||
+            existing.data.lock.passwordRevision !== record.data.lock.passwordRevision)) {
+        rejectedLocks.push(record.key);
+      }
       newer.push(publicRecord(existing));
       continue;
     }
     const rev = Math.max(base + index, (existing?.rev ?? 0) + 1);
-    await store.put({ ...record, rev });
+    const stored = { ...record, rev };
+    await store.put(stored);
+    if (isCheck) check = stored;
     accepted.push({ key: record.key, updatedAt: record.updatedAt });
   }
-  return { accepted, newer };
+  return { accepted, newer, ...(rejectedLocks.length ? { rejectedLocks } : {}) };
+}
+
+function acceptPasswordCheck(next: SyncRecord, current: SyncRecord): boolean {
+  if (passwordSalt(next) === passwordSalt(current)) return true;
+  const legacy = !('previousRevision' in next.data) && !('previousRevision' in current.data);
+  return next.updatedAt > current.updatedAt &&
+    (legacy || next.data.previousRevision === passwordSalt(current));
+}
+
+function bindLock(
+  record: SyncRecord,
+  existing: SyncRecord | null,
+  check: SyncRecord | null,
+  rejectedLegacyCheck: boolean,
+): SyncRecord | null {
+  if (!record.key.startsWith('note/') || !isObject(record.data.lock)) return record;
+  const lock = record.data.lock;
+  const previous = existing?.data.lock;
+  const priorLock = isObject(previous) ? previous : null;
+  const revision = check ? passwordSalt(check) : null;
+  const supplied = lock.passwordRevision;
+  const existingRevision = priorLock?.passwordRevision;
+  const sameKey = priorLock?.salt === lock.salt;
+  const mayQuarantine = !priorLock ||
+    (sameKey && (existingRevision == null || existingRevision === UNVERIFIED_LEGACY));
+  if (supplied === UNVERIFIED_LEGACY) {
+    if (!mayQuarantine) return null;
+  } else if (typeof supplied === 'string') {
+    if (supplied !== revision) return null;
+  } else if (rejectedLegacyCheck || (check && 'previousRevision' in check.data)) {
+    const usesCurrentKey = priorLock && sameKey && existingRevision === revision;
+    if (!usesCurrentKey && !mayQuarantine) return null;
+    // Existing salts identify keys; new legacy keys need password verification on recovery.
+    record = {
+      ...record,
+      data: {
+        ...record.data,
+        lock: { ...lock, passwordRevision: usesCurrentKey ? revision : UNVERIFIED_LEGACY },
+      },
+    };
+  }
+  if (lock.rotationBase != null && priorLock &&
+      priorLock.salt !== lock.salt && priorLock.mac !== lock.rotationBase) {
+    return null;
+  }
+  if (!('document' in record.data)) return record;
+  const title = typeof record.data.title === 'string' ? record.data.title : '';
+  return {
+    ...record,
+    data: {
+      ...record.data,
+      document: { document: {
+        type: 'page',
+        children: [{
+          type: 'heading',
+          data: { level: 1, delta: title ? [{ insert: title }] : [] },
+        }],
+      } },
+      preview: '',
+      plainText: title,
+      tags: [],
+    },
+  };
 }
 
 export async function pull(
@@ -159,6 +253,10 @@ function parseRecord(value: unknown): SyncRecord {
   }
   if (value.key === PASSWORD_CHECK_KEY) {
     const check = value.data.check;
+    const parent = value.data.previousRevision;
+    if (parent != null && typeof parent !== 'string') {
+      throw new BadRequest('Expected a Note Lock password revision');
+    }
     if (!isObject(check) || check.v !== 1 || check.kdf !== 'pbkdf2-sha256' ||
         typeof check.iterations !== 'number' || !Number.isSafeInteger(check.iterations) ||
         check.iterations < 1 ||

@@ -62,6 +62,74 @@ void main() {
     expect((await remote.note(old.id))?.pageBackground, PageBackground.none);
   });
 
+  test('a stale editor cannot write plaintext beside a remote lock or into a tombstone', () async {
+    final original = await store.createNote(document: noteDocumentFromLines(['Draft']));
+    final remote = await openStore(clock, 'remote-editor-guard');
+    await remote.applyRemote(await store.pendingChanges());
+    final envelope = {'salt': 'remote', 'mac': 'sealed'};
+    final lock = (await remote.saveLocked(original.id, envelope, 'Sealed'))!;
+    await store.applyRemote(await remote.pendingChanges());
+    final secret = noteDocumentFromLines(['Draft', 'Private edit #secret']);
+    expect(await store.updateDocument(original.id, secret, expected: original), isNull);
+    expect((await store.note(original.id))!.toJson(), lock.toJson());
+    expect((await store.note(original.id))!.plainText, 'Sealed');
+
+    await remote.purgeNote(original.id);
+    await store.applyRemote(await remote.pendingChanges());
+    expect(await store.updateDocument(original.id, secret, expected: original), isNull);
+    expect(await store.saveLocked(original.id, envelope, 'Stale', expected: lock), isNull);
+    final tombstone = (await store.note(original.id))!;
+    expect(tombstone.purged, isTrue);
+    expect(tombstone.document, isEmpty);
+    expect(tombstone.tags, isEmpty);
+  });
+
+  test(
+    'empty exit and stale saves cannot replace a newer document or edit a read-only note',
+    () async {
+      final original = await store.createNote();
+      final remote = await openStore(clock, 'remote-empty-guard');
+      await remote.applyRemote(await store.pendingChanges());
+      final document = noteDocumentFromLines(['Remote edit']);
+      await remote.updateDocument(original.id, document);
+      await store.applyRemote(await remote.pendingChanges());
+      expect(await store.discardEmptyNote(original), isNull);
+      expect(
+        await store.updateDocument(original.id, original.document, expected: original),
+        isNull,
+      );
+      final current = (await store.note(original.id))!;
+      expect(current.document, document);
+      final readOnly = (await store.setNoteOptions(original.id, readOnly: true))!;
+      expect(
+        await store.updateDocument(original.id, original.document, expected: readOnly),
+        isNull,
+      );
+      final stillEmpty = await store.createNote();
+      expect((await store.discardEmptyNote(stillEmpty))?.purged, isTrue);
+    },
+  );
+
+  test('discard respects a background-only or attachment-only note', () async {
+    final note = await store.createNote();
+    final styled = (await store.setNoteOptions(note.id, pageBackground: PageBackground.sage))!;
+    expect(await store.discardEmptyNote(styled), isNull);
+    final attachment = await store.createNote(
+      document: {
+        'document': {
+          'type': 'page',
+          'children': [
+            {
+              'type': attachmentBlockType,
+              'data': NoteAttachment.fromBytes('file', [1]).toAttributes(),
+            },
+          ],
+        },
+      },
+    );
+    expect(await store.discardEmptyNote(attachment), isNull);
+  });
+
   test('welcome seeds once across interrupted and completed setup', () async {
     final welcome = noteDocumentFromLines(['Welcome to Raynotes', 'Tips']);
     expect(await store.prepareWelcome(welcome), isTrue);

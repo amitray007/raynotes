@@ -20,8 +20,22 @@ class FakeServer implements SyncBackend {
   Future<PushResult> push(List<SyncRecord> incoming) async {
     final accepted = <({SyncKey key, int updatedAt})>[];
     final newer = <SyncRecord>[];
+    final rejectedLocks = <SyncKey>{};
     for (final record in incoming) {
       final existing = records[record.key.toString()];
+      final check = records[notePasswordSyncKey.toString()]?.record;
+      final revision = (check?.data['check'] as Map?)?['salt'];
+      final lock = record.data['lock'] as Map?;
+      final nextRevision = (record.data['check'] as Map?)?['salt'];
+      if ((record.key == notePasswordSyncKey &&
+              revision != null &&
+              nextRevision != revision &&
+              record.data['previousRevision'] != revision) ||
+          (lock?[lockRevisionKey] != null && lock?[lockRevisionKey] != revision)) {
+        rejectedLocks.add(record.key);
+        if (existing != null) newer.add(existing.record);
+        continue;
+      }
       if (existing != null && existing.record.updatedAt > record.updatedAt) {
         newer.add(existing.record);
         continue;
@@ -29,7 +43,7 @@ class FakeServer implements SyncBackend {
       records[record.key.toString()] = (record: record, rev: ++_rev);
       accepted.add((key: record.key, updatedAt: record.updatedAt));
     }
-    return PushResult(accepted: accepted, newer: newer);
+    return PushResult(accepted: accepted, newer: newer, rejectedLocks: rejectedLocks);
   }
 
   @override
@@ -173,22 +187,22 @@ void main() {
     expect((await phone.store.watchNotes(folderId: offlineFolder.id).first).single.id, extra.id);
   });
 
-  test('sync invalidates the cached password and keeps mixed notes recoverable', () async {
+  test('offline password setup leaves the losing envelopes available for recovery', () async {
     final phone = await device('phone');
     final laptop = await device('laptop');
     final local = _PausingLocker();
     final remote = NoteLocker(iterations: 1);
     addTearDown(local.dispose);
     addTearDown(remote.dispose);
+    await remote.configurePassword(laptop.store, 'current');
+    final secondNote = await laptop.store.createNote(document: noteDocumentFromLines(['Current']));
+    expect(await remote.lockNote(laptop.store, secondNote), isNotNull);
+    clock += 100;
     await local.configurePassword(phone.store, 'old');
     final firstNote = await phone.store.createNote(
-      document: noteDocumentFromLines(['Old', 'secret']),
+      document: noteDocumentFromLines(['Rejected', 'secret']),
     );
     expect(await local.lockNote(phone.store, firstNote), isNotNull);
-    clock += 100;
-    await remote.configurePassword(laptop.store, 'current');
-    final secondNote = await laptop.store.createNote(document: noteDocumentFromLines(['New']));
-    expect(await remote.lockNote(laptop.store, secondNote), isNotNull);
     await laptop.sync.syncNow();
     final extra = await phone.store.createNote();
     local.pauseNextSeal();
@@ -204,31 +218,24 @@ void main() {
     local.resume.complete();
     expect(await inFlight, isNull);
     expect((await phone.store.note(extra.id))!.locked, isFalse);
-    expect(await local.lockNote(phone.store, extra), isNull);
+    expect(await phone.store.note(firstNote.id), isNull);
+    expect(await phone.store.pendingChanges(), isEmpty);
+    expect(await phone.store.hasLockRecoveries(), isTrue);
+    final recovery = (await phone.store.lockRecoveries()).single;
+    expect(recovery.note.id, firstNote.id);
+    expect(recovery.note.plainText, firstNote.title);
     expect(await local.validatePassword(phone.store, password: 'old'), isFalse);
-    expect(await local.validatePassword(phone.store, password: 'current'), isTrue);
-
-    final old = (await phone.store.note(firstNote.id))!;
-    final before = await phone.store.lockSnapshot();
-    expect(
-      await local.changePassword(phone.store, 'current', 'next'),
-      PasswordChange.mixedPasswords,
-    );
-    final after = await phone.store.lockSnapshot();
-    expect(samePasswordState(after.password, before.password), isTrue);
-    expect(after.notes.map((note) => note.toJson()), before.notes.map((note) => note.toJson()));
-
-    final wrongKey = (await local.keyFor(old.lock!))!;
-    expect(await local.open(old.lock!, wrongKey), isNull);
-    final oldKey = (await local.unlock(old.lock!, 'old', store: phone.store))!;
-    final clear = await local.open(old.lock!, oldKey);
-    expect(clear, firstNote.document);
-    expect(await local.lockNote(phone.store, extra), isNull);
-
-    expect(await phone.store.removeLock(old.id, clear!, expected: old), isNotNull);
     expect(await local.changePassword(phone.store, 'current', 'next'), PasswordChange.changed);
-    final relocked = await local.lockNote(phone.store, (await phone.store.note(old.id))!);
-    expect(await local.open(relocked!.note.lock!, relocked.key), firstNote.document);
+    expect(await local.recoverLockedNote(phone.store, recovery, 'wrong'), isFalse);
+    expect(await local.recoverLockedNote(phone.store, recovery, 'old'), isTrue);
+    expect(await phone.store.lockRecoveries(), isEmpty);
+    final copy = (await phone.store.lockedNotes()).singleWhere((note) => note.title == 'Rejected');
+    expect(copy.id, isNot(firstNote.id));
+    expect(await local.open(copy.lock!, (await local.keyFor(copy.lock!))!), firstNote.document);
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    expect((await laptop.store.note(copy.id))!.lock, copy.lock);
+    expect(await laptop.store.note(firstNote.id), isNull);
   });
 
   test('rotation aborts when sync edits a snapshot and retries above the remote version', () async {

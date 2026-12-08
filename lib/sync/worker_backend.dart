@@ -47,6 +47,10 @@ class WorkerSyncBackend implements SyncBackend {
       ),
     );
     return PushResult(
+      rejectedLocks: {
+        for (final key in (body['rejectedLocks'] as List? ?? const []))
+          SyncKey.parse(key as String),
+      },
       accepted: [
         for (final a in body['accepted'] as List)
           (key: SyncKey.parse((a as Map)['key'] as String), updatedAt: a['updatedAt'] as int),

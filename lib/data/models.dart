@@ -170,6 +170,8 @@ class Note {
   bool get visible => deletedAt == null && !purged;
 
   Note copyWith({
+    String? id,
+    int? createdAt,
     String? folderId,
     Map<String, Object?>? document,
     String? title,
@@ -190,14 +192,14 @@ class Note {
     MathResults? mathResults,
     PageBackground? pageBackground,
   }) => Note(
-    id: id,
+    id: id ?? this.id,
     folderId: folderId ?? this.folderId,
     document: document ?? this.document,
     title: title ?? this.title,
     preview: preview ?? this.preview,
     plainText: plainText ?? this.plainText,
     tags: tags ?? this.tags,
-    createdAt: createdAt,
+    createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     editedAt: editedAt ?? this.editedAt,
     pinned: pinned ?? this.pinned,

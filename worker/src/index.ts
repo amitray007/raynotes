@@ -4,13 +4,33 @@ import { BadRequest, parsePush, pull, push, type RecordStore } from './sync';
 export interface Env {
   NOTES: R2Bucket;
   SYNC_TOKEN: string;
+  SYNC_WRITES: DurableObjectNamespace;
   /** Comma-separated origins allowed to call from a browser, or "*". */
   ALLOWED_ORIGINS?: string;
 }
 
 export default {
-  fetch: (request: Request, env: Env) => handle(request, env, new R2RecordStore(env.NOTES)),
+  async fetch(request: Request, env: Env) {
+    if (request.method === 'POST' && new URL(request.url).pathname === '/v1/push') {
+      return env.SYNC_WRITES.get(env.SYNC_WRITES.idFromName('raynotes')).fetch(request);
+    }
+    return handle(request, env, new R2RecordStore(env.NOTES));
+  },
 } satisfies ExportedHandler<Env>;
+
+// One queue per bucket keeps the password check stable across R2 writes.
+export class SyncWrites {
+  private tail = Promise.resolve();
+
+  constructor(private readonly state: DurableObjectState, private readonly env: Env) {}
+
+  fetch(request: Request): Promise<Response> {
+    const write = this.tail.then(() => handle(request, this.env, new R2RecordStore(this.env.NOTES)));
+    this.tail = write.then(() => {}, () => {});
+    this.state.waitUntil(this.tail);
+    return write;
+  }
+}
 
 export async function handle(request: Request, env: Env, store: RecordStore): Promise<Response> {
   const cors = corsHeaders(request, env);

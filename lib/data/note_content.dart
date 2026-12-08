@@ -75,6 +75,20 @@ String? readPageCover(Map<String, Object?> document) => switch (document['docume
   _ => null,
 };
 
+bool hasNoteContent(Map<String, Object?> document) =>
+    readPageCover(document)?.isNotEmpty == true ||
+    readNoteText(document).plainText.trim().isNotEmpty ||
+    _anyNode(
+      document,
+      (node) => const {
+        'divider',
+        'table',
+        'image',
+        'todo_list',
+        attachmentBlockType,
+      }.contains(node['type']),
+    );
+
 Iterable<String> notePhotos(Object? node) sync* {
   if (node is! Map) return;
   final data = node['data'];

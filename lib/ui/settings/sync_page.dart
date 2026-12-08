@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../app.dart';
 import '../../sync/sync_engine.dart';
 import '../../theme/tokens.dart';
+import '../lock_ui.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/inset_group.dart';
 import 'page.dart';
@@ -41,6 +42,8 @@ class _SyncPageState extends State<SyncPage> {
           footer: _statusText(status),
           separatorIndent: 16,
           children: [
+            if (status.hasLockRecoveries)
+              ListRow(title: 'Recover Locked Notes', onTap: () => recoverLockedNotes(context)),
             ListRow(
               title: 'Server',
               value: settings.endpoint.isEmpty ? 'Not Set' : Uri.tryParse(settings.endpoint)?.host,
