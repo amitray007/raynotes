@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/widgets.dart';
 
 import 'models.dart';
@@ -50,10 +51,13 @@ class NoteLocker extends ChangeNotifier {
 
   static final _cipher = AesGcm.with256bits();
   static const _version = 1;
+  static const _previousPasswordsKey = 'previousPasswords';
+  static const _legacyRevision = 'unversioned';
 
   late final AppLifecycleListener _lifecycle;
   Timer? _autoLock;
   String? _password;
+  Map<String, String> _previousPasswords = const {};
   int _session = 0;
   NotePasswordState? _observedPassword;
   NotePasswordState? _verifiedPassword;
@@ -71,10 +75,12 @@ class NoteLocker extends ChangeNotifier {
     NotesStore? store,
     NotePasswordState? observed,
     bool verified = false,
+    Map<String, String> previousPasswords = const {},
   }) {
-    if (_password != password) _keys.clear();
+    if (_password != password || !mapEquals(_previousPasswords, previousPasswords)) _keys.clear();
     _session++;
     _password = password;
+    _previousPasswords = previousPasswords;
     _observedPassword = observed;
     _verifiedPassword = verified ? observed : null;
     if (store != null) _observe(store);
@@ -103,11 +109,23 @@ class NoteLocker extends ChangeNotifier {
     NotesStore? store,
   }) async {
     final session = _session;
-    final key = await _derive(password, _salt(envelope), envelope['iterations'] as int);
-    if (await open(envelope, key) == null) return null;
     final observed = await store?.notePasswordState();
+    final check = observed?.check;
+    final verified = check == null ? null : await _decrypt(check, password);
+    final history = _passwordHistory(verified);
+    final key = await _findKey(envelope, password, history);
+    if (key == null) return null;
+    if (store != null && !samePasswordState(observed!, await store.notePasswordState())) {
+      return null;
+    }
     if (session != _session) return null;
-    _setPassword(password, store: store, observed: observed);
+    _setPassword(
+      password,
+      store: store,
+      observed: observed,
+      verified: verified != null && observed?.updatedAt != null,
+      previousPasswords: history,
+    );
     _keys[envelope['salt'] as String] = key;
     return key;
   }
@@ -119,8 +137,11 @@ class NoteLocker extends ChangeNotifier {
     final session = _session;
     final salt = envelope['salt'] as String;
     final key =
-        _keys[salt] ?? await _derive(password, _salt(envelope), envelope['iterations'] as int);
-    if (session != _session) return null;
+        _keys[salt] ??
+        (_previousPasswords.isEmpty
+            ? await _derive(password, _salt(envelope), envelope['iterations'] as int)
+            : await _findKey(envelope, password, _previousPasswords));
+    if (session != _session || key == null) return null;
     return _keys[salt] = key;
   }
 
@@ -148,8 +169,32 @@ class NoteLocker extends ChangeNotifier {
     return true;
   }
 
-  Future<Map<String, Object?>> _newCheck(String password) async =>
-      seal(const {}, await _freshKey(password));
+  Future<Map<String, Object?>> _newCheck(
+    String password, [
+    Map<String, String> previous = const {},
+  ]) async =>
+      seal({if (previous.isNotEmpty) _previousPasswordsKey: previous}, await _freshKey(password));
+
+  Map<String, String> _passwordHistory(Map<String, Object?>? verified) =>
+      Map<String, String>.from((verified?[_previousPasswordsKey] as Map?) ?? const {});
+
+  Future<NoteKey?> _findKey(
+    Map<String, Object?> envelope,
+    String password,
+    Map<String, String> history,
+  ) async {
+    final revision = envelope[lockRevisionKey];
+    final candidates = {
+      ?history[revision],
+      password,
+      if (revision == null || revision == 'unverified-legacy') ...history.values,
+    };
+    for (final candidate in candidates) {
+      final key = await _derive(candidate, _salt(envelope), envelope['iterations'] as int);
+      if (await open(envelope, key) != null) return key;
+    }
+    return null;
+  }
 
   /// Checks the session or supplied password against the current store check.
   /// A successful check of a legacy envelope upgrades it to a synced check.
@@ -163,7 +208,8 @@ class NoteLocker extends ChangeNotifier {
     if (candidate == _password && verified != null && samePasswordState(verified, state)) {
       return true;
     }
-    if (await _decrypt(state.check!, candidate) == null) {
+    final clear = await _decrypt(state.check!, candidate);
+    if (clear == null) {
       if (session == _session && candidate == _password) lockAll();
       return false;
     }
@@ -176,7 +222,13 @@ class NoteLocker extends ChangeNotifier {
     if (!samePasswordState(state, await store.notePasswordState()) || session != _session) {
       return false;
     }
-    _setPassword(candidate, store: store, observed: state, verified: true);
+    _setPassword(
+      candidate,
+      store: store,
+      observed: state,
+      verified: true,
+      previousPasswords: _passwordHistory(clear),
+    );
     return true;
   }
 
@@ -232,6 +284,34 @@ class NoteLocker extends ChangeNotifier {
     final password = _verifiedPassword;
     if (password == null) return false;
     return _restoreRecoveryDocument(store, recovery, document, password);
+  }
+
+  Future<({Note note, NoteKey key})?> saveEditedNote(
+    NotesStore store,
+    Note base,
+    Map<String, Object?> document,
+    NoteKey key,
+  ) async {
+    NotePasswordState? expectedPassword;
+    final revision = base.lock?[lockRevisionKey];
+    if (_previousPasswords.containsKey(revision) ||
+        ((revision == null || revision == 'unverified-legacy') && _previousPasswords.isNotEmpty)) {
+      if (!await validatePassword(store)) return null;
+      expectedPassword = _verifiedPassword;
+      if (expectedPassword == null) return null;
+    }
+    final session = _session;
+    if (expectedPassword != null) key = await newKey();
+    final envelope = await seal(document, key);
+    if (session != _session) return null;
+    final updated = await store.saveLocked(
+      base.id,
+      envelope,
+      readNoteText(document).title,
+      expected: base,
+      expectedPassword: expectedPassword,
+    );
+    return updated == null ? null : (note: updated, key: key);
   }
 
   Future<bool> recoverLockedNote(
@@ -345,24 +425,35 @@ class NoteLocker extends ChangeNotifier {
     final session = _session;
     final snapshot = await store.lockSnapshot();
     final check = snapshot.password.check;
-    if (check == null || await _decrypt(check, oldPassword) == null) {
+    final clear = check == null ? null : await _decrypt(check, oldPassword);
+    if (clear == null) {
       return PasswordChange.wrongPassword;
     }
+    final previous = _passwordHistory(clear);
     final envelopes = <String, Map<String, Object?>>{};
     for (final note in snapshot.notes) {
-      final document = await _decrypt(note.lock!, oldPassword);
+      final key = await _findKey(note.lock!, oldPassword, previous);
+      final document = key == null ? null : await open(note.lock!, key);
       if (document == null) return PasswordChange.mixedPasswords;
       envelopes[note.id] = await seal(document, await _freshKey(newPassword));
     }
+    previous[passwordRevision(snapshot.password) ?? _legacyRevision] = oldPassword;
     final state = await store.replaceLocks(
       expectedPassword: snapshot.password,
       expectedNotes: snapshot.notes,
       envelopes: envelopes,
-      passwordCheck: await _newCheck(newPassword),
+      passwordCheck: await _newCheck(newPassword, previous),
+      previousRevisions: previous.keys,
     );
     if (state == null) return PasswordChange.conflict;
     if (session == _session) {
-      _setPassword(newPassword, store: store, observed: state, verified: true);
+      _setPassword(
+        newPassword,
+        store: store,
+        observed: state,
+        verified: true,
+        previousPasswords: previous,
+      );
     }
     return PasswordChange.changed;
   }
@@ -373,6 +464,7 @@ class NoteLocker extends ChangeNotifier {
     _session++;
     if (_password == null) return;
     _password = null;
+    _previousPasswords = const {};
     _observedPassword = null;
     _verifiedPassword = null;
     _keys.clear();
@@ -424,6 +516,7 @@ class NoteLocker extends ChangeNotifier {
     _autoLock?.cancel();
     _session++;
     _password = null;
+    _previousPasswords = const {};
     _keys.clear();
     unawaited(_passwordChanges?.cancel());
     _lifecycle.dispose();

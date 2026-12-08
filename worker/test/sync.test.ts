@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { handle, type Env } from '../src/index';
+import { describe, expect, it, vi } from 'vitest';
+import { handle, SyncWrites, type Env } from '../src/index';
+import { R2RecordStore } from '../src/r2_store';
 import {
   BadRequest,
   CLOCK_SKEW_MS,
   PAGE_SIZE,
+  PROTOCOL_VERSION,
   parsePush,
   pull,
   push,
+  WriteConflict,
   type IndexEntry,
   type PullResponse,
   type RecordStore,
@@ -69,12 +72,23 @@ describe('push', () => {
     await push(store, [note('a', 2)], () => 10);
     expect((await store.get('note/a'))!.rev).toBeGreaterThan(first);
   });
+
+  it('acknowledges a replay without rewriting the completed part of a push', async () => {
+    const store = new MemoryStore();
+    const existing = note('a', 10);
+    await push(store, [existing], () => 1);
+    const revision = (await store.get(existing.key))!.rev;
+    const result = await push(store, [existing, note('b', 20)], () => 2);
+    expect(result.accepted).toHaveLength(2);
+    expect((await store.get(existing.key))?.rev).toBe(revision);
+  });
 });
 
 const check = (salt: string, updatedAt: number, previousRevision: string | null) => ({
   key: 'lock/password-check',
   updatedAt,
-  data: { previousRevision, check: { v: 1, kdf: 'pbkdf2-sha256', iterations: 1, salt, nonce: 'n', data: 'd', mac: 'm' } },
+  data: { previousRevision, previousRevisions: previousRevision ? [previousRevision] : [],
+    check: { v: 1, kdf: 'pbkdf2-sha256', iterations: 1, salt, nonce: 'n', data: 'd', mac: 'm' } },
 });
 
 const sealed = (id: string, updatedAt: number, passwordRevision: string, mac: string, rotationBase?: string) => ({
@@ -86,6 +100,46 @@ const sealed = (id: string, updatedAt: number, passwordRevision: string, mac: st
 });
 
 describe('locked writes', () => {
+  it('rejects a later plaintext edit unless it removes the current lock', async () => {
+    const store = new MemoryStore();
+    const locked = sealed('a', 2, 'current', 'seen-mac');
+    await push(store, [check('current', 1, null), locked], () => 1);
+    const clear = { ...note('a', 100), data: { ...note('a', 100).data, plainText: 'private' } };
+    for (const record of [clear, { ...clear, unlockBase: 'old-mac' }]) {
+      expect(await push(store, [record], () => 2)).toEqual({
+        accepted: [], newer: [locked], rejectedPlaintext: ['note/a'],
+      });
+      expect((await store.get('note/a'))?.data).toEqual(locked.data);
+    }
+    expect((await push(store, [{ ...clear, unlockBase: 'seen-mac' }], () => 3)).accepted).toHaveLength(1);
+    expect((await store.get('note/a'))?.data).toEqual(clear.data);
+    expect((await store.get('note/a'))?.unlockBase).toBeUndefined();
+  });
+
+  it('scrubs a purge and requires its current lock as the base', async () => {
+    const store = new MemoryStore();
+    const locked = sealed('a', 2, 'current', 'mac');
+    const purge = { ...note('a', 4), data: { ...note('a', 4).data, purged: true, plainText: 'private' } };
+    await push(store, [check('current', 1, null), locked], () => 1);
+    expect((await push(store, [purge], () => 2)).rejectedPlaintext).toEqual(['note/a']);
+    expect((await push(store, [{ ...purge, unlockBase: 'mac' }], () => 4)).accepted).toHaveLength(1);
+    expect((await store.get('note/a'))?.data).toMatchObject({ purged: true, plainText: '', document: {} });
+  });
+
+  it('requires each rotation to carry the full revision history through a partial push', async () => {
+    const store = new MemoryStore();
+    const old = sealed('a', 2, 'old', 'first');
+    await push(store, [check('old', 1, null), old], () => 1);
+    const next = check('next', 3, 'old');
+    await push(store, [next], () => 2);
+    expect(await pull(store, '', true, true)).toMatchObject({ records: [old], passwordCheck: next });
+    const missingHistory = check('third', 4, 'next');
+    expect((await push(store, [missingHistory], () => 3)).rejectedLocks).toEqual([next.key]);
+    const third = { ...missingHistory, data: { ...missingHistory.data, previousRevisions: ['next', 'old'] } };
+    expect((await push(store, [third], () => 4)).accepted).toHaveLength(1);
+    expect(await pull(store, '', true, true)).toMatchObject({ records: [old], passwordCheck: third });
+  });
+
   it('rejects a newer offline setup and its notes after a different setup wins', async () => {
     const store = new MemoryStore();
     const winner = check('winner', 1, null);
@@ -213,7 +267,9 @@ describe('handler', () => {
 
   it('round-trips a push and a pull with CORS headers', async () => {
     store = new MemoryStore();
-    const pushed = await call('/v1/push', {
+    const health = await (await call('/v1/health')).json();
+    expect(health).toMatchObject({ protocolVersion: PROTOCOL_VERSION });
+    const pushed = await call('/v2/push', {
       method: 'POST',
       body: JSON.stringify({ records: [note('a', 5)] }),
       headers: { 'content-type': 'application/json' },
@@ -221,6 +277,7 @@ describe('handler', () => {
     expect(pushed.status).toBe(200);
     expect(pushed.headers.get('access-control-allow-origin')).toBe('https://notes.example');
     const pulled = (await (await call('/v1/pull?since=&rewind=1')).json()) as PullResponse;
+    expect(pulled.protocolVersion).toBe(PROTOCOL_VERSION);
     expect(pulled.records[0]?.key).toBe('note/a');
   });
 
@@ -261,5 +318,42 @@ describe('handler', () => {
       store,
     );
     expect(res.status).toBe(204);
+  });
+});
+
+describe('push queue', () => {
+  it('resets a stalled writer and gives waiting clients a retry deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const abort = vi.fn();
+      const notes = { get: vi.fn(() => new Promise(() => {})) };
+      const env = { NOTES: notes, SYNC_TOKEN: 'secret' } as unknown as Env;
+      const writer = new SyncWrites({ abort } as unknown as DurableObjectState, env);
+      const request = () => new Request('https://sync.test/v2/push', {
+        method: 'POST', headers: { authorization: 'Bearer secret' },
+        body: JSON.stringify({ records: [note('a', 5)] }),
+      });
+      const first = writer.fetch(request());
+      const waiting = writer.fetch(request());
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(abort).toHaveBeenCalledTimes(1);
+      for (const response of await Promise.all([first, waiting])) {
+        expect(response.status).toBe(503);
+        expect(response.headers.get('retry-after')).toBe('1');
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses the observed R2 version so a late write cannot replace a concurrent lock', async () => {
+    const original = { ...note('a', 1), rev: 1000 };
+    const put = vi.fn(async () => null);
+    const bucket = { put, get: async () => ({ json: async () => original, httpEtag: '"original"' }) };
+    const store = new R2RecordStore(bucket as unknown as R2Bucket);
+    const base = await store.get('note/a');
+    await expect(store.put({ ...note('a', 2), rev: 2000 }, base)).rejects.toThrow(WriteConflict);
+    const options = (put.mock.calls as unknown[][])[0]?.[2] as R2PutOptions;
+    expect((options.onlyIf as Headers).get('if-match')).toBe('"original"');
   });
 });

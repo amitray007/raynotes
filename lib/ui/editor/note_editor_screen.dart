@@ -593,8 +593,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (!base.locked) return _scope.store.updateDocument(base.id, document, expected: base);
     final key = _key;
     if (key == null) return null;
-    final envelope = await _scope.locker.seal(document, key);
-    return _scope.store.saveLocked(base.id, envelope, readNoteText(document).title, expected: base);
+    final saved = await _scope.locker.saveEditedNote(_scope.store, base, document, key);
+    if (saved != null && identical(_key, key)) _key = saved.key;
+    return saved?.note;
   }
 
   Future<void> _leaveEditor() async {

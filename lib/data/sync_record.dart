@@ -26,7 +26,12 @@ class SyncKey {
 
 /// One record as it travels between a device and the sync backend.
 class SyncRecord {
-  const SyncRecord({required this.key, required this.updatedAt, required this.data});
+  const SyncRecord({
+    required this.key,
+    required this.updatedAt,
+    required this.data,
+    this.unlockBase,
+  });
 
   factory SyncRecord.fromJson(Map<String, Object?> json) => SyncRecord(
     key: SyncKey.parse(json['key'] as String),
@@ -37,8 +42,14 @@ class SyncRecord {
   final SyncKey key;
   final int updatedAt;
   final Map<String, Object?> data;
+  final String? unlockBase;
 
-  Map<String, Object?> toJson() => {'key': key.toString(), 'updatedAt': updatedAt, 'data': data};
+  Map<String, Object?> toJson() => {
+    'key': key.toString(),
+    'updatedAt': updatedAt,
+    'data': data,
+    'unlockBase': ?unlockBase,
+  };
 }
 
 /// Ids to reconcile together after the last page of a sync pull.

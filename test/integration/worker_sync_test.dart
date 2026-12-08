@@ -137,6 +137,26 @@ void main() {
       final staleRecovery = (await loser.lockRecoveries()).single;
       expect(staleRecovery.note.lock, edited!.lock);
       expect(await losingLocker.open(staleRecovery.note.lock!, staleKey), lateDraft);
+
+      final clear = await winner.createNote(document: noteDocumentFromLines(['Clear first']));
+      await winnerSync.syncNow();
+      await loserSync.syncNow();
+      final nowLocked = (await activeLocker.lockNote(winner, clear))!.note;
+      await winnerSync.syncNow();
+      final stalePlaintext = noteDocumentFromLines(['Clear first', 'Unseen lock draft']);
+      await loser.updateDocument(clear.id, stalePlaintext);
+      await loserSync.syncNow();
+      await winnerSync.syncNow();
+      expect((await loser.note(clear.id))!.lock, nowLocked.lock);
+      expect((await winner.note(clear.id))!.lock, nowLocked.lock);
+      expect(
+        (await loser.allNotes()).any((note) => note.plainText.contains('Unseen lock draft')),
+        isTrue,
+      );
+      expect(
+        (await winner.allNotes()).any((note) => note.plainText.contains('Unseen lock draft')),
+        isFalse,
+      );
     },
     skip: _url == null ? 'Set RAYNOTES_SYNC_URL to run against a fresh Worker' : false,
   );

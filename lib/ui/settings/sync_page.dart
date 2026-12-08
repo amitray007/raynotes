@@ -39,7 +39,11 @@ class _SyncPageState extends State<SyncPage> {
       ValueListenableBuilder<SyncStatus>(
         valueListenable: scope.sync.status,
         builder: (context, status, _) => InsetGroup(
-          footer: _statusText(status),
+          footer: [
+            _statusText(status),
+            if (status.hasLocalCopies)
+              'An edit to a note locked on another device was saved as a copy on this device.',
+          ].join('\n'),
           separatorIndent: 16,
           children: [
             if (status.hasLockRecoveries)
@@ -91,6 +95,7 @@ class _SyncPageState extends State<SyncPage> {
       SyncPhase.off => 'Add a server and token to sync.',
       SyncPhase.syncing => 'Syncing…',
       SyncPhase.failed => 'Sync failed: ${status.error}',
+      SyncPhase.readOnly => status.notice!,
       SyncPhase.idle => last == null ? 'Sync is on.' : 'Last synced $last.',
     };
   }

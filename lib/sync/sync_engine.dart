@@ -13,16 +13,25 @@ const _cursorKey = 'sync.cursor';
 const _lastSyncedKey = 'sync.lastSyncedAt';
 const _pushBatch = 100;
 
-enum SyncPhase { off, idle, syncing, failed }
+enum SyncPhase { off, idle, syncing, failed, readOnly }
 
 @immutable
 class SyncStatus {
-  const SyncStatus(this.phase, {this.lastSyncedAt, this.error, this.hasLockRecoveries = false});
+  const SyncStatus(
+    this.phase, {
+    this.lastSyncedAt,
+    this.error,
+    this.notice,
+    this.hasLockRecoveries = false,
+    this.hasLocalCopies = false,
+  });
 
   final SyncPhase phase;
   final int? lastSyncedAt;
   final String? error;
+  final String? notice;
   final bool hasLockRecoveries;
+  final bool hasLocalCopies;
 }
 
 class SyncSettings {
@@ -115,16 +124,19 @@ class SyncEngine {
     try {
       final backend = backendFactory(config);
       final affected = ChangedFolders();
-      await _push(backend, affected);
-      await _pull(backend, affected);
+      final notice = await backend.writeNotice();
+      if (notice == null) await _push(backend, affected);
+      await _pull(backend, affected, readOnly: notice != null);
       // Pull first so a remote restore can win before a local expiry.
       await _purgeExpiredTrash();
       final now = DateTime.now().millisecondsSinceEpoch;
       await _store.writeMeta(_lastSyncedKey, now);
       status.value = SyncStatus(
-        SyncPhase.idle,
+        notice == null ? SyncPhase.idle : SyncPhase.readOnly,
         lastSyncedAt: now,
+        notice: notice,
         hasLockRecoveries: await _store.hasLockRecoveries(),
+        hasLocalCopies: await _store.hasLocalSyncCopies(),
       );
     } on SyncException catch (e) {
       status.value = SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: e.message);
@@ -153,22 +165,27 @@ class SyncEngine {
         result.newer,
         reconcileAfterPull: affected,
         rejectedLocks: batch.where((record) => result.rejectedLocks.contains(record.key)),
+        rejectedPlaintext: result.rejectedPlaintext,
       );
     }
   }
 
-  Future<void> _pull(SyncBackend backend, ChangedFolders affected) async {
+  Future<void> _pull(SyncBackend backend, ChangedFolders affected, {required bool readOnly}) async {
     var cursor = await _store.readMeta<String>(_cursorKey) ?? '';
     var first = true;
     PullPage page;
     do {
       page = await backend.pull(cursor, rewind: first);
       first = false;
-      await _store.applyRemote(page.records, reconcileAfterPull: affected);
+      await _store.applyRemote(
+        page.records,
+        reconcileAfterPull: affected,
+        preservePending: readOnly,
+      );
       cursor = page.cursor;
     } while (page.hasMore);
     // A note and its recovered folder can arrive on different pages.
     await _store.reconcileFolders(affected);
-    await _store.writeMeta(_cursorKey, cursor);
+    if (!readOnly) await _store.writeMeta(_cursorKey, cursor);
   }
 }

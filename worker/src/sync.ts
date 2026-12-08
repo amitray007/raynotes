@@ -11,6 +11,7 @@ export interface SyncRecord {
   updatedAt: number;
   /** Preserve model fields verbatim, including deletedAt and trashRootId on folders and notes. */
   data: Record<string, unknown>;
+  unlockBase?: string;
 }
 
 export interface StoredRecord extends SyncRecord {
@@ -25,7 +26,7 @@ export interface IndexEntry {
 /** What the sync rules need from storage. */
 export interface RecordStore {
   get(key: string): Promise<StoredRecord | null>;
-  put(record: StoredRecord): Promise<void>;
+  put(record: StoredRecord, existing: StoredRecord | null): Promise<void>;
   /** Every stored record's key and revision, without bodies. */
   index(): Promise<IndexEntry[]>;
 }
@@ -34,12 +35,14 @@ export interface PushResponse {
   accepted: { key: string; updatedAt: number }[];
   newer: SyncRecord[];
   rejectedLocks?: string[];
+  rejectedPlaintext?: string[];
 }
 
 export interface PullResponse {
   records: SyncRecord[];
   cursor: string;
   hasMore: boolean;
+  protocolVersion: number;
   passwordCheck?: SyncRecord;
 }
 
@@ -48,6 +51,7 @@ const UNVERIFIED_LEGACY = 'unverified-legacy';
 const KEY_PATTERN = /^(note|folder)\/[A-Za-z0-9_-]{1,64}$/;
 export const MAX_PUSH = 200;
 export const PAGE_SIZE = 200;
+export const PROTOCOL_VERSION = 2;
 /** Revisions are milliseconds times this, plus the record's place in its push. */
 const REV_SCALE = 1000;
 /**
@@ -58,6 +62,7 @@ const REV_SCALE = 1000;
 export const CLOCK_SKEW_MS = 10_000;
 
 export class BadRequest extends Error {}
+export class WriteConflict extends Error {}
 
 export function parsePush(body: unknown): SyncRecord[] {
   if (!isObject(body) || !Array.isArray(body.records)) {
@@ -77,6 +82,7 @@ export async function push(
   const accepted: PushResponse['accepted'] = [];
   const newer: SyncRecord[] = [];
   const rejectedLocks: string[] = [];
+  const rejectedPlaintext: string[] = [];
   const base = now() * REV_SCALE;
   let check = await store.get(PASSWORD_CHECK_KEY);
   // An older client cannot bind an envelope to the check it used. If this
@@ -89,11 +95,22 @@ export async function push(
   for (const [index, submitted] of ordered.entries()) {
     const isCheck = submitted.key === PASSWORD_CHECK_KEY;
     const existing = isCheck ? check : await store.get(submitted.key);
-    const record = isCheck ? submitted : bindLock(submitted, existing, check, rejectedLegacyCheck);
+    const priorLock = existing?.data.lock;
+    const purging = submitted.data.purged === true && submitted.key.startsWith('note/');
+    if (existing && isObject(priorLock) && (purging || !isObject(submitted.data.lock)) &&
+        (submitted.unlockBase == null || submitted.unlockBase !== priorLock.mac ||
+          existing.updatedAt > submitted.updatedAt)) {
+      rejectedPlaintext.push(submitted.key);
+      newer.push(publicRecord(existing));
+      continue;
+    }
+    const record = isCheck ? submitted : purging ? scrubTombstone(submitted) :
+      bindLock(submitted, existing, check, rejectedLegacyCheck);
     if (record && check && !('previousRevision' in check.data) &&
         isObject(record.data.lock) && record.data.lock.passwordRevision === passwordSalt(check)) {
-      check = { ...check, data: { ...check.data, previousRevision: null } };
-      await store.put(check);
+      const versioned = { ...check, data: { ...check.data, previousRevision: null } };
+      await store.put(versioned, check);
+      check = versioned;
     }
     if (!record || (isCheck && check && !acceptPasswordCheck(submitted, check))) {
       if (isCheck && !('previousRevision' in submitted.data)) rejectedLegacyCheck = true;
@@ -102,6 +119,11 @@ export async function push(
       continue;
     }
     if (isCheck && existing && passwordSalt(record) === passwordSalt(existing)) {
+      accepted.push({ key: record.key, updatedAt: record.updatedAt });
+      continue;
+    }
+    if (existing?.updatedAt === record.updatedAt &&
+        JSON.stringify(existing.data) === JSON.stringify(record.data)) {
       accepted.push({ key: record.key, updatedAt: record.updatedAt });
       continue;
     }
@@ -115,19 +137,39 @@ export async function push(
       continue;
     }
     const rev = Math.max(base + index, (existing?.rev ?? 0) + 1);
-    const stored = { ...record, rev };
-    await store.put(stored);
+    const stored = { ...publicRecord(record), rev };
+    await store.put(stored, existing);
     if (isCheck) check = stored;
     accepted.push({ key: record.key, updatedAt: record.updatedAt });
   }
-  return { accepted, newer, ...(rejectedLocks.length ? { rejectedLocks } : {}) };
+  return {
+    accepted, newer,
+    ...(rejectedLocks.length ? { rejectedLocks } : {}),
+    ...(rejectedPlaintext.length ? { rejectedPlaintext } : {}),
+  };
 }
 
 function acceptPasswordCheck(next: SyncRecord, current: SyncRecord): boolean {
   if (passwordSalt(next) === passwordSalt(current)) return true;
-  const legacy = !('previousRevision' in next.data) && !('previousRevision' in current.data);
+  const history = previousRevisions(next);
   return next.updatedAt > current.updatedAt &&
-    (legacy || next.data.previousRevision === passwordSalt(current));
+    next.data.previousRevision === passwordSalt(current) &&
+    [passwordSalt(current), ...previousRevisions(current)].every((revision) => history.includes(revision));
+}
+
+function previousRevisions(check: SyncRecord): string[] {
+  return (check.data.previousRevisions as string[] | undefined) ?? [];
+}
+
+function scrubTombstone(record: SyncRecord): SyncRecord {
+  const { id, folderId, createdAt, updatedAt, editedAt, deletedAt } = record.data;
+  return {
+    ...record,
+    data: {
+      id, folderId, createdAt, updatedAt, editedAt, deletedAt, purged: true,
+      document: {}, title: '', preview: '', plainText: '', tags: [],
+    },
+  };
 }
 
 function bindLock(
@@ -149,7 +191,14 @@ function bindLock(
   if (supplied === UNVERIFIED_LEGACY) {
     if (!mayQuarantine) return null;
   } else if (typeof supplied === 'string') {
-    if (supplied !== revision) return null;
+    if (supplied !== revision) {
+      // Metadata changes may keep an older envelope. Content changes must re-seal.
+      if (!check || !previousRevisions(check).includes(supplied) ||
+          !priorLock || existingRevision !== supplied ||
+          !['v', 'kdf', 'iterations', 'salt', 'nonce', 'data', 'mac'].every(
+            (field) => priorLock[field] === lock[field],
+          )) return null;
+    }
   } else if (rejectedLegacyCheck || (check && 'previousRevision' in check.data)) {
     const usesCurrentKey = priorLock && sameKey && existingRevision === revision;
     if (!usesCurrentKey && !mayQuarantine) return null;
@@ -207,6 +256,7 @@ export async function pull(
   // already passed the revision at which the check was first written.
   const passwordCheck = includePasswordCheck ? await store.get(PASSWORD_CHECK_KEY) : null;
   return {
+    protocolVersion: PROTOCOL_VERSION,
     ...(passwordCheck ? { passwordCheck: publicRecord(passwordCheck) } : {}),
     records,
     cursor: last ? formatCursor(laterOf(last, parseCursor(since))) : since,
@@ -254,6 +304,11 @@ function parseRecord(value: unknown): SyncRecord {
   if (value.key === PASSWORD_CHECK_KEY) {
     const check = value.data.check;
     const parent = value.data.previousRevision;
+    const history = value.data.previousRevisions;
+    if (history !== undefined &&
+        (!Array.isArray(history) || !history.every((revision) => typeof revision === 'string'))) {
+      throw new BadRequest('Expected previous Note Lock revisions');
+    }
     if (parent != null && typeof parent !== 'string') {
       throw new BadRequest('Expected a Note Lock password revision');
     }
@@ -264,14 +319,20 @@ function parseRecord(value: unknown): SyncRecord {
       throw new BadRequest('Expected a Note Lock password check');
     }
   }
-  return { key: value.key, updatedAt: value.updatedAt, data: value.data };
+  if (value.unlockBase !== undefined && typeof value.unlockBase !== 'string') {
+    throw new BadRequest('Expected the lock being removed');
+  }
+  return {
+    key: value.key, updatedAt: value.updatedAt, data: value.data,
+    ...(typeof value.unlockBase === 'string' ? { unlockBase: value.unlockBase } : {}),
+  };
 }
 
 function passwordSalt(record: SyncRecord): string {
   return (record.data.check as { salt: string }).salt;
 }
 
-function publicRecord({ key, updatedAt, data }: StoredRecord): SyncRecord {
+function publicRecord({ key, updatedAt, data }: SyncRecord): SyncRecord {
   return { key, updatedAt, data };
 }
 
