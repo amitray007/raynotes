@@ -14,7 +14,6 @@ const blockGutter = 20.0;
 /// Shares fold state across mounted blocks. Text edits cannot change it.
 class CollapsibleBlocks {
   CollapsibleBlocks(this.editor) {
-    editor.selectionNotifier.addListener(_onSelection);
     _transactions = editor.transactionStream.listen((event) {
       final (time, transaction, _) = event;
       if (time == TransactionTime.after &&
@@ -27,12 +26,9 @@ class CollapsibleBlocks {
 
   final EditorState editor;
   final _hidden = ValueNotifier<Set<Node>>({});
-  final _editing = ValueNotifier(false);
   late final StreamSubscription<EditorTransactionValue> _transactions;
 
   bool hides(Node node) => _hidden.value.contains(node);
-
-  void _onSelection() => _editing.value = editor.selection != null;
 
   void _updateFolds() {
     final hidden = Set<Node>.identity();
@@ -60,9 +56,7 @@ class CollapsibleBlocks {
 
   void dispose() {
     _transactions.cancel();
-    editor.selectionNotifier.removeListener(_onSelection);
     _hidden.dispose();
-    _editing.dispose();
   }
 }
 
@@ -82,28 +76,22 @@ class _FoldableBlockState extends State<_FoldableBlock> {
   Widget build(BuildContext context) {
     final blocks = widget.blocks;
     final node = widget.node;
-    final isHeading = node.type == HeadingBlockKeys.type;
-    final collapsed = isHeading && node.attributes[collapsedKey] == true;
+    final collapsed = node.type == HeadingBlockKeys.type && node.attributes[collapsedKey] == true;
     final body = Stack(
       children: [
         Padding(
           padding: const EdgeInsets.only(left: blockGutter),
           child: widget.child,
         ),
-        if (isHeading)
+        if (collapsed)
           Positioned(
             top: 0,
             bottom: 0,
             left: 0,
             width: blockGutter,
-            child: ValueListenableBuilder(
-              valueListenable: blocks._editing,
-              builder: (context, editing, child) =>
-                  collapsed || editing ? child! : const SizedBox.shrink(),
-              child: _Chevron(
-                collapsed: collapsed,
-                onTap: () => toggleCollapsed(blocks.editor, node),
-              ),
+            child: _Chevron(
+              collapsed: collapsed,
+              onTap: () => toggleCollapsed(blocks.editor, node),
             ),
           ),
       ],

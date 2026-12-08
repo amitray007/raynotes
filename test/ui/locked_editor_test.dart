@@ -81,7 +81,12 @@ void main() {
     final chrome = tester.widgetList<BarIcon>(
       find.descendant(of: screen, matching: find.byType(BarIcon)),
     );
-    expect(chrome.map((icon) => icon.label), containsAll(['Share', 'More']));
+    expect(chrome.where((icon) => icon.onPressed != null).map((icon) => icon.label), [
+      'Share',
+      'More',
+    ]);
+    final loader = find.descendant(of: screen, matching: find.byType(CupertinoActivityIndicator));
+    expect(loader, findsNothing);
     expect(find.descendant(of: screen, matching: find.byType(IdleToolbar)), findsOneWidget);
 
     final updatedAt = base.updatedAt + 100;
@@ -115,6 +120,7 @@ void main() {
     await tester.pumpAndSettle();
     final state = tester.widget<AppFlowyEditor>(editor).editorState;
     expect(state.getNodeAtPath([0])!.delta!.toPlainText(), 'Current document');
+    expect(loader, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -179,7 +185,13 @@ void main() {
     final pending = Completer<NoteKey?>();
     locker.nextKey = pending;
     unawaited(openNote(tester.element(find.text('All Notes')), base.id));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final route = ModalRoute.of(tester.element(find.byType(NoteEditorScreen)))!;
+    final loader = find.byType(CupertinoActivityIndicator);
+    expect(loader, findsNothing);
+    await tester.pump(route.transitionDuration);
+    await _waitFor(tester, loader);
     expect(locker.nextKey, isNull);
     expect(find.byType(AppFlowyEditor), findsNothing);
     expect(
@@ -198,7 +210,11 @@ void main() {
     final updatedKey = Completer<NoteKey?>();
     locker.nextKey = updatedKey;
     pending.complete(key);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    for (var frame = 0; frame < 10 && locker.nextKey != null; frame++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     final editorFinder = find.byType(AppFlowyEditor);
     expect(locker.nextKey, isNull);
     expect(editorFinder, findsNothing);

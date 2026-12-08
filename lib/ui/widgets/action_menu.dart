@@ -74,7 +74,8 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       itemInset: widget.itemInset,
       itemVerticalInset: _platterInset,
       itemBorderRadius: _menuRadius - _platterInset,
-      rowSeparatorColor: separator,
+      // A non-null color keeps the rows adjacent. Draw lines only at explicit group breaks.
+      rowSeparatorColor: const Color(0x00000000),
       quality: overlayGlassQuality,
       settings: lg.LiquidGlassSettings(
         glassColor: fill.withValues(alpha: 0.96),
@@ -125,23 +126,29 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
                   Expanded(
                     child: Semantics(
                       button: true,
+                      enabled: action.enabled,
                       label: action.label,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          _controller.close();
-                          widget.onSelected(action.value);
-                        },
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(action.icon, size: 22, color: colors.label),
-                            const SizedBox(height: 4),
-                            Text(
-                              action.label,
-                              style: NotesText.caption.copyWith(color: colors.label),
-                            ),
-                          ],
+                        onTap: action.enabled
+                            ? () {
+                                _controller.close();
+                                widget.onSelected(action.value);
+                              }
+                            : null,
+                        child: Opacity(
+                          opacity: action.enabled ? 1 : 0.4,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(action.icon, size: 22, color: colors.label),
+                              const SizedBox(height: 4),
+                              Text(
+                                action.label,
+                                style: NotesText.caption.copyWith(color: colors.label),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -159,6 +166,7 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       if (action.dividerBefore) lg.GlassMenuDivider(height: 21, indent: 16, color: separator),
       lg.GlassMenuItem(
         title: action.label,
+        enabled: action.enabled,
         subtitle: action.subtitle,
         height: action.subtitle == null ? 42 : 60,
         enablePressScale: false,

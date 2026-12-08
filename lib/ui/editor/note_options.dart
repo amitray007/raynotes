@@ -21,8 +21,13 @@ import '../widgets/glass.dart';
 import '../widgets/inset_group.dart';
 import '../widgets/note_photo_image.dart';
 
-List<MenuAction<String>> noteOptions(Note note, {required bool hasPhoto}) => [
-  if (!note.readOnly) const MenuAction('pageCover', 'Page Cover', icon: CupertinoIcons.photo),
+List<MenuAction<String>> noteOptions(
+  Note note, {
+  required bool hasPhoto,
+  required bool canEditDocument,
+}) => [
+  if (!note.readOnly)
+    MenuAction('pageCover', 'Page Cover', icon: CupertinoIcons.photo, enabled: canEditDocument),
   if (!note.readOnly || !hasPhoto)
     MenuAction(
       'pageBackground',
@@ -34,9 +39,16 @@ List<MenuAction<String>> noteOptions(Note note, {required bool hasPhoto}) => [
             'background:${background.name}',
             background.label,
             checked: !hasPhoto && note.pageBackground == background,
+            enabled: !hasPhoto || canEditDocument,
           ),
         if (!note.readOnly)
-          MenuAction('backgroundPhoto', 'Photo…', icon: CupertinoIcons.photo, checked: hasPhoto),
+          MenuAction(
+            'backgroundPhoto',
+            'Photo…',
+            icon: CupertinoIcons.photo,
+            checked: hasPhoto,
+            enabled: canEditDocument,
+          ),
       ],
     ),
   MenuAction(

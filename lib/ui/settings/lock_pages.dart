@@ -68,15 +68,19 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                       ],
                     ),
                   ),
-                  ListRow(
-                    title: 'Create Password',
-                    chevron: false,
-                    titleColor: colors.accent,
-                    onTap: () async {
-                      if (await ensureNotesPassword(context) && mounted) {
-                        setState(() => _configured = Future.value(true));
-                      }
-                    },
+                  Semantics(
+                    container: true,
+                    button: true,
+                    child: ListRow(
+                      title: 'Create Password',
+                      chevron: false,
+                      titleColor: colors.accent,
+                      onTap: () async {
+                        if (await ensureNotesPassword(context) && mounted) {
+                          setState(() => _configured = Future.value(true));
+                        }
+                      },
+                    ),
                   ),
                 ] else ...[
                   ListRow(

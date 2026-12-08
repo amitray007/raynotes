@@ -195,9 +195,9 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
         onOpen: widget.onAttachOpen,
         builder: (context, open) => _ToolButton.icon(CupertinoIcons.paperclip, 'Attach', open),
       ),
-      ValueListenableBuilder(
-        valueListenable: _list,
-        builder: (context, list, _) => _ListStyleButton(editor: editor, current: list),
+      ListenableBuilder(
+        listenable: Listenable.merge([_list, _block]),
+        builder: (context, _) => _ListStyleButton(editor: editor, current: _list.value),
       ),
       for (final mark in TextMark.values)
         ListenableBuilder(
@@ -342,6 +342,8 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
   @override
   Widget build(BuildContext context) {
     final editor = widget.editor;
+    final node = currentNode(editor);
+    final heading = node?.type == HeadingBlockKeys.type && node?.path.length == 1 ? node : null;
     return ActionMenu<Object>(
       border: editorOverlayBorder(context),
       surfaceColor: editorOverlayColor(context),
@@ -351,6 +353,8 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
         const MenuAction('link', 'Link', icon: CupertinoIcons.link, dividerBefore: true),
         const MenuAction('outdent', 'Decrease Indent', icon: CupertinoIcons.decrease_indent),
         const MenuAction('indent', 'Increase Indent', icon: CupertinoIcons.increase_indent),
+        if (heading != null && heading.attributes[collapsedKey] != true)
+          const MenuAction('fold', 'Collapse Section', icon: CupertinoIcons.chevron_down),
       ],
       onOpen: _onOpen,
       onClose: _onClose,
@@ -365,6 +369,11 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
             outdent(editor);
           case 'indent':
             indent(editor);
+          case 'fold':
+            final node = currentNode(editor);
+            if (node?.type == HeadingBlockKeys.type && node?.path.length == 1) {
+              toggleCollapsed(editor, node!);
+            }
         }
       },
       builder: (context, open) => _ToolButton.icon(CupertinoIcons.list_bullet, 'List Style', open),

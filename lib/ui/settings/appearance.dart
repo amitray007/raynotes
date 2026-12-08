@@ -330,23 +330,27 @@ class _SizePreviewState extends State<_SizePreview> {
         SizedBox(height: (MediaQuery.sizeOf(context).height - 580).clamp(0.0, 320.0)),
         InsetGroup(
           children: [
-            ListRow(
-              title: 'Font',
-              value: widget.font.label,
-              onTap: () {
-                final store = AppScope.of(context).store;
-                openSettingsPage(
-                  context,
-                  SelectionPage(
-                    'Font',
-                    store.watchDefaultNoteFont,
-                    widget.font,
-                    {for (final font in NoteFont.values) font: font.label},
-                    store.setDefaultNoteFont,
-                    footer: 'Applies to new notes.',
-                  ),
-                );
-              },
+            Semantics(
+              container: true,
+              button: true,
+              child: ListRow(
+                title: 'Font',
+                value: widget.font.label,
+                onTap: () {
+                  final store = AppScope.of(context).store;
+                  openSettingsPage(
+                    context,
+                    SelectionPage(
+                      'Font',
+                      store.watchDefaultNoteFont,
+                      widget.font,
+                      {for (final font in NoteFont.values) font: font.label},
+                      store.setDefaultNoteFont,
+                      footer: 'Applies to new notes.',
+                    ),
+                  );
+                },
+              ),
             ),
           ],
         ),

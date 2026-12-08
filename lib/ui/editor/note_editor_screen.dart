@@ -71,8 +71,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   CollapsibleBlocks? _folds;
   EditorScrollController? _editorScroll;
   final _editing = ValueNotifier(false);
-  final _history = ValueNotifier((undo: false, redo: false));
-  late final _chrome = Listenable.merge([_editing, _history]);
   final _editedAt = ValueNotifier(0);
   final _attachmentView = ValueNotifier(AttachmentView.large);
   final _math = ValueNotifier<MathSuggestion?>(null);
@@ -131,7 +129,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       return;
     }
     route.animation?.removeStatusListener(_openAfterEntrance);
-    _entrance = null;
+    setState(() => _entrance = null);
     _finishEntrance();
   }
 
@@ -353,10 +351,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       if (event.$1 != TransactionTime.after || event.$2.operations.isEmpty) return;
       _editRevision++;
       _scheduleSave();
-      // AppFlowy updates selection and history after emitting the transaction.
+      // AppFlowy updates selection after emitting the transaction.
       scheduleMicrotask(() {
         if (identical(_editor, editor)) {
-          _updateHistory();
           _updateMath();
           _find?.refresh();
         }
@@ -371,7 +368,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       _editor = editor;
       _dirty = false;
     });
-    _updateChrome();
+    _updateSelection();
   }
 
   void _clearEntrancePreview() {
@@ -445,11 +442,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _save();
   }
 
-  void _updateChrome() {
-    _updateSelection();
-    _updateHistory();
-  }
-
   void _updateSelection() {
     final editor = _editor;
     final editing = editor?.selection != null && _note?.readOnly != true;
@@ -462,14 +454,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _math.value = _editing.value && editor != null && _note?.mathResults == MathResults.suggest
         ? mathSuggestionAt(editor)
         : null;
-  }
-
-  void _updateHistory() {
-    final history = _editor?.undoManager;
-    _history.value = (
-      undo: history?.undoStack.isEmpty == false,
-      redo: history?.redoStack.isEmpty == false,
-    );
   }
 
   void _updateCanPop() {
@@ -648,7 +632,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _editedAt.dispose();
     _attachmentView.dispose();
     _editing.dispose();
-    _history.dispose();
     _math.dispose();
     super.dispose();
   }
@@ -796,23 +779,29 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       ),
                     ),
                   ),
+                if (!widget.isNew && editor == null && _entrance == null)
+                  Center(
+                    child: Semantics(
+                      label: 'Loading note',
+                      liveRegion: true,
+                      child: const CupertinoActivityIndicator(),
+                    ),
+                  ),
                 _TopFade(height: media.padding.top + 64, color: background),
                 Positioned(
                   top: media.padding.top + 8,
                   left: NotesMetrics.gutter,
                   right: NotesMetrics.gutter,
                   child: RepaintBoundary(
-                    child: ListenableBuilder(
-                      listenable: _chrome,
-                      builder: (context, _) => _TopBar(
-                        editing: _editing.value && find == null,
-                        canUndo: _history.value.undo,
-                        canRedo: _history.value.redo,
-                        editor: editor,
+                    child: ValueListenableBuilder(
+                      valueListenable: _editing,
+                      builder: (context, editing, _) => _TopBar(
+                        editing: editing && find == null,
+                        hasNote: displayed != null,
                         onBack: () => Navigator.of(context).maybePop(),
-                        menuActions: note == null ? const [] : _menuActions(note),
-                        headerActions: note == null ? const [] : _headerActions(note),
-                        onMenuChoice: (choice) => _onMenuChoice(choice, _note!),
+                        menuActions: displayed == null ? const [] : _menuActions(displayed),
+                        headerActions: displayed == null ? const [] : _headerActions(displayed),
+                        onMenuChoice: _onMenuChoice,
                         onDone: _done,
                       ),
                     ),
@@ -899,9 +888,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         return true;
       });
 
-  Note _currentNote() {
-    final document = Map<String, Object?>.from(_editor!.document.toJson());
-    return _note!.copyWith(document: document);
+  Note _currentNote(Note note) {
+    final editor = _editor;
+    if (editor == null) return note;
+    final document = Map<String, Object?>.from(editor.document.toJson());
+    return note.copyWith(document: document);
   }
 
   /// Places the caret at the end of the note, as a tap below the text does in Notes.
@@ -1045,7 +1036,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   List<MenuAction<String>> _menuActions(Note note) => [
-    const MenuAction('find', 'Find in Note', icon: CupertinoIcons.search),
+    MenuAction('find', 'Find in Note', icon: CupertinoIcons.search, enabled: _editor != null),
     const MenuAction(
       'moveNote',
       'Move Note',
@@ -1062,7 +1053,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       icon: CupertinoIcons.slider_horizontal_3,
       submenu: noteOptions(
         note,
-        hasPhoto: _editor?.document.root.attributes[pagePhotoAttribute] is Map,
+        hasPhoto: _editor == null
+            ? readPagePhoto(note.document) != null
+            : _editor!.document.root.attributes[pagePhotoAttribute] is Map,
+        canEditDocument: _editor != null,
       ),
     ),
     MenuAction(
@@ -1085,10 +1079,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           MenuAction('math:${math.name}', math.label, checked: note.mathResults == math),
       ],
     ),
-    const MenuAction(
+    MenuAction(
       'delete',
       'Delete',
       icon: NotesIcons.trash,
+      enabled: _editor != null,
       destructive: true,
       dividerBefore: true,
     ),
@@ -1097,7 +1092,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// The icon row at the top of the menu.
   List<MenuAction<String>> _headerActions(Note note) => [
     if (canCaptureAttachments && !note.readOnly)
-      const MenuAction('scan', 'Scan', icon: CupertinoIcons.doc_text_viewfinder)
+      MenuAction('scan', 'Scan', icon: CupertinoIcons.doc_text_viewfinder, enabled: _editor != null)
     else
       const MenuAction('share', 'Share', icon: NotesIcons.share),
     MenuAction(
@@ -1109,6 +1104,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       'lock',
       note.locked ? 'Unlock' : 'Lock',
       icon: note.locked ? CupertinoIcons.lock_open : CupertinoIcons.lock,
+      enabled: _editor != null,
     ),
   ];
 
@@ -1121,8 +1117,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     PageBackground? pageBackground,
   }) async {
     await _save();
-    final base = _editBase;
-    if (_dirty || _lockedDraft != null || base == null) return;
+    final base = _editBase ?? _entranceNote;
+    if (!mounted || _dirty || _lockedDraft != null || base == null) return;
     final updated = await _scope.store.setNoteOptions(
       widget.noteId,
       expected: base,
@@ -1134,7 +1130,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       pageBackground: pageBackground,
     );
     _scope.sync.noteLocalChange();
-    if (mounted && updated != null) _applyNoteOptions(updated);
+    if (mounted && updated != null && _note != null) _onStoredNote(updated);
   }
 
   void _applyNoteOptions(Note updated) {
@@ -1143,7 +1139,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _attachmentView.value = updated.attachmentView;
     _editBase = updated;
     setState(() => _note = updated);
-    _updateChrome();
+    _updateSelection();
     if (previous?.font == updated.font &&
         previous?.textSize == updated.textSize &&
         previous?.readOnly == updated.readOnly) {
@@ -1199,8 +1195,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (copy != null && mounted) await openNote(context, copy.id);
   }
 
-  Future<void> _onMenuChoice(String choice, Note note) async {
-    if (!mounted) return;
+  Future<void> _onMenuChoice(String choice) async {
+    final note = _note ?? _entranceNote;
+    if (!mounted || note == null || (_editor == null && note.locked)) return;
     switch (choice) {
       case 'scan':
         final editor = _editor;
@@ -1209,11 +1206,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         }
       case 'share':
         final format = await showActionMenu(context, title: 'Share As', actions: _shareActions);
-        if (format != null && mounted) await _onMenuChoice(format, _note!);
+        if (format != null && mounted) await _onMenuChoice(format);
       case 'find':
         _openFind();
       case 'overview':
-        await showNoteOverview(context, _currentNote());
+        await showNoteOverview(context, _currentNote(note));
       case 'pageCover':
         await _setPageImage(background: false);
       case 'backgroundPhoto':
@@ -1229,21 +1226,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       case 'duplicate':
         await _duplicate();
       case 'pin':
-        await togglePin(context, note);
-        final updated = await _scope.store.note(note.id);
-        if (mounted && updated != null) setState(() => _note = updated);
+        await _save();
+        if (!mounted || _dirty) return;
+        final current = _note ?? _entranceNote;
+        if (current != null) await togglePin(context, current);
       case 'lock':
         await (note.locked ? _setLock(remove: true) : _lockNote());
       case 'move':
         await moveNoteToFolder(context, note);
       case 'copyMarkdown':
-        await copyNoteAsMarkdown(context, _currentNote());
+        await copyNoteAsMarkdown(context, _currentNote(note));
       case 'shareText':
-        await shareNoteAs(context, _currentNote(), ShareFormat.text);
+        await shareNoteAs(context, _currentNote(note), ShareFormat.text);
       case 'shareMarkdown':
-        await shareNoteAs(context, _currentNote(), ShareFormat.markdown);
+        await shareNoteAs(context, _currentNote(note), ShareFormat.markdown);
       case 'sharePDF':
-        await shareNoteAs(context, _currentNote(), ShareFormat.pdf);
+        await shareNoteAs(context, _currentNote(note), ShareFormat.pdf);
       case _ when choice.startsWith('size:'):
         await _setOptions(textSize: NoteTextSize.values.byName(choice.substring(5)));
       case _ when choice.startsWith('font:'):
@@ -1276,9 +1274,7 @@ const _shareActions = <MenuAction<String>>[
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.editing,
-    required this.editor,
-    required this.canUndo,
-    required this.canRedo,
+    required this.hasNote,
     required this.onBack,
     required this.menuActions,
     required this.headerActions,
@@ -1287,21 +1283,15 @@ class _TopBar extends StatelessWidget {
   });
 
   final bool editing;
-  final EditorState? editor;
-  final bool canUndo;
-  final bool canRedo;
+  final bool hasNote;
   final VoidCallback onBack;
   final List<MenuAction<String>> menuActions;
   final List<MenuAction<String>> headerActions;
   final ValueChanged<String> onMenuChoice;
   final VoidCallback onDone;
 
-  // The chrome looks the same while the route ignores these two controls.
-  static void _ignoreTap() {}
-
   @override
   Widget build(BuildContext context) {
-    final undo = editor?.undoManager;
     final edge = ShapeDecoration(shape: StadiumBorder(side: editorOverlayBorder(context)));
     return Row(
       children: [
@@ -1314,56 +1304,37 @@ class _TopBar extends StatelessWidget {
         DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: edge,
-          child: IgnorePointer(
-            ignoring: editor == null,
-            child: GlassButtonGroup(
-              endInset: editing ? 0 : 8,
-              children: [
-                if (!editing) const SizedBox(width: 4),
-                if (editing) ...[
-                  BarIcon(
-                    icon: NotesIcons.undo,
-                    label: 'Undo',
-                    onPressed: canUndo ? undo?.undo : null,
+          child: GlassButtonGroup(
+            endInset: 8,
+            children: [
+              const SizedBox(width: 4),
+              ActionMenu<String>(
+                border: editorOverlayBorder(context),
+                surfaceColor: editorOverlayColor(context),
+                actions: _shareActions,
+                onSelected: onMenuChoice,
+                builder: (context, open) => BarIcon(
+                  icon: NotesIcons.share,
+                  label: 'Share',
+                  onPressed: hasNote ? open : null,
+                ),
+              ),
+              ActionMenu<String>(
+                border: editorOverlayBorder(context),
+                surfaceColor: editorOverlayColor(context),
+                actions: menuActions,
+                header: headerActions,
+                onSelected: onMenuChoice,
+                builder: (context, open) => Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 4),
+                  child: BarIcon(
+                    icon: NotesIcons.more,
+                    label: 'More',
+                    onPressed: hasNote ? open : null,
                   ),
-                  BarIcon(
-                    icon: NotesIcons.redo,
-                    label: 'Redo',
-                    onPressed: canRedo ? undo?.redo : null,
-                  ),
-                ],
-                if (editor == null) ...[
-                  BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: _ignoreTap),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 4),
-                    child: BarIcon(icon: NotesIcons.more, label: 'More', onPressed: _ignoreTap),
-                  ),
-                ] else ...[
-                  // Share As grows out of the share button, like the More menu.
-                  ActionMenu<String>(
-                    itemInset: 0,
-                    border: editorOverlayBorder(context),
-                    surfaceColor: editorOverlayColor(context),
-                    actions: _shareActions,
-                    onSelected: onMenuChoice,
-                    builder: (context, open) =>
-                        BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
-                  ),
-                  ActionMenu<String>(
-                    itemInset: 0,
-                    border: editorOverlayBorder(context),
-                    surfaceColor: editorOverlayColor(context),
-                    actions: menuActions,
-                    header: headerActions,
-                    onSelected: onMenuChoice,
-                    builder: (context, open) => Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 4),
-                      child: BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+                ),
+              ),
+            ],
           ),
         ),
         if (editing) ...[

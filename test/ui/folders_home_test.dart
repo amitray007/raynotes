@@ -38,7 +38,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     final rows = tester.widgetList<ListRow>(find.byType(ListRow));
-    expect(rows.map((row) => row.title).take(4), ['Notes', 'Work', 'Project', 'All Notes']);
+    expect(rows.map((row) => row.title), [
+      'Notes',
+      'Work',
+      'Project',
+      'Pinned',
+      'Recently Deleted',
+      'Settings',
+      'All Notes',
+    ]);
     expect(rows.firstWhere((row) => row.title == 'Project').value, '1');
 
     await tester.tap(find.byTooltip('Collapse Work'));

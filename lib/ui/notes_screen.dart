@@ -56,7 +56,7 @@ Route<void> notesRoute(NotesScope scope) => MaterialPageRoute<void>(
   settings: RouteSettings(
     arguments: ChromeBarSpec(
       folderId: scope is FolderScope ? scope.folder.id : null,
-      showCompose: scope is! TrashScope,
+      showCompose: scope is! TrashScope || scope.folder == null,
     ),
   ),
   builder: (_) => NotesScreen(scope: scope),

@@ -74,6 +74,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
             title: 'Folders',
             showBack: false,
             titleInset: NotesMetrics.gutter,
+            titleTopSpacing: 0,
             trailing: [
               GlassIconButton(
                 icon: NotesIcons.newFolder,
@@ -101,12 +102,17 @@ class _FoldersScreenState extends State<FoldersScreen> {
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+                  padding: const EdgeInsets.fromLTRB(
+                    NotesMetrics.gutter,
+                    0,
+                    NotesMetrics.gutter,
+                    9,
+                  ),
                   child: ValueListenableBuilder(
                     valueListenable: _collapsed,
                     builder: (context, collapsed, _) => SectionHeader(
                       title: 'All Folders',
-                      padding: const EdgeInsets.fromLTRB(0, 4, 16, 9),
+                      padding: const EdgeInsets.only(right: 16),
                       collapsed: collapsed,
                       onToggle: () => _collapsed.value = !collapsed,
                     ),
@@ -156,14 +162,6 @@ class _FoldersScreenState extends State<FoldersScreen> {
                           children: [
                             _dim(
                               ListRow(
-                                title: 'All Notes',
-                                icon: NotesIcons.allNotes,
-                                value: _editing ? null : '${counts?.total ?? 0}',
-                                onTap: () => _push(context, const AllNotesScope()),
-                              ),
-                            ),
-                            _dim(
-                              ListRow(
                                 title: 'Pinned',
                                 icon: NotesIcons.pin,
                                 value: _editing ? null : '${counts?.pinned ?? 0}',
@@ -187,6 +185,14 @@ class _FoldersScreenState extends State<FoldersScreen> {
                                 onTap: () => Navigator.of(context).push(
                                   MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
                                 ),
+                              ),
+                            ),
+                            _dim(
+                              ListRow(
+                                title: 'All Notes',
+                                icon: NotesIcons.allNotes,
+                                value: _editing ? null : '${counts?.total ?? 0}',
+                                onTap: () => _push(context, const AllNotesScope()),
                               ),
                             ),
                           ],

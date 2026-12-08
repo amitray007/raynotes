@@ -67,21 +67,13 @@ class _WelcomeState extends State<_Welcome> {
                 children: [
                   Expanded(
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(28, 36, 28, 20),
+                      padding: const EdgeInsets.fromLTRB(38, 68, 38, 20),
                       children: [
-                        Center(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(18),
-                            child: Image.asset('assets/icon.png', width: 76, height: 76),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
                         Semantics(
                           header: true,
                           child: Text(
                             'Welcome to Raynotes',
-                            textAlign: TextAlign.center,
-                            style: NotesText.largeTitle.copyWith(color: colors.label),
+                            style: NotesText.title2.copyWith(color: colors.label),
                           ),
                         ),
                         const SizedBox(height: 24),
@@ -114,17 +106,22 @@ class _WelcomeState extends State<_Welcome> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      8,
+                      20,
+                      MediaQuery.sizeOf(context).height >= 700 ? 84 : 20,
+                    ),
                     child: SizedBox(
                       width: double.infinity,
                       child: lg.GlassButton.custom(
                         label: 'Continue',
                         style: lg.GlassButtonStyle.prominent,
                         surfaceStyle: lg.GlassSurfaceStyle.solid,
-                        shape: const lg.LiquidRoundedRectangle(borderRadius: 25),
+                        shape: const lg.LiquidRoundedRectangle(borderRadius: 26),
                         onTap: _finish,
                         enabled: !_saving,
-                        height: 50,
+                        height: 52,
                         child: const Text('Continue', style: NotesText.headline),
                       ),
                     ),

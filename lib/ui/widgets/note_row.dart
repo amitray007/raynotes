@@ -472,7 +472,9 @@ class _NotePreview extends StatelessWidget {
       width: media.size.width - 2 * NotesMetrics.gutter,
       constraints: BoxConstraints(maxHeight: min(height * 0.55, max(0, height - menuHeight))),
       child: Material(
-        color: pageBackgroundColor(context, note.pageBackground),
+        color: note.pageBackground == PageBackground.none
+            ? colors.cell
+            : pageBackgroundColor(context, note.pageBackground),
         child: Stack(
           children: [
             if (photo != null) Positioned.fill(child: PagePhotoImage(photo)),

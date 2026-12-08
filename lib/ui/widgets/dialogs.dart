@@ -21,6 +21,7 @@ class MenuAction<T> {
     this.icon,
     this.destructive = false,
     this.checked = false,
+    this.enabled = true,
     this.submenu,
     this.dividerBefore = false,
     this.subtitle,
@@ -31,6 +32,7 @@ class MenuAction<T> {
   final IconData? icon;
   final bool destructive;
   final bool checked;
+  final bool enabled;
 
   /// Choices that open as a card over the menu; only anchored menus show them.
   final List<MenuAction<T>>? submenu;
@@ -170,22 +172,32 @@ class _FieldsDialogState extends State<_FieldsDialog> {
                 children: [
                   for (final (index, field) in widget.fields.indexed) ...[
                     if (index > 0) const SizedBox(height: 8),
-                    CupertinoTextField(
-                      controller: _controllers[index],
-                      placeholder: field.placeholder,
-                      autofocus: index == 0,
-                      obscureText: field.secure,
-                      autocorrect: !field.secure,
-                      enableSuggestions: !field.secure,
-                      textCapitalization: field.secure
-                          ? TextCapitalization.none
-                          : TextCapitalization.sentences,
-                      decoration: BoxDecoration(
-                        color: const Color(0x1F767680),
-                        borderRadius: BorderRadius.circular(10),
+                    ValueListenableBuilder(
+                      valueListenable: _controllers[index],
+                      // The empty field already renders the label as its placeholder.
+                      builder: (context, value, child) => MergeSemantics(
+                        child: Semantics(
+                          label: value.text.isEmpty ? null : field.placeholder,
+                          child: child,
+                        ),
                       ),
-                      onChanged: _updateValidity,
-                      onSubmitted: index == last ? (_) => _submit() : null,
+                      child: CupertinoTextField(
+                        controller: _controllers[index],
+                        placeholder: field.placeholder,
+                        autofocus: index == 0,
+                        obscureText: field.secure,
+                        autocorrect: !field.secure,
+                        enableSuggestions: !field.secure,
+                        textCapitalization: field.secure
+                            ? TextCapitalization.none
+                            : TextCapitalization.sentences,
+                        decoration: BoxDecoration(
+                          color: const Color(0x1F767680),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        onChanged: _updateValidity,
+                        onSubmitted: index == last ? (_) => _submit() : null,
+                      ),
                     ),
                   ],
                 ],
@@ -271,7 +283,7 @@ Future<T?> showActionMenu<T>(
           label: action.label,
           isDestructive: action.destructive,
           icon: action.checked ? const Icon(CupertinoIcons.checkmark_alt, size: 18) : null,
-          onPressed: () => chosen = action.value,
+          onPressed: action.enabled ? () => chosen = action.value : null,
         ),
     ],
   );
