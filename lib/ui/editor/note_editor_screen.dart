@@ -5,8 +5,8 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show DateFormat;
 
+import '../../l10n/strings.dart';
 import '../../app.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
@@ -37,8 +37,8 @@ import 'editor_surface.dart';
 
 const _saveDelay = Duration(milliseconds: 400);
 
-String _editorDate(int millis) =>
-    DateFormat.yMMMd().add_jm().format(DateTime.fromMillisecondsSinceEpoch(millis));
+String _editorDate(BuildContext context, int millis) =>
+    context.dateFormat('yMMMd').add_jm().format(DateTime.fromMillisecondsSinceEpoch(millis));
 
 class NoteEditorScreen extends StatefulWidget {
   const NoteEditorScreen({super.key, required this.noteId, this.isNew = false});
@@ -248,7 +248,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _quarantinedDraft = null;
     if (mounted && !_disposing) {
       _updateCanPop();
-      showToast(context, 'Recovered Note Saved');
+      showToast(context, context.l10n.recoveredNoteSaved);
     }
     return true;
   }
@@ -291,7 +291,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         .quarantineDraft(_scope.store, draft.base, draft.document, draft.key)
         .then<LockRecovery?>((saved) => _quarantinedDraft = saved)
         .catchError((Object _) {
-          if (mounted && !_disposing) showToast(context, 'Couldn’t save recovery draft');
+          if (mounted && !_disposing) showToast(context, context.l10n.couldntSaveRecoveryDraft);
           return null;
         })
         .whenComplete(() => _draftWrite = null);
@@ -317,7 +317,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       _key = null;
     });
     _updateCanPop();
-    if (wasEditing && _lockedDraft != null) showToast(context, 'Recovery Draft Saved');
+    if (wasEditing && _lockedDraft != null) showToast(context, context.l10n.recoveryDraftSaved);
   }
 
   /// Hides an open locked note when the session locks, after saving it.
@@ -519,7 +519,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     } catch (_) {
       if (identical(editor, _editor)) {
         _dirty = true;
-        if (mounted && !_disposing) showToast(context, 'Couldn’t save note');
+        if (mounted && !_disposing) showToast(context, context.l10n.couldntSaveNote);
       }
       return false;
     }
@@ -576,7 +576,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       _scope.sync.noteLocalChange();
     }
     if (mounted && !_disposing && identical(editor, _editor)) {
-      showToast(context, 'Recovered Note Saved');
+      showToast(context, context.l10n.recoveredNoteSaved);
       if (latest != null && latest.visible) {
         _attach(latest);
       } else {
@@ -716,10 +716,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           links: notesLinkDecorator(),
                           find: find,
                           scale: scale,
+                          direction: Directionality.of(context),
                           font: note.font,
                           dark: Theme.of(context).brightness == Brightness.dark,
                         ),
                         commandShortcutEvents: notesCommandShortcuts(
+                          strings: context.l10n,
                           onLink: () => editLinkAtSelection(context, editor),
                         ),
                         characterShortcutEvents: [
@@ -735,6 +737,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           ...standardCharacterShortcutEvents,
                         ],
                         blockComponentBuilders: notesBlockBuilders(
+                          strings: context.l10n,
                           colors,
                           editor: editor,
                           onChecked: (item) {
@@ -758,7 +761,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                             ValueListenableBuilder(
                               valueListenable: _editedAt,
                               builder: (context, date, _) => _DateLine(
-                                text: _editorDate(date),
+                                text: _editorDate(context, date),
                                 readOnly: note.readOnly,
                                 top: media.padding.top + 64,
                                 colors: colors,
@@ -781,7 +784,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                 if (!widget.isNew && editor == null && _entrance == null)
                   Center(
                     child: Semantics(
-                      label: 'Loading note',
+                      label: context.l10n.loadingNote,
                       liveRegion: true,
                       child: const CupertinoActivityIndicator(),
                     ),
@@ -965,7 +968,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         break;
       }
     } catch (_) {
-      if (mounted && !_disposing) showToast(context, 'Couldn’t update checklist');
+      if (mounted && !_disposing) showToast(context, context.l10n.couldntUpdateChecklist);
     }
     return wrote;
   }
@@ -1023,7 +1026,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         key = result?.key;
       }
       if (updated == null) {
-        if (mounted && !_disposing) showToast(context, 'Couldn’t change note lock. Try again.');
+        if (mounted && !_disposing) showToast(context, context.l10n.couldntChangeNoteLockTryAgain);
         return false;
       }
       _key = key;
@@ -1033,58 +1036,72 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       if (mounted && !_disposing && identical(_editor, editor)) {
         setState(() {});
         _editedAt.value = updated.editedAt;
-        if (key != null) showToast(context, 'Note Locked');
+        if (key != null) showToast(context, context.l10n.noteLocked);
       }
       return true;
     } catch (_) {
       _dirty = true;
-      if (mounted && !_disposing) showToast(context, 'Couldn’t change note lock');
+      if (mounted && !_disposing) showToast(context, context.l10n.couldntChangeNoteLock);
       return false;
     }
   }
 
   List<MenuAction<String>> _menuActions(Note note) => [
-    MenuAction('find', 'Find in Note', icon: CupertinoIcons.search, enabled: _editor != null),
-    const MenuAction('move', 'Move Note', icon: NotesIcons.move),
-    const MenuAction('overview', 'Summarize', icon: CupertinoIcons.doc_text),
+    MenuAction(
+      'find',
+      context.l10n.findInNote,
+      icon: CupertinoIcons.search,
+      enabled: _editor != null,
+    ),
+    MenuAction('move', context.l10n.moveNote, icon: NotesIcons.move),
+    MenuAction('overview', context.l10n.summarize, icon: CupertinoIcons.doc_text),
     MenuAction(
       'options',
-      'Note Options',
+      context.l10n.noteOptions,
       icon: CupertinoIcons.slider_horizontal_3,
       submenu: [
         ...noteOptions(
+          context,
           note,
           hasPhoto: _editor == null
               ? readPagePhoto(note.document) != null
               : _editor!.document.root.attributes[pagePhotoAttribute] is Map,
           canEditDocument: _editor != null,
         ),
-        const MenuAction('duplicate', 'Duplicate', icon: CupertinoIcons.square_on_square),
+        MenuAction('duplicate', context.l10n.duplicate, icon: CupertinoIcons.square_on_square),
       ],
     ),
     MenuAction(
       'attachment',
-      'Attachment View',
+      context.l10n.attachmentView,
       icon: CupertinoIcons.photo_on_rectangle,
-      subtitle: note.attachmentView.label,
+      subtitle: note.attachmentView.localizedLabel(context.l10n),
       submenu: [
         for (final view in AttachmentView.values.reversed)
-          MenuAction('attachment:${view.name}', view.label, checked: note.attachmentView == view),
+          MenuAction(
+            'attachment:${view.name}',
+            view.localizedLabel(context.l10n),
+            checked: note.attachmentView == view,
+          ),
       ],
     ),
     MenuAction(
       'math',
-      'Math Results',
+      context.l10n.mathResults,
       icon: CupertinoIcons.equal_circle,
-      subtitle: note.mathResults.label,
+      subtitle: note.mathResults.localizedLabel(context.l10n),
       submenu: [
         for (final math in MathResults.values)
-          MenuAction('math:${math.name}', math.label, checked: note.mathResults == math),
+          MenuAction(
+            'math:${math.name}',
+            math.localizedLabel(context.l10n),
+            checked: note.mathResults == math,
+          ),
       ],
     ),
     MenuAction(
       'delete',
-      'Delete',
+      context.l10n.delete,
       icon: NotesIcons.trash,
       enabled: _editor != null,
       destructive: true,
@@ -1095,17 +1112,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// The icon row at the top of the menu.
   List<MenuAction<String>> _headerActions(Note note) => [
     if (canCaptureAttachments && !note.readOnly)
-      MenuAction('scan', 'Scan', icon: CupertinoIcons.doc_text_viewfinder, enabled: _editor != null)
+      MenuAction(
+        'scan',
+        context.l10n.scan,
+        icon: CupertinoIcons.doc_text_viewfinder,
+        enabled: _editor != null,
+      )
     else
-      const MenuAction('share', 'Share', icon: NotesIcons.share),
+      MenuAction('share', context.l10n.share, icon: NotesIcons.share),
     MenuAction(
       'pin',
-      note.pinned ? 'Unpin' : 'Pin',
+      note.pinned ? context.l10n.unpin : context.l10n.pin,
       icon: note.pinned ? NotesIcons.pinSlash : NotesIcons.pin,
     ),
     MenuAction(
       'lock',
-      note.locked ? 'Unlock' : 'Lock',
+      note.locked ? context.l10n.unlock : context.l10n.lock,
       icon: note.locked ? CupertinoIcons.lock_open : CupertinoIcons.lock,
       enabled: _editor != null,
     ),
@@ -1208,7 +1230,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           await _addAttachment(editor, AttachSource.scan, caret: editor.selection);
         }
       case 'share':
-        final format = await showActionMenu(context, title: 'Share As', actions: _shareActions);
+        final format = await showActionMenu(
+          context,
+          title: context.l10n.shareAs,
+          actions: _shareActions(context),
+        );
         if (format != null && mounted) await _onMenuChoice(format);
       case 'find':
         _openFind();
@@ -1262,13 +1288,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 }
 
-const _shareActions = <MenuAction<String>>[
-  MenuAction('shareText', 'Text', icon: CupertinoIcons.textformat),
-  MenuAction('shareMarkdown', 'Markdown', icon: CupertinoIcons.chevron_left_slash_chevron_right),
-  MenuAction('sharePDF', 'PDF', icon: CupertinoIcons.doc_richtext),
+List<MenuAction<String>> _shareActions(BuildContext context) => [
+  MenuAction('shareText', context.l10n.text, icon: CupertinoIcons.textformat),
+  MenuAction(
+    'shareMarkdown',
+    context.l10n.markdown,
+    icon: CupertinoIcons.chevron_left_slash_chevron_right,
+  ),
+  MenuAction('sharePDF', context.l10n.pdf, icon: CupertinoIcons.doc_richtext),
   MenuAction(
     'copyMarkdown',
-    'Copy as Markdown',
+    context.l10n.copyAsMarkdown,
     icon: CupertinoIcons.doc_on_doc,
     dividerBefore: true,
   ),
@@ -1308,10 +1338,13 @@ class _TopBar extends StatelessWidget {
           ActionMenu<String>(
             border: editorOverlayBorder(context),
             surfaceColor: editorOverlayColor(context),
-            actions: _shareActions,
+            actions: _shareActions(context),
             onSelected: onMenuChoice,
-            builder: (context, open) =>
-                BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: hasNote ? open : null),
+            builder: (context, open) => BarIcon(
+              icon: NotesIcons.share,
+              label: context.l10n.share,
+              onPressed: hasNote ? open : null,
+            ),
           ),
           ActionMenu<String>(
             border: editorOverlayBorder(context),
@@ -1323,7 +1356,7 @@ class _TopBar extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(end: 4),
               child: BarIcon(
                 icon: NotesIcons.more,
-                label: 'More',
+                label: context.l10n.more,
                 onPressed: hasNote ? open : null,
               ),
             ),
@@ -1336,7 +1369,11 @@ class _TopBar extends StatelessWidget {
         DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: edge,
-          child: GlassIconButton(icon: NotesIcons.back, label: 'Back', onPressed: onBack),
+          child: GlassIconButton(
+            icon: NotesIcons.back(context),
+            label: context.l10n.back,
+            onPressed: onBack,
+          ),
         ),
         const Spacer(),
         AnimatedBuilder(
@@ -1357,7 +1394,12 @@ class _TopBar extends StatelessWidget {
         ),
         if (editing) ...[
           const SizedBox(width: 8),
-          GlassIconButton(icon: NotesIcons.done, label: 'Done', onPressed: onDone, filled: true),
+          GlassIconButton(
+            icon: NotesIcons.done,
+            label: context.l10n.done,
+            onPressed: onDone,
+            filled: true,
+          ),
         ],
       ],
     );
@@ -1393,7 +1435,7 @@ class _DateLine extends StatelessWidget {
                   Icon(CupertinoIcons.eye, size: 13, color: colors.secondaryLabel),
                   const SizedBox(width: 4),
                   Text(
-                    'Read Only',
+                    context.l10n.readOnly,
                     style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
                   ),
                 ],
@@ -1447,10 +1489,14 @@ class _LockedView extends StatelessWidget {
     final media = MediaQuery.of(context);
     return Stack(
       children: [
-        Positioned(
+        PositionedDirectional(
           top: media.padding.top + 8,
-          left: NotesMetrics.gutter,
-          child: GlassIconButton(icon: NotesIcons.back, label: 'Back', onPressed: onBack),
+          start: NotesMetrics.gutter,
+          child: GlassIconButton(
+            icon: NotesIcons.back(context),
+            label: context.l10n.back,
+            onPressed: onBack,
+          ),
         ),
         Center(
           child: Column(
@@ -1458,11 +1504,17 @@ class _LockedView extends StatelessWidget {
             children: [
               Icon(CupertinoIcons.lock_fill, size: 44, color: colors.secondaryLabel),
               const SizedBox(height: 14),
-              Text('This note is locked.', style: NotesText.headline.copyWith(color: colors.label)),
+              Text(
+                context.l10n.noteIsLocked,
+                style: NotesText.headline.copyWith(color: colors.label),
+              ),
               const SizedBox(height: 4),
               CupertinoButton(
                 onPressed: onView,
-                child: Text('View Note', style: NotesText.body.copyWith(color: colors.accent)),
+                child: Text(
+                  context.l10n.viewNote,
+                  style: NotesText.body.copyWith(color: colors.accent),
+                ),
               ),
             ],
           ),

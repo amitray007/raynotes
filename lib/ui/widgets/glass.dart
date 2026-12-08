@@ -205,7 +205,9 @@ class _PressScaleState extends State<PressScale> {
 
 /// Icons used across the app, kept in one place so the set stays consistent.
 abstract final class NotesIcons {
-  static const back = CupertinoIcons.chevron_back;
+  static IconData back(BuildContext context) => Directionality.of(context) == TextDirection.rtl
+      ? CupertinoIcons.chevron_right
+      : CupertinoIcons.chevron_back;
   static const more = CupertinoIcons.ellipsis;
   static const compose = CupertinoIcons.square_pencil;
   static const search = CupertinoIcons.search;
@@ -222,7 +224,9 @@ abstract final class NotesIcons {
   static const redo = CupertinoIcons.arrow_uturn_right;
   static const settings = CupertinoIcons.gear;
   static const tag = CupertinoIcons.number;
-  static const chevron = CupertinoIcons.chevron_forward;
+  static IconData forward(BuildContext context) => Directionality.of(context) == TextDirection.rtl
+      ? CupertinoIcons.chevron_left
+      : CupertinoIcons.chevron_forward;
   static const chevronDown = CupertinoIcons.chevron_down;
   static const close = CupertinoIcons.xmark;
   static const move = CupertinoIcons.folder;

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart' show Scaffold;
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
+import '../l10n/strings.dart';
 import '../data/preferences.dart';
 import '../data/app_passcode.dart';
 import 'settings/passcode_entry.dart';
@@ -126,7 +127,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   Future<void> _unlockDevice() async {
     if (_asking || _leftAt != null) return;
     _asking = true;
-    final ok = await authenticateDevice('Unlock Raynotes');
+    final ok = await authenticateDevice(context.l10n.unlockRaynotes);
     _asking = false;
     if (!mounted) return;
     final state = WidgetsBinding.instance.lifecycleState;
@@ -142,7 +143,8 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   Future<String?> _unlockPasscode(String pin, String hash) async {
     final session = _session;
     final store = widget.store;
-    if (!await AppPasscode.verify(pin, hash)) return 'Incorrect passcode.';
+    final strings = context.l10n;
+    if (!await AppPasscode.verify(pin, hash)) return strings.incorrectPasscode;
     final current = await store.appLockCredential();
     if (mounted && current.passcodeHash == hash && session == _session && _leftAt == null) {
       setState(() => _locked = false);
@@ -187,7 +189,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
                               child: Center(
                                 child: SingleChildScrollView(
                                   child: PasscodeEntry(
-                                    prompt: 'Enter your passcode',
+                                    prompt: context.l10n.enterYourPasscode,
                                     onSubmit: (pin) => _unlockPasscode(pin, hash),
                                   ),
                                 ),
@@ -224,13 +226,16 @@ class AppLockView extends StatelessWidget {
               child: Image.asset('assets/icon.png', width: 96, height: 96),
             ),
             const SizedBox(height: 20),
-            Text('Raynotes is Locked', style: NotesText.title3.copyWith(color: colors.label)),
+            Text(
+              context.l10n.raynotesIsLocked,
+              style: NotesText.title3.copyWith(color: colors.label),
+            ),
             const SizedBox(height: 24),
             CupertinoButton.filled(
               color: colors.accent,
               borderRadius: BorderRadius.circular(22),
               onPressed: onUnlock,
-              child: const Text('Unlock', style: TextStyle(color: Color(0xFF000000))),
+              child: Text(context.l10n.unlock, style: TextStyle(color: Color(0xFF000000))),
             ),
           ],
         ),

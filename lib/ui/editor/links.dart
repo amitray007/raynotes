@@ -2,6 +2,7 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 
+import '../../l10n/strings.dart';
 import '../../app.dart';
 import '../../data/models.dart';
 import '../../theme/tokens.dart';
@@ -129,7 +130,7 @@ class _LinkSheetState extends State<_LinkSheet> {
       final note = await store.note(id);
       if (!mounted) return;
       _noteId = id;
-      _noteTitle = note?.title ?? 'Deleted Note';
+      _noteTitle = note?.title ?? context.l10n.deletedNote;
       _url.text = _noteTitle;
     } else if (widget.pickNote) {
       await _search('');
@@ -212,12 +213,12 @@ class _LinkSheetState extends State<_LinkSheet> {
                   children: [
                     GlassIconButton(
                       icon: CupertinoIcons.xmark,
-                      label: 'Cancel',
+                      label: context.l10n.cancel,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                     Expanded(
                       child: Text(
-                        widget.editing ? 'Edit Link' : 'Add Link',
+                        widget.editing ? context.l10n.editLink : context.l10n.addLink,
                         textAlign: TextAlign.center,
                         style: NotesText.headline.copyWith(color: colors.label),
                       ),
@@ -226,7 +227,7 @@ class _LinkSheetState extends State<_LinkSheet> {
                       valueListenable: _url,
                       builder: (context, value, _) => GlassIconButton(
                         icon: CupertinoIcons.checkmark,
-                        label: 'Done',
+                        label: context.l10n.done,
                         filled: true,
                         onPressed: value.text.trim().isEmpty ? null : _done,
                       ),
@@ -242,9 +243,9 @@ class _LinkSheetState extends State<_LinkSheet> {
                   child: Column(
                     children: [
                       _Field(
-                        label: 'Link To',
+                        label: context.l10n.linkTo,
                         controller: _url,
-                        placeholder: 'URL or note title',
+                        placeholder: context.l10n.urlOrNoteTitle,
                         autofocus: widget.url.isEmpty,
                         keyboardType: TextInputType.url,
                         onSubmitted: _done,
@@ -254,9 +255,9 @@ class _LinkSheetState extends State<_LinkSheet> {
                         child: Container(height: 0.5, color: colors.separator),
                       ),
                       _Field(
-                        label: 'Name',
+                        label: context.l10n.name,
                         controller: _name,
-                        placeholder: 'Optional',
+                        placeholder: context.l10n.optional,
                         onSubmitted: _done,
                       ),
                     ],
@@ -281,7 +282,7 @@ class _LinkSheetState extends State<_LinkSheet> {
                   CupertinoButton(
                     onPressed: () => Navigator.of(context).pop((name: '', url: '')),
                     child: Text(
-                      'Remove Link',
+                      context.l10n.removeLink,
                       style: NotesText.body.copyWith(color: colors.destructive),
                     ),
                   ),
@@ -367,7 +368,7 @@ class _NoteMatch extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                note.title.isEmpty ? 'New Note' : note.title,
+                note.title.isEmpty ? context.l10n.newNote : note.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: NotesText.body.copyWith(color: colors.label),

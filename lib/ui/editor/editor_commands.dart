@@ -1,17 +1,26 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 
+import '../../l10n/strings.dart';
+
 /// Paragraph styles from the Notes format panel.
 enum BlockStyle {
-  title('Title', 1),
-  heading('Heading', 2),
-  subheading('Subheading', 3),
-  body('Body', null),
-  monostyled('Monostyled', null);
+  title(1),
+  heading(2),
+  subheading(3),
+  body(null),
+  monostyled(null);
 
-  const BlockStyle(this.label, this.level);
+  const BlockStyle(this.level);
 
-  final String label;
   final int? level;
+
+  String label(AppLocalizations strings) => switch (this) {
+    title => strings.title,
+    heading => strings.heading,
+    subheading => strings.subheading,
+    body => strings.body,
+    monostyled => strings.monostyled,
+  };
 }
 
 /// Inline marks from the format panel.
@@ -24,20 +33,32 @@ enum TextMark {
   const TextMark(this.key);
 
   final String key;
+
+  String label(AppLocalizations strings) => switch (this) {
+    bold => strings.bold,
+    italic => strings.italic,
+    underline => strings.underline,
+    strikethrough => strings.strikethrough,
+  };
 }
 
 /// Block styles in the list menu of the keyboard bar.
 enum ListStyle {
-  bulleted('Bulleted'),
-  dashed('Dashed'),
-  numbered('Numbered'),
-  quote('Block Quote'),
-  monostyled('Monostyled'),
-  divider('Divider');
+  bulleted,
+  dashed,
+  numbered,
+  quote,
+  monostyled,
+  divider;
 
-  const ListStyle(this.label);
-
-  final String label;
+  String label(AppLocalizations strings) => switch (this) {
+    bulleted => strings.bulleted,
+    dashed => strings.dashed,
+    numbered => strings.numbered,
+    quote => strings.blockQuote,
+    monostyled => strings.monostyled,
+    divider => strings.divider,
+  };
 }
 
 /// A bulleted line drawn with an en dash instead of a bullet.
@@ -78,22 +99,30 @@ Future<void> applyListStyle(EditorState state, ListStyle style) {
 
 /// A text color of the format panel. [light] is what the note stores; [dark]
 /// is drawn instead on a dark background. The default color has neither.
-class TextColorOption {
-  const TextColorOption(this.label, this.light, this.dark);
+enum TextColorOption {
+  defaultColor(null, null),
+  pinkColor('0xFFFF2D55', '0xFFFF6482'),
+  purpleColor('0xFFAF52DE', '0xFFBF5AF2'),
+  orangeColor('0xFFFF9500', '0xFFFF9F0A'),
+  mintColor('0xFF00A99D', '0xFF63E6E2'),
+  blueColor('0xFF007AFF', '0xFF0A84FF');
 
-  final String label;
+  const TextColorOption(this.light, this.dark);
+
   final String? light;
   final String? dark;
+
+  String label(AppLocalizations strings) => switch (this) {
+    defaultColor => strings.defaultColor,
+    pinkColor => strings.pink,
+    purpleColor => strings.purple,
+    orangeColor => strings.orange,
+    mintColor => strings.mint,
+    blueColor => strings.blue,
+  };
 }
 
-const textColors = [
-  TextColorOption('Default', null, null),
-  TextColorOption('Pink', '0xFFFF2D55', '0xFFFF6482'),
-  TextColorOption('Purple', '0xFFAF52DE', '0xFFBF5AF2'),
-  TextColorOption('Orange', '0xFFFF9500', '0xFFFF9F0A'),
-  TextColorOption('Mint', '0xFF00A99D', '0xFF63E6E2'),
-  TextColorOption('Blue', '0xFF007AFF', '0xFF0A84FF'),
-];
+const textColors = TextColorOption.values;
 
 /// Colors the selected text, or the next typed text. The default color
 /// removes the attribute.

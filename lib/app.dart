@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
+import 'l10n/strings.dart';
 import 'platform/android_entries.dart';
 import 'sync/sync_engine.dart';
 import 'theme/tokens.dart';
@@ -110,8 +111,10 @@ class _RaynotesAppState extends State<RaynotesApp> {
           final settings = snapshot.data ?? widget.initialDisplay;
           final glass = settings.glass != GlassStylePref.classic;
           return MaterialApp(
-            title: 'Raynotes',
-            locale: settings.language == AppLanguage.english ? const Locale('en') : null,
+            onGenerateTitle: (context) => context.l10n.appName,
+            locale: settings.language.locale,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             debugShowCheckedModeBanner: false,
             theme: notesTheme(Brightness.light, accent: settings.accent),
             darkTheme: notesTheme(Brightness.dark, accent: settings.accent),

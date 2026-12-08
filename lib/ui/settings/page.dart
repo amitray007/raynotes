@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Scaffold;
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import '../widgets/glass.dart';
 import '../widgets/inset_group.dart';
@@ -26,8 +27,8 @@ class SettingsPage extends StatelessWidget {
                 child: Row(
                   children: [
                     GlassIconButton(
-                      icon: NotesIcons.back,
-                      label: 'Back',
+                      icon: NotesIcons.back(context),
+                      label: context.l10n.back,
                       onPressed: () => Navigator.of(context).maybePop(),
                     ),
                     Expanded(

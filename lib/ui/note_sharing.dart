@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../data/note_content.dart';
@@ -17,27 +18,27 @@ import 'widgets/dialogs.dart';
 enum ShareFormat { text, markdown, pdf }
 
 /// The formats a note can be shared as, for share menus.
-const shareFormats = [
-  MenuAction(ShareFormat.text, 'Text', icon: CupertinoIcons.textformat),
+List<MenuAction<ShareFormat>> shareFormats(BuildContext context) => [
+  MenuAction(ShareFormat.text, context.l10n.text, icon: CupertinoIcons.textformat),
   MenuAction(
     ShareFormat.markdown,
-    'Markdown',
+    context.l10n.markdown,
     icon: CupertinoIcons.chevron_left_slash_chevron_right,
   ),
-  MenuAction(ShareFormat.pdf, 'PDF', icon: CupertinoIcons.doc_richtext),
+  MenuAction(ShareFormat.pdf, context.l10n.pdf, icon: CupertinoIcons.doc_richtext),
 ];
 
 /// Asks for a format, then shares [note] as that. A locked note shares only
 /// while it is open ([unlocked]), because a list holds no readable content.
 Future<void> shareNote(BuildContext context, Note note, {bool unlocked = false}) async {
   if (note.locked && !unlocked) {
-    showToast(context, 'Unlock the Note to Share It');
+    showToast(context, context.l10n.unlockTheNoteToShareIt);
     return;
   }
   final format = await showActionMenu<ShareFormat>(
     context,
-    title: 'Share As',
-    actions: shareFormats,
+    title: context.l10n.shareAs,
+    actions: shareFormats(context),
   );
   if (format == null || !context.mounted) return;
   await shareNoteAs(context, note, format);
@@ -48,8 +49,8 @@ Future<bool> exportNotes(BuildContext context, List<Note> notes) async {
   final store = AppScope.of(context).store;
   final format = await showActionMenu<ShareFormat>(
     context,
-    title: 'Export As',
-    actions: shareFormats,
+    title: context.l10n.exportAs,
+    actions: shareFormats(context),
   );
   if (format == null || !context.mounted) return false;
 
@@ -60,25 +61,27 @@ Future<bool> exportNotes(BuildContext context, List<Note> notes) async {
   }
   if (!context.mounted || current.isEmpty) return false;
   if (current.any((note) => note.locked)) {
-    showToast(context, 'Unlock Selected Notes to Export');
+    showToast(context, context.l10n.unlockSelectedNotesToExport);
     return false;
   }
 
-  final file = await buildNotesExport(current, format);
+  final file = await buildNotesExport(current, format, strings: context.l10n);
   if (!context.mounted) return false;
-  return _shareFile(file.name, file.mimeType, file.bytes);
+  return _shareFile(context.l10n, file.name, file.mimeType, file.bytes);
 }
 
 /// Encodes a set of readable notes as one file for the system share sheet.
 Future<({String name, String mimeType, Uint8List bytes})> buildNotesExport(
   List<Note> notes,
-  ShareFormat format,
-) async {
+  ShareFormat format, {
+  AppLocalizations? strings,
+}) async {
   if (notes.isEmpty || notes.any((note) => note.locked)) {
     throw ArgumentError('Export requires at least one readable note');
   }
   final documents = notes.map((note) => note.document);
-  final name = notes.length == 1 ? fileNameFor(notes.single.title) : 'Selected Notes';
+  final l10n = strings ?? englishStrings;
+  final name = notes.length == 1 ? fileNameFor(notes.single.title, l10n) : l10n.selectedNotes;
   final (extension, mimeType) = switch (format) {
     ShareFormat.text => ('txt', 'text/plain'),
     ShareFormat.markdown => ('md', 'text/markdown'),
@@ -116,9 +119,14 @@ Map<String, Object?> _combineDocuments(Iterable<Map<String, Object?>> documents)
 Future<void> shareNoteAs(BuildContext context, Note note, ShareFormat format) async {
   switch (format) {
     case ShareFormat.text:
-      await _shareText(context, note, readNoteText(note.document).plainText, 'Copied as Text');
+      await _shareText(
+        context,
+        note,
+        readNoteText(note.document).plainText,
+        context.l10n.copiedAsText,
+      );
     case ShareFormat.markdown:
-      await _shareText(context, note, noteToMarkdown(note.document), 'Copied as Markdown');
+      await _shareText(context, note, noteToMarkdown(note.document), context.l10n.copiedAsMarkdown);
     case ShareFormat.pdf:
       await _sharePdf(context, note);
   }
@@ -136,22 +144,29 @@ Future<void> _shareText(BuildContext context, Note note, String text, String cop
 
 /// Shares the PDF through the share sheet on Android; the web downloads it.
 Future<void> _sharePdf(BuildContext context, Note note) async {
-  final name = '${fileNameFor(note.title)}.pdf';
+  final l10n = context.l10n;
+  final name = '${fileNameFor(note.title, l10n)}.pdf';
   try {
     await pdf.loadLibrary();
     final bytes = await pdf.noteToPdf(note.document);
-    await _shareFile(name, 'application/pdf', bytes, subject: note.title);
+    await _shareFile(l10n, name, 'application/pdf', bytes, subject: note.title);
   } catch (_) {
     if (context.mounted) {
-      await showNotice(context, title: 'Couldn’t Make PDF');
+      await showNotice(context, title: context.l10n.couldntMakePdf);
     }
   }
 }
 
-Future<bool> _shareFile(String name, String mimeType, Uint8List bytes, {String? subject}) async {
+Future<bool> _shareFile(
+  AppLocalizations l10n,
+  String name,
+  String mimeType,
+  Uint8List bytes, {
+  String? subject,
+}) async {
   if (kIsWeb) {
     await FilePicker.platform.saveFile(
-      dialogTitle: mimeType == 'application/pdf' ? 'Save PDF' : 'Save File',
+      dialogTitle: mimeType == 'application/pdf' ? l10n.savePdf : l10n.saveFile,
       fileName: name,
       bytes: bytes,
     );
@@ -168,7 +183,7 @@ Future<bool> _shareFile(String name, String mimeType, Uint8List bytes, {String? 
 }
 
 /// A file name from a note title: no path or reserved characters.
-String fileNameFor(String title) {
+String fileNameFor(String title, [AppLocalizations? strings]) {
   final clean = title.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), ' ').trim();
-  return clean.isEmpty ? 'Note' : clean;
+  return clean.isEmpty ? (strings ?? englishStrings).note : clean;
 }

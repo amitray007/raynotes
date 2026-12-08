@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../data/note_groups.dart';
@@ -173,7 +174,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     const SizedBox(width: 10),
                     GlassIconButton(
                       icon: CupertinoIcons.xmark,
-                      label: 'Close Search',
+                      label: context.l10n.closeSearch,
                       showEdge: true,
                       size: NotesMetrics.barHeight,
                       onPressed: _close,
@@ -289,14 +290,18 @@ class _SearchResultsState extends State<_SearchResults> {
         ),
         NoteSliver(
           notes: results,
-          rowBuilder: (note) => _row(note, folders[note.folderId], needle),
+          rowBuilder: (note) => _row(
+            note,
+            note.folderId == defaultFolderId ? context.l10n.notes : folders[note.folderId],
+            needle,
+          ),
         ),
       ],
     );
   }
 
   NoteRow _row(Note note, String? folderName, String needle) {
-    final title = note.title.isEmpty ? 'New Note' : note.title;
+    final title = note.title.isEmpty ? context.l10n.newNote : note.title;
     final highlighted = title.toLowerCase().contains(needle) ? needle : '';
     final cached = _rows.remove(note.id);
     if (cached != null &&
@@ -325,10 +330,10 @@ class _SearchSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final title = query.isEmpty
-        ? 'Recent Notes'
+        ? context.l10n.recentNotes
         : count == 0
-        ? 'No result found'
-        : 'Notes';
+        ? context.l10n.noResultFound
+        : context.l10n.notes;
     return Padding(
       padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 9),
       child: Row(
@@ -341,7 +346,7 @@ class _SearchSummary extends StatelessWidget {
           ),
           if (query.isNotEmpty && count > 0)
             Text(
-              '$count Found',
+              context.l10n.searchResultCount(count),
               style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
             ),
         ],

@@ -2,6 +2,7 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../l10n/strings.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../theme/tokens.dart';
@@ -33,7 +34,7 @@ class _AttachmentBlockState extends State<_AttachmentBlock> with SelectableMixin
     final editor = widget.editor;
     final attachment = NoteAttachment.fromAttributes(widget.node.attributes);
     final child = attachment == null
-        ? const Padding(padding: EdgeInsets.all(10), child: Text('Attachment unavailable'))
+        ? Padding(padding: EdgeInsets.all(10), child: Text(context.l10n.attachmentUnavailable))
         : AttachmentTile(
             attachment: attachment,
             onRemove: !editor.editable

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import 'glass.dart';
 
@@ -70,8 +71,8 @@ class _NotesPageState extends State<NotesPage> {
         widget.leading ??
         (canPop
             ? GlassIconButton(
-                icon: NotesIcons.back,
-                label: 'Back',
+                icon: NotesIcons.back(context),
+                label: context.l10n.back,
                 showEdge: true,
                 onPressed: () => Navigator.of(context).maybePop(),
               )

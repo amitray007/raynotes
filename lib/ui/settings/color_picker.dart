@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/services.dart';
 
+import '../../l10n/strings.dart';
 import '../../data/preferences.dart';
 import '../../data/store.dart';
 import '../../theme/tokens.dart';
@@ -83,12 +84,12 @@ class _PickerState extends State<_Picker> {
                         child: Icon(
                           CupertinoIcons.xmark,
                           color: colors.label,
-                          semanticLabel: 'Cancel',
+                          semanticLabel: context.l10n.cancel,
                         ),
                       ),
                       Expanded(
                         child: Text(
-                          _custom ? 'Colors' : 'Color Theme',
+                          _custom ? context.l10n.colors : context.l10n.colorTheme,
                           textAlign: TextAlign.center,
                           style: NotesText.headline,
                         ),
@@ -98,7 +99,7 @@ class _PickerState extends State<_Picker> {
                         child: Icon(
                           CupertinoIcons.check_mark_circled_solid,
                           color: _valid ? colors.accent : colors.tertiaryLabel,
-                          semanticLabel: 'Done',
+                          semanticLabel: context.l10n.done,
                         ),
                       ),
                     ],
@@ -110,13 +111,13 @@ class _PickerState extends State<_Picker> {
                         for (final preset in AccentPreset.values)
                           _Swatch(
                             color: preset.on(brightness),
-                            label: preset.label,
+                            label: preset.localizedLabel(context.l10n),
                             selected: _chosen == preset,
                             onTap: () => setState(() => _chosen = preset),
                           ),
                         _Swatch(
                           color: _chosen.on(brightness),
-                          label: 'Custom color',
+                          label: context.l10n.customColor,
                           selected: _chosen is CustomAccent,
                           onTap: () => _openCustom(brightness),
                           custom: true,
@@ -128,10 +129,10 @@ class _PickerState extends State<_Picker> {
                       width: double.infinity,
                       child: CupertinoSlidingSegmentedControl<ColorTab>(
                         groupValue: _tab,
-                        children: const {
-                          ColorTab.grid: Text('Grid'),
-                          ColorTab.spectrum: Text('Spectrum'),
-                          ColorTab.sliders: Text('Sliders'),
+                        children: {
+                          ColorTab.grid: Text(context.l10n.grid),
+                          ColorTab.spectrum: Text(context.l10n.spectrum),
+                          ColorTab.sliders: Text(context.l10n.sliders),
                         },
                         onValueChanged: (v) {
                           if (v != null) {
@@ -201,7 +202,7 @@ class _PickerState extends State<_Picker> {
     final channels = [(_rgb.r * 255).round(), (_rgb.g * 255).round(), (_rgb.b * 255).round()];
     return Column(
       children: [
-        for (final (i, name) in ['Red', 'Green', 'Blue'].indexed)
+        for (final (i, name) in [context.l10n.red, context.l10n.green, context.l10n.blue].indexed)
           Row(
             children: [
               SizedBox(width: 52, child: Text(name)),
@@ -221,13 +222,16 @@ class _PickerState extends State<_Picker> {
                   },
                 ),
               ),
-              SizedBox(width: 34, child: Text('${channels[i]}', textAlign: TextAlign.end)),
+              SizedBox(
+                width: 34,
+                child: Text(context.decimal(channels[i]), textAlign: TextAlign.end),
+              ),
             ],
           ),
         const SizedBox(height: 12),
         Row(
           children: [
-            const SizedBox(width: 52, child: Text('Hex')),
+            SizedBox(width: 52, child: Text(context.l10n.hex)),
             Expanded(
               child: CupertinoTextField(
                 controller: _hex,
@@ -320,7 +324,7 @@ class _ColorField extends StatelessWidget {
       final hsv = HSVColor.fromColor(color);
       final x = hsv.value < 1 ? 1 - hsv.value / 2 : hsv.saturation / 2;
       return Semantics(
-        label: grid ? 'Color grid' : 'Color spectrum',
+        label: grid ? context.l10n.colorGrid : context.l10n.colorSpectrum,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onPanDown: (e) => pick(e.localPosition),

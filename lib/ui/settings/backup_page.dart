@@ -1,21 +1,20 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 
+import '../../l10n/strings.dart';
 import '../../app.dart';
 import '../../data/local_backups.dart';
 import '../../data/backup.dart';
-import '../../data/note_groups.dart';
 import '../../data/preferences.dart';
 import '../../theme/tokens.dart';
 import '../backup_actions.dart';
-import '../storage_screen.dart' show formatBytes;
 import '../import_markdown.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/inset_group.dart';
 import 'page.dart';
 
-String _backupDate(DateTime date) => DateFormat.yMMMd().add_jm().format(date);
+String _backupDate(BuildContext context, DateTime date) =>
+    context.dateFormat('yMMMd').add_jm().format(date);
 
 class BackupPage extends StatelessWidget {
   const BackupPage({super.key});
@@ -24,12 +23,12 @@ class BackupPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
     final local = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-    return SettingsPage('Backup', [
+    return SettingsPage(context.l10n.backup, [
       if (local)
-        const InsetGroup(
+        InsetGroup(
           children: [
             DestinationRow(
-              'Local Backup',
+              context.l10n.localBackup,
               CupertinoIcons.folder_fill,
               Color(0xffbd8e18),
               _LocalBackupPage(),
@@ -37,26 +36,28 @@ class BackupPage extends StatelessWidget {
           ],
         ),
       InsetGroup(
-        header: const SettingsSectionLabel('Backup Files'),
-        footer: kIsWeb ? 'Web backups are manual.' : null,
+        header: SettingsSectionLabel(context.l10n.backupFiles),
+        footer: kIsWeb ? context.l10n.webBackupsAreManual : null,
         separatorIndent: 16,
         children: [
           StreamBuilder(
             stream: store.watchMeta<int>('backup.lastExport'),
             builder: (_, snap) => ListRow(
-              title: 'Last Export',
+              title: context.l10n.lastExport,
               value: snap.data == null
-                  ? 'Never'
-                  : _backupDate(DateTime.fromMillisecondsSinceEpoch(snap.data!)),
+                  ? context.l10n.never
+                  : _backupDate(context, DateTime.fromMillisecondsSinceEpoch(snap.data!)),
               chevron: false,
             ),
           ),
-          ListRow(title: 'Export Backup', onTap: () => exportBackup(context)),
-          ListRow(title: 'Import Backup', onTap: () => importBackup(context)),
+          ListRow(title: context.l10n.exportBackup, onTap: () => exportBackup(context)),
+          ListRow(title: context.l10n.importBackup, onTap: () => importBackup(context)),
         ],
       ),
       InsetGroup(
-        children: [ListRow(title: 'Import Markdown…', onTap: () => importMarkdownFiles(context))],
+        children: [
+          ListRow(title: context.l10n.importMarkdown, onTap: () => importMarkdownFiles(context)),
+        ],
       ),
     ]);
   }
@@ -104,10 +105,10 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
   Future<void> _chooseFolder() async {
     final choice = await showActionMenu<String>(
       context,
-      title: 'Backup Folder',
-      actions: const [
-        MenuAction('pick', 'Choose Folder…', icon: CupertinoIcons.folder),
-        MenuAction('app', 'Use App Folder', icon: CupertinoIcons.device_phone_portrait),
+      title: context.l10n.backupFolder,
+      actions: [
+        MenuAction('pick', context.l10n.chooseFolder, icon: CupertinoIcons.folder),
+        MenuAction('app', context.l10n.useAppFolder, icon: CupertinoIcons.device_phone_portrait),
       ],
     );
     if (choice == null || !mounted) return;
@@ -119,7 +120,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
         await _backups!.useAppFolder();
       }
     } catch (_) {
-      if (mounted) await showNotice(context, title: 'Couldn’t Use Folder');
+      if (mounted) await showNotice(context, title: context.l10n.couldntUseFolder);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -131,9 +132,15 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
       final saved = await _backups!.backupNow(DateTime.now());
       if (mounted) await announceBackupSaved(context, saved.omittedDrafts);
     } on FormatException catch (e) {
-      if (mounted) await showNotice(context, title: 'Couldn’t Save Backup', message: e.message);
+      if (mounted) {
+        await showNotice(
+          context,
+          title: context.l10n.couldntSaveBackup,
+          message: backupErrorText(context.l10n, e.message),
+        );
+      }
     } catch (_) {
-      if (mounted) await showNotice(context, title: 'Couldn’t Save Backup');
+      if (mounted) await showNotice(context, title: context.l10n.couldntSaveBackup);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -144,28 +151,34 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
     final colors = NotesColors.of(context);
     final store = AppScope.of(context).store;
     final omittedDrafts = _backups?.lastOmittedDrafts ?? 0;
-    return SettingsPage('Local Backup', [
+    return SettingsPage(context.l10n.localBackup, [
       InsetGroup(
-        header: const SettingsSectionLabel('Schedule'),
+        header: SettingsSectionLabel(context.l10n.schedule),
         separatorIndent: 16,
         footer:
             _backups?.automaticError ??
             (omittedDrafts > 0
                 ? backupDraftNotice(omittedDrafts)
-                : 'Raynotes keeps the last $localBackupLimit backups on this device. '
-                      'It checks the schedule when you use the app.'),
+                : context.l10n.localBackupRetention(localBackupLimit)),
         children: [
           StreamBuilder(
             stream: store.watchBackupSchedule(),
             initialData: BackupSchedule.off,
             builder: (_, snap) => ListRow(
-              title: 'Automatic Backup',
-              value: snap.requireData.label,
+              title: context.l10n.automaticBackup,
+              value: snap.requireData.localizedLabel(context.l10n),
               onTap: () => openSettingsPage(
                 context,
-                SelectionPage('Automatic Backup', store.watchBackupSchedule, snap.requireData, {
-                  for (final option in BackupSchedule.values) option: option.label,
-                }, store.setBackupSchedule),
+                SelectionPage(
+                  context.l10n.automaticBackup,
+                  store.watchBackupSchedule,
+                  snap.requireData,
+                  {
+                    for (final option in BackupSchedule.values)
+                      option: option.localizedLabel(context.l10n),
+                  },
+                  store.setBackupSchedule,
+                ),
               ),
             ),
           ),
@@ -173,12 +186,12 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
       ),
       InsetGroup(
         separatorIndent: 16,
-        footer: 'Choose a folder outside the app to keep backups when Raynotes is uninstalled.',
+        footer: context.l10n.chooseAFolderOutsideTheAppToMessage,
         children: [
           FutureBuilder(
             future: _folder,
             builder: (_, snap) => ListRow(
-              title: 'Backup Folder',
+              title: context.l10n.backupFolder,
               value: snap.data,
               onTap: _saving ? null : _chooseFolder,
             ),
@@ -188,18 +201,18 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
             builder: (_, snap) {
               final size = snap.data;
               return ListRow(
-                title: size == null ? 'Backup Size' : noteCountLabel(size.notes),
+                title: size == null ? context.l10n.backupSize : context.l10n.noteCount(size.notes),
                 value: size != null
-                    ? formatBytes(size.bytes)
+                    ? formatBytes(size.bytes, context.l10n)
                     : snap.hasError
-                    ? 'Unavailable'
+                    ? context.l10n.unavailable
                     : '…',
                 chevron: false,
               );
             },
           ),
           ListRow(
-            title: 'Back Up Now',
+            title: context.l10n.backUpNow,
             chevron: false,
             titleColor: _saving ? colors.secondaryLabel : colors.accent,
             trailing: _saving ? const CupertinoActivityIndicator() : null,
@@ -212,18 +225,18 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
         builder: (_, snap) {
           final latest = snap.data?.firstOrNull;
           final status = snap.hasError
-              ? 'Unavailable'
+              ? context.l10n.unavailable
               : latest != null
-              ? _backupDate(latest.createdAt)
+              ? _backupDate(context, latest.createdAt)
               : snap.hasData
-              ? 'Never'
+              ? context.l10n.never
               : null;
           return InsetGroup(
             separatorIndent: 16,
             children: [
-              ListRow(title: 'Last Backup', value: status, chevron: false),
+              ListRow(title: context.l10n.lastBackup, value: status, chevron: false),
               ListRow(
-                title: 'Restore From Backup',
+                title: context.l10n.restoreFromBackup,
                 onTap: () => openSettingsPage(context, _RestorePage(_backups!)),
               ),
             ],
@@ -264,29 +277,33 @@ class _RestorePageState extends State<_RestorePage> {
   Future<void> _restore(LocalBackup file) async {
     setState(() => _restoring = true);
     try {
-      await restoreBackupFrom(context, action: 'Restore', read: () => widget.backups.read(file));
+      await restoreBackupFrom(
+        context,
+        title: context.l10n.restoreBackupPrompt,
+        read: () => widget.backups.read(file),
+      );
     } finally {
       if (mounted) setState(() => _restoring = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => SettingsPage('Restore From Backup', [
+  Widget build(BuildContext context) => SettingsPage(context.l10n.restoreFromBackup, [
     FutureBuilder(
       future: _files,
       builder: (_, snap) => InsetGroup(
         separatorIndent: 16,
         children: [
           if (snap.hasError)
-            const ListRow(title: 'Couldn’t List Backups', chevron: false)
+            ListRow(title: context.l10n.couldntListBackups, chevron: false)
           else if (!snap.hasData)
             const Center(child: CupertinoActivityIndicator())
           else if (snap.requireData.isEmpty)
-            const ListRow(title: 'No Local Backups', chevron: false)
+            ListRow(title: context.l10n.noLocalBackups, chevron: false)
           else
             for (final file in snap.requireData)
               ListRow(
-                title: DateFormat.yMMMd().add_jms().format(file.createdAt),
+                title: context.dateFormat('yMMMd').add_jms().format(file.createdAt),
                 onTap: _restoring ? null : () => _restore(file),
               ),
         ],

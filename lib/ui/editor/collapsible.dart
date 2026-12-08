@@ -4,10 +4,11 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import 'editor_commands.dart';
 
-/// Left margin of every top-level block. Headings draw their collapse
+/// Leading margin of every top-level block. Headings draw their collapse
 /// chevron in it, as Notes does.
 const blockGutter = 20.0;
 
@@ -80,14 +81,14 @@ class _FoldableBlockState extends State<_FoldableBlock> {
     final body = Stack(
       children: [
         Padding(
-          padding: const EdgeInsets.only(left: blockGutter),
+          padding: const EdgeInsetsDirectional.only(start: blockGutter),
           child: widget.child,
         ),
         if (collapsed)
-          Positioned(
+          PositionedDirectional(
             top: 0,
             bottom: 0,
-            left: 0,
+            start: 0,
             width: blockGutter,
             child: _Chevron(
               collapsed: collapsed,
@@ -107,7 +108,7 @@ class _FoldableBlockState extends State<_FoldableBlock> {
                 ? Duration.zero
                 : const Duration(milliseconds: 200),
             curve: Curves.easeOut,
-            alignment: Alignment.topLeft,
+            alignment: AlignmentDirectional.topStart,
             heightFactor: hide ? 0 : 1,
             child: IgnorePointer(
               ignoring: hide,
@@ -131,7 +132,7 @@ class _Chevron extends StatelessWidget {
     final colors = NotesColors.of(context);
     return Semantics(
       button: true,
-      label: collapsed ? 'Expand Section' : 'Collapse Section',
+      label: collapsed ? context.l10n.expandSection : context.l10n.collapseSection,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

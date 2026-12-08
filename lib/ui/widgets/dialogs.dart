@@ -5,6 +5,8 @@ import '../../theme/tokens.dart';
 
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../../l10n/strings.dart';
+
 // Dialogs sit above a dimmed page and only need a frosted backdrop.
 const _dialogGlassQuality = lg.GlassQuality.minimal;
 
@@ -46,9 +48,9 @@ class MenuAction<T> {
 
 /// One text line in a [showFieldsDialog].
 class DialogField {
-  const DialogField({this.placeholder = 'Name', this.initial = '', this.secure = false});
+  const DialogField({this.placeholder, this.initial = '', this.secure = false});
 
-  final String placeholder;
+  final String? placeholder;
   final String initial;
   final bool secure;
 }
@@ -59,8 +61,8 @@ Future<String?> promptForText(
   required String title,
   String? message,
   String initial = '',
-  String placeholder = 'Name',
-  String confirmLabel = 'Save',
+  String? placeholder,
+  String? confirmLabel,
   bool secure = false,
 }) async {
   final values = await showFieldsDialog(
@@ -82,13 +84,13 @@ Future<List<String>?> showFieldsDialog(
   String? message,
   required List<DialogField> fields,
   required bool Function(List<String> values) isValid,
-  String confirmLabel = 'Save',
+  String? confirmLabel,
 }) {
   final reduceMotion = lg.GlassAccessibilityData.read(context).reduceMotion;
   return showGeneralDialog<List<String>>(
     context: context,
     barrierDismissible: true,
-    barrierLabel: 'Dismiss',
+    barrierLabel: context.l10n.dismiss,
     barrierColor: const Color(0x66000000),
     transitionDuration: reduceMotion ? Duration.zero : const Duration(milliseconds: 160),
     transitionBuilder: (context, animation, _, child) => reduceMotion
@@ -102,7 +104,7 @@ Future<List<String>?> showFieldsDialog(
       message: message,
       fields: fields,
       isValid: isValid,
-      confirmLabel: confirmLabel,
+      confirmLabel: confirmLabel ?? context.l10n.save,
     ),
   );
 }
@@ -178,19 +180,21 @@ class _FieldsDialogState extends State<_FieldsDialog> {
                       // while its value changes from empty to obscured text.
                       builder: (context, value, child) => MergeSemantics(
                         child: Semantics(
-                          label: field.secure || value.text.isNotEmpty ? field.placeholder : null,
+                          label: field.secure || value.text.isNotEmpty
+                              ? (field.placeholder ?? context.l10n.name)
+                              : null,
                           child: child,
                         ),
                       ),
                       child: CupertinoTextField(
                         controller: _controllers[index],
-                        placeholder: field.secure ? null : field.placeholder,
+                        placeholder: field.secure ? null : (field.placeholder ?? context.l10n.name),
                         prefix: field.secure
                             ? ExcludeSemantics(
                                 child: Padding(
                                   padding: const EdgeInsetsDirectional.only(start: 8),
                                   child: Text(
-                                    field.placeholder,
+                                    field.placeholder ?? context.l10n.name,
                                     style: NotesText.footnote.copyWith(
                                       color: NotesColors.of(context).secondaryLabel,
                                     ),
@@ -218,7 +222,10 @@ class _FieldsDialogState extends State<_FieldsDialog> {
               ),
             ),
             actions: [
-              lg.GlassDialogAction(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
+              lg.GlassDialogAction(
+                label: context.l10n.cancel,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
               lg.GlassDialogAction(
                 label: widget.confirmLabel,
                 isPrimary: true,
@@ -247,7 +254,7 @@ Future<bool> confirmDestructive(
     quality: _dialogGlassQuality,
     actions: [
       lg.GlassDialogAction(
-        label: 'Cancel',
+        label: context.l10n.cancel,
         onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
       ),
       lg.GlassDialogAction(
@@ -270,7 +277,7 @@ Future<void> showNotice(BuildContext context, {required String title, String? me
       quality: _dialogGlassQuality,
       actions: [
         lg.GlassDialogAction(
-          label: 'OK',
+          label: context.l10n.ok,
           isPrimary: true,
           onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
         ),

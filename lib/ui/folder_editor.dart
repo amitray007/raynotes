@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart' show CupertinoTextField, OverlayVisibili
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../theme/tokens.dart';
@@ -39,7 +40,7 @@ Future<Folder?> openFolderEditor(BuildContext context, {Folder? folder, String? 
   }
   if (saved == null) {
     if (context.mounted) {
-      await showNotice(context, title: 'Folder Unavailable');
+      await showNotice(context, title: context.l10n.folderUnavailable);
     }
     return null;
   }
@@ -102,8 +103,8 @@ class FolderPage extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
           title: Text(title, style: NotesText.headline.copyWith(color: colors.label)),
           leading: GlassIconButton(
-            icon: onBack == null ? NotesIcons.close : NotesIcons.back,
-            label: onBack == null ? 'Close' : 'Back',
+            icon: onBack == null ? NotesIcons.close : NotesIcons.back(context),
+            label: onBack == null ? context.l10n.close : context.l10n.back,
             onPressed: onBack ?? () => Navigator.of(context).pop(),
           ),
           actions: [done ?? const SizedBox(width: NotesMetrics.iconButton)],
@@ -168,7 +169,7 @@ class _FolderEditorState extends State<_FolderEditor> {
         if (!didPop && _customizing) _customize(false);
       },
       child: FolderPage(
-        title: widget.folder == null ? 'New Folder' : 'Edit Folder',
+        title: widget.folder == null ? context.l10n.newFolder : context.l10n.editFolder,
         onBack: _customizing ? () => _customize(false) : null,
         done: ValueListenableBuilder(
           valueListenable: _name,
@@ -176,7 +177,7 @@ class _FolderEditorState extends State<_FolderEditor> {
             if (value.text.trim().isNotEmpty) {
               return GlassIconButton(
                 icon: NotesIcons.done,
-                label: 'Done',
+                label: context.l10n.done,
                 filled: true,
                 onPressed: _submit,
               );
@@ -184,7 +185,7 @@ class _FolderEditorState extends State<_FolderEditor> {
             final dark = Theme.of(context).brightness == Brightness.dark;
             return IconButton.filled(
               onPressed: null,
-              tooltip: 'Done',
+              tooltip: context.l10n.done,
               icon: const Icon(NotesIcons.done, size: 22),
               style: IconButton.styleFrom(
                 fixedSize: const Size.square(NotesMetrics.iconButton),
@@ -206,7 +207,7 @@ class _FolderEditorState extends State<_FolderEditor> {
             child: CupertinoTextField(
               key: ValueKey(_customizing),
               controller: _name,
-              placeholder: 'Name',
+              placeholder: context.l10n.name,
               placeholderStyle: NotesText.body.copyWith(color: colors.tertiaryLabel),
               autofocus: widget.folder == null && !_customizing,
               textCapitalization: TextCapitalization.words,
@@ -227,8 +228,8 @@ class _FolderEditorState extends State<_FolderEditor> {
             InsetGroup(
               children: [
                 ListRow(
-                  title: 'Customize',
-                  subtitle: "Choose the folder's icon and color",
+                  title: context.l10n.customize,
+                  subtitle: context.l10n.folderCustomizeHint,
                   leading: FolderGlyph(appearance: _appearance),
                   onTap: () => _customize(true),
                 ),
@@ -243,10 +244,7 @@ class _FolderEditorState extends State<_FolderEditor> {
     final appearance = _appearance;
     final tint = folderTint(context, appearance.color);
     final emoji = _emojiMode
-        ? _emojiByCategory.putIfAbsent(
-            _emojiCategory,
-            () => folderEmoji.values.elementAt(_emojiCategory).split(' '),
-          )
+        ? _emojiByCategory.putIfAbsent(_emojiCategory, () => folderEmoji[_emojiCategory].split(' '))
         : const <String>[];
     final customized =
         appearance.icon != null ||
@@ -259,11 +257,11 @@ class _FolderEditorState extends State<_FolderEditor> {
         separatorEndIndent: 16,
         children: [
           ListRow(
-            title: 'Background',
+            title: context.l10n.background,
             chevron: false,
             trailing: lg.GlassSwitch(
               value: appearance.background,
-              semanticLabel: 'Background',
+              semanticLabel: context.l10n.background,
               onChanged: (background) => _setAppearance(
                 FolderAppearance(
                   icon: appearance.icon,
@@ -287,7 +285,7 @@ class _FolderEditorState extends State<_FolderEditor> {
                         width: width,
                         child: _ColorSwatch(
                           color: folderTint(context, color),
-                          label: color.name,
+                          label: color.localizedLabel(context.l10n),
                           selected: color == (appearance.color ?? FolderColor.yellow),
                           onTap: () => _setAppearance(
                             FolderAppearance(
@@ -309,9 +307,9 @@ class _FolderEditorState extends State<_FolderEditor> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
         child: lg.GlassSegmentedControl(
-          segments: const [
-            lg.GlassSegment(label: 'Icon'),
-            lg.GlassSegment(label: 'Emoji'),
+          segments: [
+            lg.GlassSegment(label: context.l10n.icon),
+            lg.GlassSegment(label: context.l10n.emoji),
           ],
           selectedIndex: _emojiMode ? 1 : 0,
           onSegmentSelected: (index) {
@@ -325,7 +323,17 @@ class _FolderEditorState extends State<_FolderEditor> {
           padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 12, NotesMetrics.gutter, 0),
           child: Row(
             children: [
-              for (final (i, group) in folderEmoji.keys.indexed)
+              for (final (i, group) in [
+                context.l10n.emojiFaces,
+                context.l10n.emojiPeople,
+                context.l10n.emojiNature,
+                context.l10n.emojiFood,
+                context.l10n.emojiTravel,
+                context.l10n.emojiActivities,
+                context.l10n.emojiObjects,
+                context.l10n.emojiSymbols,
+                context.l10n.emojiFlags,
+              ].indexed)
                 Expanded(
                   child: IconButton(
                     tooltip: group,
@@ -384,7 +392,7 @@ class _FolderEditorState extends State<_FolderEditor> {
                     final entry = folderIcons.entries.elementAt(index);
                     return _PickerTile(
                       size: 52,
-                      label: entry.value.label,
+                      label: entry.value.label(context.l10n),
                       selected:
                           appearance.emoji == null && (appearance.icon ?? 'folder') == entry.key,
                       tint: tint,
@@ -404,7 +412,7 @@ class _FolderEditorState extends State<_FolderEditor> {
       InsetGroup(
         children: [
           ListRow(
-            title: 'Restore Defaults',
+            title: context.l10n.restoreDefaults,
             titleColor: customized ? colors.accent : colors.tertiaryLabel,
             chevron: false,
             onTap: !customized

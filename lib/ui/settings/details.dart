@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show LicensePage, Theme;
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import '../note_actions.dart' show showToast;
 import '../user_guide_screen.dart' deferred as guide;
@@ -13,11 +14,11 @@ class HelpGroup extends StatelessWidget {
   const HelpGroup({super.key});
   @override
   Widget build(BuildContext context) => InsetGroup(
-    header: const SettingsSectionLabel('Help'),
+    header: SettingsSectionLabel(context.l10n.help),
     children: [
       // The guide loads on first open to keep it out of the web start-up bundle.
       ListRow(
-        title: 'User Guide',
+        title: context.l10n.userGuide,
         leading: const SettingsIcon(CupertinoIcons.book_fill, Color(0xff565ed3)),
         onTap: () => _openGuide(context),
       ),
@@ -29,7 +30,7 @@ Future<void> _openGuide(BuildContext context) async {
   try {
     await guide.loadLibrary();
   } catch (_) {
-    if (context.mounted) showToast(context, 'Couldn’t Load User Guide');
+    if (context.mounted) showToast(context, context.l10n.couldntLoadUserGuide);
     return;
   }
   if (context.mounted) openSettingsPage(context, guide.UserGuideScreen());
@@ -50,7 +51,7 @@ class _AboutPageState extends State<AboutPage> {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    return SettingsPage('About', [
+    return SettingsPage(context.l10n.about, [
       Padding(
         padding: const EdgeInsets.only(top: 6, bottom: 26),
         child: Column(
@@ -60,17 +61,17 @@ class _AboutPageState extends State<AboutPage> {
               child: Image.asset('assets/icon.png', width: 80, height: 80),
             ),
             const SizedBox(height: 12),
-            Text('Raynotes', style: NotesText.title1.copyWith(color: colors.label)),
+            Text(context.l10n.appName, style: NotesText.title1.copyWith(color: colors.label)),
             FutureBuilder(
               future: _info,
               builder: (_, info) {
                 final version = info.data?.version;
                 return Text(
                   info.hasError
-                      ? 'Version unavailable'
+                      ? context.l10n.versionUnavailable
                       : version == null
                       ? ' '
-                      : 'Version $version',
+                      : context.l10n.versionNumber(version),
                   style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
                 );
               },
@@ -81,22 +82,22 @@ class _AboutPageState extends State<AboutPage> {
       InsetGroup(
         children: [
           ListRow(
-            title: 'What’s New',
+            title: context.l10n.whatsNew,
             leading: const SettingsIcon(CupertinoIcons.sparkles, Color(0xffbd8e18)),
             onTap: () => safeLaunchUrl('$_repository/releases'),
           ),
         ],
       ),
       InsetGroup(
-        header: const SettingsSectionLabel('Contact'),
+        header: SettingsSectionLabel(context.l10n.contact),
         children: [
           ListRow(
-            title: 'Send Feedback',
+            title: context.l10n.sendFeedback,
             leading: const SettingsIcon(CupertinoIcons.envelope_fill, Color(0xff2488f8)),
             onTap: () => safeLaunchUrl('$_repository/issues'),
           ),
           ListRow(
-            title: 'Source Code',
+            title: context.l10n.sourceCode,
             leading: const SettingsIcon(
               CupertinoIcons.chevron_left_slash_chevron_right,
               Color(0xff565ed3),
@@ -105,11 +106,21 @@ class _AboutPageState extends State<AboutPage> {
           ),
         ],
       ),
-      const InsetGroup(
-        header: SettingsSectionLabel('Legal'),
+      InsetGroup(
+        header: SettingsSectionLabel(context.l10n.legal),
         children: [
-          DestinationRow('Privacy', CupertinoIcons.lock_shield_fill, Color(0xff565ed3), _Privacy()),
-          DestinationRow('Licenses', CupertinoIcons.doc_text_fill, Color(0xff75808e), _Licenses()),
+          DestinationRow(
+            context.l10n.privacy,
+            CupertinoIcons.lock_shield_fill,
+            Color(0xff565ed3),
+            _Privacy(),
+          ),
+          DestinationRow(
+            context.l10n.licenses,
+            CupertinoIcons.doc_text_fill,
+            Color(0xff75808e),
+            _Licenses(),
+          ),
         ],
       ),
     ]);
@@ -120,13 +131,13 @@ class _Privacy extends StatelessWidget {
   const _Privacy();
 
   @override
-  Widget build(BuildContext context) => SettingsPage('Privacy', [
+  Widget build(BuildContext context) => SettingsPage(context.l10n.privacy, [
     InsetGroup(
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
           child: Text(
-            'Raynotes stores notes on this device and syncs them to your configured storage when enabled.',
+            context.l10n.privacyMessage,
             style: NotesText.body.copyWith(color: NotesColors.of(context).label),
           ),
         ),

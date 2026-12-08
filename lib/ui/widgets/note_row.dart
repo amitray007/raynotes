@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../../l10n/strings.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
@@ -226,7 +227,7 @@ class _NoteRowState extends State<NoteRow> {
 
   Widget _text(NotesColors colors) {
     final note = widget.note;
-    final preview = note.preview.isEmpty ? 'No additional text' : note.preview;
+    final preview = note.preview.isEmpty ? context.l10n.noAdditionalText : note.preview;
     final secondary = NotesText.subheadline.copyWith(color: colors.secondaryLabel);
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -242,9 +243,10 @@ class _NoteRowState extends State<NoteRow> {
         Text.rich(
           TextSpan(
             children: [
-              if (isLocalSyncCopy(note.id)) const TextSpan(text: 'Local Copy · '),
+              if (isLocalSyncCopy(note.id)) TextSpan(text: context.l10n.localCopy),
               TextSpan(
-                text: '${rowDate(note.editedAt, widget.now ?? DateTime.now())}  ',
+                text:
+                    '${rowDate(note.editedAt, widget.now ?? DateTime.now(), strings: context.l10n)}  ',
                 style: TextStyle(color: colors.label.withValues(alpha: 0.75)),
               ),
               if (note.locked) ...[
@@ -283,7 +285,7 @@ class _NoteRowState extends State<NoteRow> {
   }
 
   TextSpan _title(NotesColors colors) {
-    final title = widget.note.title.isEmpty ? 'New Note' : widget.note.title;
+    final title = widget.note.title.isEmpty ? context.l10n.newNote : widget.note.title;
     final query = widget.highlight.toLowerCase();
     if (query.isEmpty) return TextSpan(text: title);
     final folded = title.toLowerCase();
@@ -467,7 +469,7 @@ class _NotePreview extends StatelessWidget {
             _ => 64,
           };
     });
-    final blocks = note.locked ? const <Widget>[] : _blocks(colors);
+    final blocks = note.locked ? const <Widget>[] : _blocks(context, colors);
     final photo = note.locked ? null : readPagePhoto(note.document);
     final cover = note.locked ? null : readPageCover(note.document);
     return Container(
@@ -492,7 +494,7 @@ class _NotePreview extends StatelessWidget {
                     Text(
                       note.title.isNotEmpty
                           ? note.title
-                          : (note.locked ? 'Locked Note' : 'New Note'),
+                          : (note.locked ? context.l10n.lockedNote : context.l10n.newNote),
                       style: NotesText.title3.copyWith(color: colors.label),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -522,7 +524,7 @@ class _NotePreview extends StatelessWidget {
     ),
   );
 
-  List<Widget> _blocks(NotesColors colors) {
+  List<Widget> _blocks(BuildContext context, NotesColors colors) {
     final root = note.document['document'];
     if (root is! Map || root['children'] is! List) return const [];
     final blocks = <Widget>[];
@@ -555,7 +557,7 @@ class _NotePreview extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    name is String ? name : 'Attachment',
+                    name is String ? name : context.l10n.attachment,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: NotesText.footnote.copyWith(color: colors.label),
@@ -565,7 +567,7 @@ class _NotePreview extends StatelessWidget {
             ),
           );
         } else if (data is Map && data['delta'] is List) {
-          blocks.add(_line(type, data, colors, depth, number));
+          blocks.add(_line(context, type, data, colors, depth, number));
         }
         final nested = block['children'];
         if (nested is List && depth < 3) visit(nested, depth + 1);
@@ -576,7 +578,14 @@ class _NotePreview extends StatelessWidget {
     return blocks;
   }
 
-  Widget _line(Object? type, Map data, NotesColors colors, int depth, int number) {
+  Widget _line(
+    BuildContext context,
+    Object? type,
+    Map data,
+    NotesColors colors,
+    int depth,
+    int number,
+  ) {
     final size = note.textSize.scale;
     final heading = type == 'heading' ? data['level'] : null;
     final base = switch (heading) {
@@ -615,7 +624,7 @@ class _NotePreview extends StatelessWidget {
         size: 22 * size,
       ),
       'bulleted_list' => Text(data['dashed'] == true ? '–' : '•', style: style),
-      'numbered_list' => Text('$number.', style: style),
+      'numbered_list' => Text('${context.decimal(number)}.', style: style),
       'quote' => Container(width: 3, height: 22 * size, color: colors.tertiaryLabel),
       _ => null,
     };

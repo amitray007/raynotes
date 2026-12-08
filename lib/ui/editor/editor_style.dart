@@ -2,6 +2,7 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../l10n/strings.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../theme/tokens.dart';
@@ -20,6 +21,7 @@ EditorStyle notesEditorStyle(
   double scale = 1,
   NoteFont font = NoteFont.inter,
   bool dark = false,
+  TextDirection direction = TextDirection.ltr,
 }) {
   final textConfig = TextStyleConfiguration(
     text: NotesText.body.copyWith(color: colors.label, height: 1.35, fontFamily: font.family),
@@ -32,14 +34,17 @@ EditorStyle notesEditorStyle(
     code: TextStyle(fontFamily: 'monospace', backgroundColor: colors.fill),
     lineHeight: 1.35,
   );
-  // The left margin comes from each block (see collapsible.dart), so
+  // The leading margin comes from each block (see collapsible.dart), so
   // headings can draw their chevron in it.
-  const padding = EdgeInsets.only(right: 20);
+  final padding = const EdgeInsetsDirectional.only(end: 20).resolve(direction);
   final decorator = _decorator(dark, links, find);
   // The web build behaves like a desktop editor (mouse selection, hover).
   return kIsWeb
       ? EditorStyle.desktop(
           padding: padding,
+          defaultTextDirection: direction == TextDirection.rtl
+              ? blockComponentTextDirectionAuto
+              : null,
           cursorColor: colors.accent,
           selectionColor: colors.selection,
           textStyleConfiguration: textConfig,
@@ -48,6 +53,9 @@ EditorStyle notesEditorStyle(
         )
       : EditorStyle.mobile(
           padding: padding,
+          defaultTextDirection: direction == TextDirection.rtl
+              ? blockComponentTextDirectionAuto
+              : null,
           cursorColor: colors.accent,
           dragHandleColor: colors.accent,
           selectionColor: colors.selection,
@@ -95,6 +103,7 @@ TextSpan _recolor(TextInsert text, TextSpan span) {
 Map<String, BlockComponentBuilder> notesBlockBuilders(
   NotesColors colors, {
   required EditorState editor,
+  AppLocalizations? strings,
   void Function(Node item)? onChecked,
 }) {
   final config = BlockComponentConfiguration(
@@ -118,7 +127,7 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
     HeadingBlockKeys.type: HeadingBlockComponentBuilder(
       configuration: config.copyWith(
         padding: (node) => _headingPadding(node.attributes[HeadingBlockKeys.level] as int? ?? 1),
-        placeholderText: (node) => node.path.equals([0]) ? 'Title' : ' ',
+        placeholderText: (node) => node.path.equals([0]) ? (strings ?? englishStrings).title : ' ',
       ),
       textStyleBuilder: (level) =>
           _headingStyle(level, editor.editorStyle.textStyleConfiguration.text.fontFamily),
@@ -220,7 +229,7 @@ class _ChecklistCircle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       checked: checked,
-      label: 'Checklist item',
+      label: context.l10n.checklistItem,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

@@ -15,6 +15,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../l10n/strings.dart';
 import '../../data/note_content.dart';
 import '../../platform/attachment_open.dart';
 import '../../theme/tokens.dart';
@@ -32,15 +33,19 @@ enum AttachSource { camera, photo, scan, record, file }
 
 bool get canCaptureAttachments => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-List<MenuAction<AttachSource>> get attachmentSources => [
+List<MenuAction<AttachSource>> attachmentSources(BuildContext context) => [
   if (canCaptureAttachments)
-    const MenuAction(AttachSource.camera, 'Take Photo', icon: CupertinoIcons.camera),
-  const MenuAction(AttachSource.photo, 'Choose Photo', icon: CupertinoIcons.photo),
+    MenuAction(AttachSource.camera, context.l10n.takePhoto, icon: CupertinoIcons.camera),
+  MenuAction(AttachSource.photo, context.l10n.choosePhoto, icon: CupertinoIcons.photo),
   if (canCaptureAttachments) ...[
-    const MenuAction(AttachSource.scan, 'Scan Documents', icon: CupertinoIcons.doc_text_viewfinder),
-    const MenuAction(AttachSource.record, 'Record Audio', icon: CupertinoIcons.mic),
+    MenuAction(
+      AttachSource.scan,
+      context.l10n.scanDocuments,
+      icon: CupertinoIcons.doc_text_viewfinder,
+    ),
+    MenuAction(AttachSource.record, context.l10n.recordAudio, icon: CupertinoIcons.mic),
   ],
-  const MenuAction(AttachSource.file, 'Attach File', icon: CupertinoIcons.doc),
+  MenuAction(AttachSource.file, context.l10n.attachFile, icon: CupertinoIcons.doc),
 ];
 
 Future<void> attach(
@@ -59,7 +64,7 @@ Future<void> attach(
         imageQuality: 80,
       ),
       AttachSource.file => _pickFile(),
-      AttachSource.scan => _scanDocument(),
+      AttachSource.scan => _scanDocument(context.l10n.scannedDocument),
       AttachSource.record => _recordAudio(context),
     };
     final file = await pick;
@@ -67,7 +72,7 @@ Future<void> attach(
     final limit = isPhoto ? _maxPhotoBytes : _maxFileBytes;
     if (await file.length() > limit) {
       if (context.mounted) {
-        showToast(context, isPhoto ? 'Photo is too large' : 'File exceeds 10 MB');
+        showToast(context, isPhoto ? context.l10n.photoIsTooLarge : context.l10n.fileExceeds10Mb);
       }
       return;
     }
@@ -84,9 +89,9 @@ Future<void> attach(
     }
   } on PlatformException catch (error) {
     if (error.code == 'CANCELLED' || error.message == 'Operation cancelled') return;
-    if (context.mounted) showToast(context, 'Couldn’t add attachment');
+    if (context.mounted) showToast(context, context.l10n.couldntAddAttachment);
   } catch (_) {
-    if (context.mounted) showToast(context, 'Couldn’t add attachment');
+    if (context.mounted) showToast(context, context.l10n.couldntAddAttachment);
   }
 }
 
@@ -103,7 +108,7 @@ Future<XFile?> _pickFile() async {
   return XFile.fromData(bytes.takeBytes(), name: file.name);
 }
 
-Future<XFile?> _scanDocument() async {
+Future<XFile?> _scanDocument(String name) async {
   final scanner = DocumentScanner(
     options: DocumentScannerOptions(documentFormats: {DocumentFormat.pdf}, pageLimit: 10),
   );
@@ -115,7 +120,7 @@ Future<XFile?> _scanDocument() async {
     final file = File(uri?.scheme == 'file' ? uri!.toFilePath() : path);
     try {
       if (await file.length() > _maxFileBytes) throw StateError('Scan exceeds 10 MB');
-      return XFile.fromData(await file.readAsBytes(), path: 'Scanned Document.pdf');
+      return XFile.fromData(await file.readAsBytes(), path: '$name.pdf');
     } finally {
       if (await file.exists()) await file.delete();
     }
@@ -129,7 +134,7 @@ Future<XFile?> _recordAudio(BuildContext context) async {
   Directory? directory;
   try {
     if (!await recorder.hasPermission()) {
-      if (context.mounted) showToast(context, 'Microphone permission is required');
+      if (context.mounted) showToast(context, context.l10n.microphonePermissionIsRequired);
       return null;
     }
     directory = await (await getTemporaryDirectory()).createTemp('recording-');
@@ -192,13 +197,13 @@ class _RecordingDialogState extends State<_RecordingDialog> with WidgetsBindingO
 
   @override
   Widget build(BuildContext context) => CupertinoAlertDialog(
-    title: const Text('Recording Audio'),
+    title: Text(context.l10n.recordingAudio),
     actions: [
-      CupertinoDialogAction(onPressed: () => _finish(false), child: const Text('Discard')),
+      CupertinoDialogAction(onPressed: () => _finish(false), child: Text(context.l10n.discard)),
       CupertinoDialogAction(
         isDefaultAction: true,
         onPressed: () => _finish(true),
-        child: const Text('Stop and Attach'),
+        child: Text(context.l10n.stopAndAttach),
       ),
     ],
   );
@@ -221,14 +226,14 @@ class AttachmentTile extends StatelessWidget {
       actions: [
         MenuAction(
           _FileAction.open,
-          kIsWeb ? 'Download' : 'Open',
+          kIsWeb ? context.l10n.download : context.l10n.open,
           icon: kIsWeb ? CupertinoIcons.arrow_down_circle : CupertinoIcons.arrow_up_right_square,
         ),
-        const MenuAction(_FileAction.share, 'Share', icon: CupertinoIcons.share),
+        MenuAction(_FileAction.share, context.l10n.share, icon: CupertinoIcons.share),
         if (onRemove != null)
-          const MenuAction(
+          MenuAction(
             _FileAction.remove,
-            'Remove Attachment',
+            context.l10n.removeAttachment,
             icon: CupertinoIcons.trash,
             destructive: true,
           ),
@@ -262,7 +267,7 @@ class AttachmentTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
-                        _fileSize(attachment.size),
+                        formatBytes(attachment.size, context.l10n),
                         style: NotesText.caption.copyWith(color: colors.secondaryLabel),
                       ),
                     ],
@@ -281,7 +286,7 @@ class AttachmentTile extends StatelessWidget {
     if (!context.mounted) return;
     try {
       final bytes = attachment.decode();
-      final name = fileNameFor(attachment.name);
+      final name = fileNameFor(attachment.name, context.l10n);
       if (action == _FileAction.share) {
         await SharePlus.instance.share(
           ShareParams(
@@ -293,7 +298,7 @@ class AttachmentTile extends StatelessWidget {
         await FilePicker.platform.saveFile(fileName: name, bytes: bytes);
       } else if (defaultTargetPlatform == TargetPlatform.android) {
         if (!await attachmentOpens.open(name, bytes) && context.mounted) {
-          showToast(context, 'No app can open this file');
+          showToast(context, context.l10n.noAppCanOpenThisFile);
         }
       } else {
         final directory = await (await getTemporaryDirectory()).createTemp('attachment-');
@@ -301,17 +306,11 @@ class AttachmentTile extends StatelessWidget {
         final result = await OpenFilex.open(file.path);
         if (result.type != ResultType.done) {
           await directory.delete(recursive: true);
-          if (context.mounted) showToast(context, 'No app can open this file');
+          if (context.mounted) showToast(context, context.l10n.noAppCanOpenThisFile);
         }
       }
     } catch (_) {
-      if (context.mounted) showToast(context, 'Couldn’t open attachment');
+      if (context.mounted) showToast(context, context.l10n.couldntOpenAttachment);
     }
   }
-}
-
-String _fileSize(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }

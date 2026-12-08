@@ -85,11 +85,22 @@ const _themeModeKey = 'pref.themeMode';
 const _accentKey = 'pref.accent';
 
 enum AppLanguage {
-  english('English'),
-  system('System Language');
-
-  const AppLanguage(this.label);
-  final String label;
+  system,
+  indonesian,
+  malay,
+  german,
+  english,
+  spanish,
+  filipino,
+  french,
+  italian,
+  brazilianPortuguese,
+  finnish,
+  vietnamese,
+  turkish,
+  russian,
+  ukrainian,
+  arabic,
 }
 
 const _languageKey = 'pref.language';

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/backup.dart' deferred as backup;
 import '../data/note_lock.dart';
@@ -18,6 +19,7 @@ import 'widgets/dialogs.dart';
 Future<void> exportBackup(BuildContext context) async {
   final scope = AppScope.of(context);
   final now = DateTime.now();
+  final strings = context.l10n;
   try {
     await backup.loadLibrary();
     var omittedDrafts = 0;
@@ -30,7 +32,7 @@ Future<void> exportBackup(BuildContext context) async {
     );
     final bytes = Uint8List.fromList(utf8.encode(text));
     final path = await FilePicker.platform.saveFile(
-      dialogTitle: 'Export Backup',
+      dialogTitle: strings.exportBackup,
       fileName: backup.backupFileName(now),
       bytes: bytes,
     );
@@ -39,10 +41,14 @@ Future<void> exportBackup(BuildContext context) async {
     if (context.mounted) await announceBackupSaved(context, omittedDrafts);
   } on FormatException catch (e) {
     if (context.mounted) {
-      await showNotice(context, title: 'Couldn’t Save Backup', message: e.message);
+      await showNotice(
+        context,
+        title: context.l10n.couldntSaveBackup,
+        message: backupErrorText(context.l10n, e.message),
+      );
     }
   } catch (_) {
-    if (context.mounted) await showNotice(context, title: 'Couldn’t Save Backup');
+    if (context.mounted) await showNotice(context, title: context.l10n.couldntSaveBackup);
   }
 }
 
@@ -53,9 +59,9 @@ String backupDraftNotice(int count) => count == 1
 
 Future<void> announceBackupSaved(BuildContext context, int omittedDrafts) async {
   if (omittedDrafts == 0) {
-    showToast(context, 'Backup Saved');
+    showToast(context, context.l10n.backupSaved);
   } else {
-    await showNotice(context, title: 'Backup Saved', message: backupDraftNotice(omittedDrafts));
+    await showNotice(context, title: context.l10n.backupSaved, message: backupDraftNotice(omittedDrafts));
   }
 }
 
@@ -66,40 +72,43 @@ Future<void> importBackup(BuildContext context) async {
     picked = await FilePicker.platform.pickFiles(withData: true);
   } catch (_) {
     if (context.mounted) {
-      await showNotice(context, title: 'Couldn’t Open File Picker');
+      await showNotice(context, title: context.l10n.couldntOpenFilePicker);
     }
     return;
   }
   final bytes = picked?.files.firstOrNull?.bytes;
   if (bytes == null || !context.mounted) return;
-  await restoreBackupFrom(context, action: 'Import', read: () async => utf8.decode(bytes));
+  await restoreBackupFrom(
+    context,
+    title: context.l10n.importBackupPrompt,
+    read: () async => utf8.decode(bytes),
+  );
 }
 
 enum _RestoreMode { merge, copies }
 
 Future<void> restoreBackupFrom(
   BuildContext context, {
-  required String action,
+  required String title,
   required Future<String> Function() read,
 }) async {
   final scope = AppScope.of(context);
   final mode = await lg.GlassDialog.show<_RestoreMode>(
     context: context,
-    title: '$action Backup?',
-    message:
-        'Merge to keep the newest versions, or restore copies to recover older or deleted notes.',
+    title: title,
+    message: context.l10n.mergeToKeepTheNewestVersionsOrMessage,
     barrierDismissible: true,
     actions: [
       lg.GlassDialogAction(
-        label: 'Cancel',
+        label: context.l10n.cancel,
         onPressed: () => Navigator.of(context, rootNavigator: true).pop(),
       ),
       lg.GlassDialogAction(
-        label: 'Restore as New Notes',
+        label: context.l10n.restoreAsNewNotes,
         onPressed: () => Navigator.of(context, rootNavigator: true).pop(_RestoreMode.copies),
       ),
       lg.GlassDialogAction(
-        label: 'Merge',
+        label: context.l10n.merge,
         isPrimary: true,
         onPressed: () => Navigator.of(context, rootNavigator: true).pop(_RestoreMode.merge),
       ),
@@ -117,25 +126,41 @@ Future<void> restoreBackupFrom(
       requestBackupPassword: (_) async => context.mounted
           ? promptForText(
               context,
-              title: 'Backup Password',
-              message: 'Enter the Notes password from the backup, or the password used to lock this note.',
-              placeholder: 'Password',
-              confirmLabel: 'Restore',
+              title: context.l10n.backupPassword,
+              message: context.l10n.enterTheNotesPasswordFromTheBackupMessage,
+              placeholder: context.l10n.password,
+              confirmLabel: context.l10n.restore,
               secure: true,
             )
           : null,
     );
     scope.sync.noteLocalChange();
     if (context.mounted) {
-      showToast(context, changed == 0 ? 'Already Up to Date' : 'Backup Restored');
+      showToast(context, changed == 0 ? context.l10n.alreadyUpToDate : context.l10n.backupRestored);
     }
   } on BackupRestoreCancelled {
     return;
   } on DeferredLoadException {
-    if (context.mounted) showToast(context, 'Couldn’t Load Backup');
+    if (context.mounted) showToast(context, context.l10n.couldntLoadBackup);
   } on FormatException catch (e) {
-    if (context.mounted) await showNotice(context, title: 'Couldn’t Restore', message: e.message);
+    if (context.mounted) {
+      await showNotice(
+        context,
+        title: context.l10n.couldntRestore,
+        message: backupErrorText(context.l10n, e.message),
+      );
+    }
   } catch (_) {
-    if (context.mounted) await showNotice(context, title: 'Couldn’t Restore Backup');
+    if (context.mounted) await showNotice(context, title: context.l10n.couldntRestoreBackup);
   }
 }
+
+String? backupErrorText(AppLocalizations strings, String message) => switch (message) {
+  'Recover device-only drafts in Note Lock before backing up.' => strings.backupRecoverDrafts,
+  'Lock local sync copies before backing up.' => strings.backupLockLocalCopies,
+  'This is not a Raynotes backup.' => strings.backupInvalid,
+  'This backup comes from a newer version of Raynotes.' => strings.backupNewerVersion,
+  'This backup is damaged.' => strings.backupDamaged,
+  'Unlock Notes to restore a backup containing locked notes.' => strings.backupUnlockNotes,
+  _ => null,
+};

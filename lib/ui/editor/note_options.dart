@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../l10n/strings.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../theme/tokens.dart';
@@ -22,29 +23,35 @@ import '../widgets/inset_group.dart';
 import '../widgets/note_photo_image.dart';
 
 List<MenuAction<String>> noteOptions(
+  BuildContext context,
   Note note, {
   required bool hasPhoto,
   required bool canEditDocument,
 }) => [
   if (!note.readOnly)
-    MenuAction('pageCover', 'Page Cover', icon: CupertinoIcons.photo, enabled: canEditDocument),
+    MenuAction(
+      'pageCover',
+      context.l10n.pageCover,
+      icon: CupertinoIcons.photo,
+      enabled: canEditDocument,
+    ),
   if (!note.readOnly || !hasPhoto)
     MenuAction(
       'pageBackground',
-      'Page Background',
+      context.l10n.pageBackground,
       icon: CupertinoIcons.circle_lefthalf_fill,
       submenu: [
         for (final background in PageBackground.values)
           MenuAction(
             'background:${background.name}',
-            background.label,
+            background.localizedLabel(context.l10n),
             checked: !hasPhoto && note.pageBackground == background,
             enabled: !hasPhoto || canEditDocument,
           ),
         if (!note.readOnly)
           MenuAction(
             'backgroundPhoto',
-            'Photo…',
+            context.l10n.photo,
             icon: CupertinoIcons.photo,
             checked: hasPhoto,
             enabled: canEditDocument,
@@ -53,21 +60,25 @@ List<MenuAction<String>> noteOptions(
     ),
   MenuAction(
     'fontAndSize',
-    'Font & Size',
+    context.l10n.fontAndSize,
     icon: CupertinoIcons.textformat,
     submenu: [
       for (final font in NoteFont.values)
-        MenuAction('font:${font.name}', font.label, checked: note.font == font),
+        MenuAction(
+          'font:${font.name}',
+          font.localizedLabel(context.l10n),
+          checked: note.font == font,
+        ),
       for (final size in NoteTextSize.values)
         MenuAction(
           'size:${size.name}',
-          size.label,
+          size.localizedLabel(context.l10n),
           checked: note.textSize == size,
           dividerBefore: size == NoteTextSize.values.first,
         ),
     ],
   ),
-  MenuAction('readOnly', 'Read Only', icon: CupertinoIcons.eye, checked: note.readOnly),
+  MenuAction('readOnly', context.l10n.readOnly, icon: CupertinoIcons.eye, checked: note.readOnly),
 ];
 
 /// A null record means cancel. A null photo means remove the cover.
@@ -76,14 +87,15 @@ Future<({String? photo})?> choosePageCover(BuildContext context, Node root) asyn
   final current = root.attributes[pageCoverAttribute];
   final source = await showActionMenu<String>(
     context,
-    title: 'Page Cover',
+    title: context.l10n.pageCover,
     actions: [
-      if (current != null) const MenuAction('remove', 'Remove Cover', icon: CupertinoIcons.xmark),
+      if (current != null)
+        MenuAction('remove', context.l10n.removeCover, icon: CupertinoIcons.xmark),
       if (photos.isNotEmpty)
-        const MenuAction('note', 'Choose from Note', icon: CupertinoIcons.photo_on_rectangle),
-      const MenuAction('gallery', 'Choose from Gallery', icon: CupertinoIcons.photo),
-      const MenuAction('imageUrl', 'Image Link', icon: CupertinoIcons.link),
-      const MenuAction('webpage', 'Webpage Preview Image', icon: CupertinoIcons.globe),
+        MenuAction('note', context.l10n.chooseFromNote, icon: CupertinoIcons.photo_on_rectangle),
+      MenuAction('gallery', context.l10n.chooseFromGallery, icon: CupertinoIcons.photo),
+      MenuAction('imageUrl', context.l10n.imageLink, icon: CupertinoIcons.link),
+      MenuAction('webpage', context.l10n.webpagePreviewImage, icon: CupertinoIcons.globe),
     ],
   );
   if (!context.mounted || source == null) return null;
@@ -97,9 +109,9 @@ Future<({String? photo})?> choosePageCover(BuildContext context, Node root) asyn
     if (source == 'imageUrl' || source == 'webpage') {
       final url = await promptForText(
         context,
-        title: source == 'webpage' ? 'Webpage' : 'Image Link',
+        title: source == 'webpage' ? context.l10n.webpage : context.l10n.imageLink,
         placeholder: 'https://',
-        confirmLabel: 'Use Image',
+        confirmLabel: context.l10n.useImage,
       );
       if (url == null) return null;
       final bytes = await fetchCoverImage(url, webpage: source == 'webpage');
@@ -113,12 +125,12 @@ Future<({String? photo})?> choosePageCover(BuildContext context, Node root) asyn
     );
     if (picked == null || !context.mounted) return null;
     if (await picked.length() > 1500 * 1024) {
-      if (context.mounted) showToast(context, 'Photo is too large');
+      if (context.mounted) showToast(context, context.l10n.photoIsTooLarge);
       return null;
     }
     return (photo: base64Encode(await picked.readAsBytes()));
   } catch (_) {
-    if (context.mounted) showToast(context, 'Couldn’t Load Photo');
+    if (context.mounted) showToast(context, context.l10n.couldntLoadPhoto);
     return null;
   }
 }
@@ -131,7 +143,7 @@ class _CoverPhotos extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CupertinoPageScaffold(
     backgroundColor: NotesColors.of(context).groupedBackground,
-    navigationBar: const CupertinoNavigationBar(middle: Text('Choose a Photo')),
+    navigationBar: CupertinoNavigationBar(middle: Text(context.l10n.chooseAPhoto)),
     child: SafeArea(
       child: GridView.builder(
         padding: const EdgeInsets.all(16),
@@ -145,7 +157,7 @@ class _CoverPhotos extends StatelessWidget {
           padding: EdgeInsets.zero,
           onPressed: () => Navigator.of(context).pop(photos[index]),
           child: Semantics(
-            label: 'Photo ${index + 1}',
+            label: context.l10n.photoNumber(index + 1),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: SizedBox.expand(child: NotePhotoImage(photos[index])),
@@ -176,11 +188,11 @@ Future<void> showNoteOverview(BuildContext context, Note note) async {
   final overview = readNoteOverview(note.document);
   final title = readNoteText(note.document).title;
   final stats = [
-    ('Words', overview.words),
-    ('Characters', overview.characters),
-    ('Reading time (min)', overview.readingMinutes),
-    ('Open tasks', overview.openTasks),
-    ('Completed tasks', overview.completedTasks),
+    (context.l10n.words, overview.words),
+    (context.l10n.characters, overview.characters),
+    (context.l10n.readingTimeMin, overview.readingMinutes),
+    (context.l10n.openTasks, overview.openTasks),
+    (context.l10n.completedTasks, overview.completedTasks),
   ];
   final lines = documentLines(note.document)
       .map((line) => line.trim())
@@ -194,19 +206,19 @@ Future<void> showNoteOverview(BuildContext context, Note note) async {
     if (summary.length == 5) break;
   }
   final shareText = [
-    'Note Overview',
+    context.l10n.noteOverview,
     if (title.isNotEmpty) title,
-    for (final (label, value) in stats) '$label: $value',
-    if (summary.isNotEmpty) 'Summary',
+    for (final (label, value) in stats) '$label: ${context.decimal(value)}',
+    if (summary.isNotEmpty) context.l10n.summary,
     ...summary,
   ].join('\n');
   await showFolderPage<void>(context, (context) {
     final colors = NotesColors.of(context);
     return FolderPage(
-      title: 'Note Overview',
+      title: context.l10n.noteOverview,
       done: GlassIconButton(
         icon: NotesIcons.share,
-        label: 'Share Overview',
+        label: context.l10n.shareOverview,
         onPressed: () => _shareOverview(context, shareText),
       ),
       children: [
@@ -216,12 +228,12 @@ Future<void> showNoteOverview(BuildContext context, Note note) async {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                title.isEmpty ? 'New Note' : title,
+                title.isEmpty ? context.l10n.newNote : title,
                 style: NotesText.title2.copyWith(color: colors.label),
               ),
               const SizedBox(height: 6),
               Text(
-                stats.map((stat) => '${stat.$2} ${stat.$1.toLowerCase()}').join('  ·  '),
+                stats.map((stat) => '${context.decimal(stat.$2)} ${stat.$1}').join('  ·  '),
                 style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
               ),
             ],
@@ -229,7 +241,7 @@ Future<void> showNoteOverview(BuildContext context, Note note) async {
         ),
         if (summary.isNotEmpty)
           InsetGroup(
-            header: const SectionHeader(title: 'Summary'),
+            header: SectionHeader(title: context.l10n.summary),
             separatorIndent: 16,
             children: [
               for (final line in summary)
@@ -249,10 +261,10 @@ Future<void> showNoteOverview(BuildContext context, Note note) async {
 
 Future<void> _shareOverview(BuildContext context, String text) async {
   try {
-    await SharePlus.instance.share(ShareParams(text: text, subject: 'Note Overview'));
+    await SharePlus.instance.share(ShareParams(text: text, subject: context.l10n.noteOverview));
   } catch (_) {
     await Clipboard.setData(ClipboardData(text: text));
-    if (context.mounted) showToast(context, 'Overview Copied');
+    if (context.mounted) showToast(context, context.l10n.overviewCopied);
   }
 }
 
@@ -322,7 +334,7 @@ Future<Map<String, Object?>?> choosePagePhoto(BuildContext context, Object? curr
     return await Navigator.of(context)
         .push<Map<String, Object?>>(CupertinoPageRoute(builder: (_) => _PhotoSettings(photo)));
   } catch (_) {
-    if (context.mounted) showToast(context, 'Couldn’t Load Photo');
+    if (context.mounted) showToast(context, context.l10n.couldntLoadPhoto);
     return null;
   }
 }
@@ -434,7 +446,7 @@ class _PhotoSettingsState extends State<_PhotoSettings> {
           _blur = 0;
           _blurred = null;
         });
-        showToast(context, 'Couldn’t Load Photo');
+        showToast(context, context.l10n.couldntLoadPhoto);
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -445,11 +457,11 @@ class _PhotoSettingsState extends State<_PhotoSettings> {
   Widget build(BuildContext context) => CupertinoPageScaffold(
     backgroundColor: NotesColors.of(context).groupedBackground,
     navigationBar: CupertinoNavigationBar(
-      middle: const Text('Page Background'),
+      middle: Text(context.l10n.pageBackground),
       trailing: CupertinoButton(
         padding: EdgeInsets.zero,
         onPressed: _working ? null : () => Navigator.pop(context, _photo),
-        child: const Text('Done'),
+        child: Text(context.l10n.done),
       ),
     ),
     child: SafeArea(
@@ -464,11 +476,11 @@ class _PhotoSettingsState extends State<_PhotoSettings> {
             ),
             CupertinoButton(
               onPressed: _working ? null : () => _render(replace: true),
-              child: const Text('Choose Photo'),
+              child: Text(context.l10n.choosePhoto),
             ),
-            const Text('Blur'),
+            Text(context.l10n.blur),
             Semantics(
-              label: 'Blur',
+              label: context.l10n.blur,
               child: CupertinoSlider(
                 value: _blur,
                 max: 20,
@@ -477,9 +489,9 @@ class _PhotoSettingsState extends State<_PhotoSettings> {
                 onChangeEnd: (_) => _render(),
               ),
             ),
-            const Text('Darkness'),
+            Text(context.l10n.darkness),
             Semantics(
-              label: 'Darkness',
+              label: context.l10n.darkness,
               child: CupertinoSlider(
                 value: _darkness,
                 divisions: 20,

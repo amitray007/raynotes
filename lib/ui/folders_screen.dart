@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/folder_tree.dart';
 import '../data/models.dart';
@@ -72,14 +73,14 @@ class _FoldersScreenState extends State<FoldersScreen> {
           final counts = noteSnap.data;
           final tags = counts?.tags ?? const <String>[];
           return NotesPage(
-            title: 'Folders',
+            title: context.l10n.folders,
             showBack: false,
             titleInset: NotesMetrics.gutter,
             titleTopSpacing: 0,
             trailing: [
               GlassIconButton(
                 icon: NotesIcons.newFolder,
-                label: 'New Folder',
+                label: context.l10n.newFolder,
                 showEdge: true,
                 onPressed: () => openFolderEditor(context),
               ),
@@ -87,15 +88,15 @@ class _FoldersScreenState extends State<FoldersScreen> {
               if (_editing)
                 GlassIconButton(
                   icon: NotesIcons.done,
-                  label: 'Done',
+                  label: context.l10n.done,
                   filled: true,
                   onPressed: () => setState(() => _editing = false),
                 )
               else
-                SizedBox(
-                  width: 63,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 63),
                   child: GlassTextButton(
-                    label: 'Edit',
+                    label: context.l10n.edit,
                     onPressed: () => setState(() => _editing = true),
                   ),
                 ),
@@ -112,7 +113,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
                   child: ValueListenableBuilder(
                     valueListenable: _collapsed,
                     builder: (context, collapsed, _) => SectionHeader(
-                      title: 'All Folders',
+                      title: context.l10n.allFolders,
                       padding: const EdgeInsets.only(right: 16),
                       collapsed: collapsed,
                       onToggle: () => _collapsed.value = !collapsed,
@@ -163,25 +164,27 @@ class _FoldersScreenState extends State<FoldersScreen> {
                           children: [
                             _dim(
                               ListRow(
-                                title: 'Pinned',
+                                title: context.l10n.pinned,
                                 icon: NotesIcons.pin,
-                                value: _editing ? null : '${counts?.pinned ?? 0}',
+                                value: _editing ? null : context.decimal(counts?.pinned ?? 0),
                                 onTap: () => _push(context, const PinnedScope()),
                               ),
                             ),
                             _dim(
                               ListRow(
-                                title: 'Recently Deleted',
+                                title: context.l10n.recentlyDeleted,
                                 icon: NotesIcons.trash,
                                 value: _editing
                                     ? null
-                                    : '${(counts?.trash ?? 0) + (folderSnap.data?.deleted ?? 0)}',
+                                    : context.decimal(
+                                        (counts?.trash ?? 0) + (folderSnap.data?.deleted ?? 0),
+                                      ),
                                 onTap: () => _push(context, const TrashScope()),
                               ),
                             ),
                             _dim(
                               ListRow(
-                                title: 'Settings',
+                                title: context.l10n.settings,
                                 icon: NotesIcons.settings,
                                 onTap: () => Navigator.of(context).push(
                                   MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
@@ -190,9 +193,9 @@ class _FoldersScreenState extends State<FoldersScreen> {
                             ),
                             _dim(
                               ListRow(
-                                title: 'All Notes',
+                                title: context.l10n.allNotes,
                                 icon: NotesIcons.allNotes,
-                                value: _editing ? null : '${counts?.total ?? 0}',
+                                value: _editing ? null : context.decimal(counts?.total ?? 0),
                                 onTap: () => _push(context, const AllNotesScope()),
                               ),
                             ),
@@ -215,7 +218,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SectionHeader(title: 'Tags'),
+                        SectionHeader(title: context.l10n.tags),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -303,11 +306,11 @@ class _FoldersScreenState extends State<FoldersScreen> {
     final scope = AppScope.of(context);
     final ok = await confirmDestructive(
       context,
-      title: 'Delete Folder?',
+      title: context.l10n.deleteFolderPrompt,
       message: hasChildren
-          ? 'This folder, its subfolders, and their notes will move to Recently Deleted.'
-          : 'This folder and its notes will move to Recently Deleted.',
-      actionLabel: 'Delete Folder',
+          ? context.l10n.trashFolderAndSubfoldersMessage
+          : context.l10n.trashFolderMessage,
+      actionLabel: context.l10n.deleteFolder,
     );
     if (!ok) return;
     await scope.store.removeFolder(folder.id);
@@ -485,11 +488,13 @@ class _RenderReveal extends RenderProxySliver {
 
 enum _FolderAction { edit, move, delete }
 
-const _edit = MenuAction(_FolderAction.edit, 'Edit Folder', icon: CupertinoIcons.pencil);
-const _move = MenuAction(_FolderAction.move, 'Move Folder', icon: NotesIcons.move);
-const _remove = MenuAction(
+MenuAction<_FolderAction> _edit(BuildContext context) =>
+    MenuAction(_FolderAction.edit, context.l10n.editFolder, icon: CupertinoIcons.pencil);
+MenuAction<_FolderAction> _move(BuildContext context) =>
+    MenuAction(_FolderAction.move, context.l10n.moveFolder, icon: NotesIcons.move);
+MenuAction<_FolderAction> _remove(BuildContext context) => MenuAction(
   _FolderAction.delete,
-  'Delete',
+  context.l10n.delete,
   icon: NotesIcons.trash,
   destructive: true,
 );
@@ -519,10 +524,10 @@ class _FolderTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final locked = folder.id == defaultFolderId;
-    const actions = [_move, _edit, _remove];
+    final actions = [_move(context), _edit(context), _remove(context)];
     final row = ListRow(
-      title: folder.name,
-      value: editing ? null : '$count',
+      title: folder.localizedName(context.l10n),
+      value: editing ? null : context.decimal(count),
       indent: folderIndent(depth),
       leading: FolderGlyph(appearance: folder.appearance),
       onTap: editing && !locked ? null : onOpen,
@@ -531,7 +536,9 @@ class _FolderTile extends StatelessWidget {
         children: [
           if (onToggle != null)
             IconButton(
-              tooltip: collapsed ? 'Expand ${folder.name}' : 'Collapse ${folder.name}',
+              tooltip: collapsed
+                  ? context.l10n.expandFolder(folder.localizedName(context.l10n))
+                  : context.l10n.collapseFolder(folder.localizedName(context.l10n)),
               onPressed: onToggle,
               constraints: const BoxConstraints.tightFor(width: 44, height: 44),
               padding: EdgeInsets.zero,
@@ -547,7 +554,7 @@ class _FolderTile extends StatelessWidget {
               actions: actions,
               onSelected: onAction,
               builder: (context, open) => IconButton(
-                tooltip: 'Folder options',
+                tooltip: context.l10n.folderOptions,
                 onPressed: open,
                 constraints: const BoxConstraints.tightFor(width: 44, height: 44),
                 padding: EdgeInsets.zero,
@@ -582,7 +589,7 @@ class _FolderTile extends StatelessWidget {
               lg.GlassContextMenuAction(
                 icon: const Icon(NotesIcons.compose),
                 onPressed: () => createAndOpenNote(context, folderId: folder.id),
-                child: const Text('New Note'),
+                child: Text(context.l10n.newNote),
               ),
             ]
           : [
@@ -607,10 +614,10 @@ class _FolderTile extends StatelessWidget {
         ),
         children: [
           const SizedBox(width: 5),
-          for (final (action, label, color) in const [
-            (_edit, 'Edit', Color(0xFFF59626)),
-            (_move, 'Move', Color(0xFF787AFF)),
-            (_remove, 'Delete', Color(0xFFFF383C)),
+          for (final (action, label, color) in [
+            (_edit(context), context.l10n.edit, const Color(0xFFF59626)),
+            (_move(context), context.l10n.move, const Color(0xFF787AFF)),
+            (_remove(context), context.l10n.delete, const Color(0xFFFF383C)),
           ])
             _Pill(
               label: label,
@@ -717,7 +724,7 @@ class _FolderPreview extends StatelessWidget {
               ),
             ),
             Text(
-              folder.name,
+              folder.localizedName(context.l10n),
               style: NotesText.subheadline.copyWith(
                 color: colors.label,
                 fontWeight: FontWeight.w500,
@@ -727,7 +734,7 @@ class _FolderPreview extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              count == 0 ? 'No Notes' : '$count ${count == 1 ? 'Note' : 'Notes'}',
+              count == 0 ? context.l10n.noNotes : context.l10n.noteCount(count),
               style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
             ),
           ],

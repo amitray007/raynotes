@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show DateUtils, MaterialPageRoute;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../data/note_groups.dart';
@@ -93,7 +94,7 @@ class _NotesScreenState extends State<NotesScreen> {
   Map<String, int> _trashCounts = {};
   static const _rowCacheLimit = 32;
   final _rows = <String, _CachedRow>{};
-  (List<Note>, NoteSort, SortDirection, DateTime)? _groupInputs;
+  (List<Note>, NoteSort, SortDirection, DateTime, AppLocalizations)? _groupInputs;
   List<NoteGroup> _grouped = const [];
 
   @override
@@ -196,7 +197,7 @@ class _NotesScreenState extends State<NotesScreen> {
     try {
       if (await action() && mounted) _stopSelecting();
     } catch (_) {
-      if (mounted) await showNotice(context, title: 'Couldn’t Complete Action');
+      if (mounted) await showNotice(context, title: context.l10n.couldntCompleteAction);
     } finally {
       if (mounted) setState(() => _selectionBusy = false);
     }
@@ -207,9 +208,9 @@ class _NotesScreenState extends State<NotesScreen> {
     if (all &&
         !await confirmDestructive(
           context,
-          title: 'Delete All?',
-          message: 'Move ${noteCountLabel(notes.length)} to Recently Deleted?',
-          actionLabel: 'Delete All',
+          title: context.l10n.deleteAllPrompt,
+          message: context.l10n.moveNotesToTrash(notes.length),
+          actionLabel: context.l10n.deleteAll,
         )) {
       return false;
     }
@@ -221,19 +222,21 @@ class _NotesScreenState extends State<NotesScreen> {
   }
 
   String get _title => switch (scope) {
-    FolderScope(:final folder) => folder.name,
-    AllNotesScope() => 'All Notes',
-    TrashScope(:final folder) => folder?.name ?? 'Recently Deleted',
-    PinnedScope() => 'Pinned',
+    FolderScope(:final folder) => folder.localizedName(context.l10n),
+    AllNotesScope() => context.l10n.allNotes,
+    TrashScope(:final folder) => folder?.name ?? context.l10n.recentlyDeleted,
+    PinnedScope() => context.l10n.pinned,
     TagScope(:final tag) => '#$tag',
   };
 
   String _subtitle(List<Folder> folders, int notes) {
     if (scope case TrashScope(folder: null) when folders.isNotEmpty) {
-      final label = '${folders.length} ${folders.length == 1 ? 'Folder' : 'Folders'}';
-      return notes == 0 ? label : '$label, ${noteCountLabel(notes)}';
+      final label = context.l10n.folderCount(folders.length);
+      return notes == 0
+          ? label
+          : context.l10n.folderAndNoteCounts(label, context.l10n.noteCount(notes));
     }
-    return _isTrash && notes == 0 ? 'No Notes' : noteCountLabel(notes);
+    return _isTrash && notes == 0 ? context.l10n.noNotes : context.l10n.noteCount(notes);
   }
 
   Stream<List<Note>> _watch(NotesStore store) => switch (scope) {
@@ -272,13 +275,15 @@ class _NotesScreenState extends State<NotesScreen> {
                   titleInset: NotesMetrics.gutter,
                   titleTopSpacing: 15,
                   scrollCacheExtent: const ScrollCacheExtent.pixels(120),
-                  title: _selecting && picked.isNotEmpty ? '${picked.length} Selected' : _title,
+                  title: _selecting && picked.isNotEmpty
+                      ? context.l10n.selectionCount(picked.length)
+                      : _title,
                   subtitle: _subtitle(trashFolders, notes.length),
                   trailing: [
                     if (_selecting)
                       GlassIconButton(
                         icon: CupertinoIcons.checkmark,
-                        label: 'Done',
+                        label: context.l10n.done,
                         filled: true,
                         onPressed: _selectionBusy ? null : _stopSelecting,
                       )
@@ -288,7 +293,7 @@ class _NotesScreenState extends State<NotesScreen> {
                         builder: (context, _) => appScope.locker.isUnlocked
                             ? GlassIconButton(
                                 icon: CupertinoIcons.lock_open,
-                                label: 'Lock Now',
+                                label: context.l10n.lockNow,
                                 onPressed: appScope.locker.lockAll,
                               )
                             : const SizedBox.shrink(),
@@ -315,10 +320,10 @@ class _NotesScreenState extends State<NotesScreen> {
                     if (_hasQuarantinedNotes)
                       SliverToBoxAdapter(
                         child: InsetGroup(
-                          footer: 'Some notes or edits need recovery before they can sync.',
+                          footer: context.l10n.someNotesOrEditsNeedRecoveryBeforeMessage,
                           children: [
                             ListRow(
-                              title: 'Recover Locked Notes',
+                              title: context.l10n.recoverLockedNotes,
                               onTap: () => recoverLockedNotes(context),
                             ),
                           ],
@@ -341,7 +346,7 @@ class _NotesScreenState extends State<NotesScreen> {
                                 ),
                                 child: ListRow(
                                   title: folder.name,
-                                  value: noteCountLabel(_trashCounts[folder.id] ?? 0),
+                                  value: context.l10n.noteCount(_trashCounts[folder.id] ?? 0),
                                   leading: FolderGlyph(appearance: folder.appearance),
                                   onTap: () =>
                                       Navigator.of(context).push(notesRoute(TrashScope(folder))),
@@ -373,10 +378,18 @@ class _NotesScreenState extends State<NotesScreen> {
     Map<String, String> folderNames,
   ) {
     final now = DateUtils.dateOnly(DateTime.now());
-    final inputs = (notes, sort, order, now);
+    final strings = context.l10n;
+    final inputs = (notes, sort, order, now, strings);
     if (inputs != _groupInputs) {
       _groupInputs = inputs;
-      _grouped = groupNotes(notes, sort: sort, order: order, now: now, pinnedFirst: !_isTrash);
+      _grouped = groupNotes(
+        notes,
+        sort: sort,
+        order: order,
+        now: now,
+        pinnedFirst: !_isTrash,
+        strings: strings,
+      );
     }
     return [
       for (final group in _grouped)
@@ -398,7 +411,13 @@ class _NotesScreenState extends State<NotesScreen> {
             if (!_collapsed.contains(group.title))
               NoteSliver(
                 notes: group.notes,
-                rowBuilder: (note) => _cachedRow(note, folderNames[note.folderId], now),
+                rowBuilder: (note) => _cachedRow(
+                  note,
+                  note.folderId == defaultFolderId
+                      ? context.l10n.notes
+                      : folderNames[note.folderId],
+                  now,
+                ),
               ),
             const SliverToBoxAdapter(child: SizedBox(height: 20)),
           ],
@@ -438,7 +457,7 @@ class _NotesScreenState extends State<NotesScreen> {
       menuActions: noteMenuActions(context, note),
       leadingActions: [
         SwipeAction(
-          label: note.pinned ? 'Unpin' : 'Pin',
+          label: note.pinned ? context.l10n.unpin : context.l10n.pin,
           icon: note.pinned ? NotesIcons.pinSlash : NotesIcons.pin,
           color: _orange,
           onPressed: () => togglePin(context, note),
@@ -446,19 +465,19 @@ class _NotesScreenState extends State<NotesScreen> {
       ],
       trailingActions: [
         SwipeAction(
-          label: 'Share',
+          label: context.l10n.share,
           icon: NotesIcons.share,
           color: _blue,
           onPressed: () => shareNote(context, note),
         ),
         SwipeAction(
-          label: 'Move',
+          label: context.l10n.move,
           icon: NotesIcons.move,
           color: _indigo,
           onPressed: () => moveNoteToFolder(context, note),
         ),
         SwipeAction(
-          label: 'Delete',
+          label: context.l10n.delete,
           icon: NotesIcons.trash,
           color: colors.destructive,
           onPressed: () => trashNote(context, note),
@@ -489,20 +508,20 @@ class _NotesScreenState extends State<NotesScreen> {
       onTap: () async {
         final choice = await showActionMenu<bool>(
           context,
-          title: 'Recover this note to edit it.',
-          actions: const [MenuAction(true, 'Recover')],
+          title: context.l10n.recoverThisNoteToEditIt,
+          actions: [MenuAction(true, context.l10n.recover)],
         );
         if (choice == true) await recover();
       },
       trailingActions: [
         SwipeAction(
-          label: 'Recover',
+          label: context.l10n.recover,
           icon: NotesIcons.recover,
           color: const Color(0xFF34C759),
           onPressed: recover,
         ),
         SwipeAction(
-          label: 'Delete',
+          label: context.l10n.delete,
           icon: NotesIcons.trash,
           color: colors.destructive,
           onPressed: purge,
@@ -519,13 +538,17 @@ class _NotesScreenState extends State<NotesScreen> {
     List<Folder> trashFolders,
   ) {
     final appScope = AppScope.of(context);
-    Widget trigger(BuildContext context, VoidCallback open) =>
-        GlassIconButton(icon: NotesIcons.more, label: 'More', showEdge: true, onPressed: open);
+    Widget trigger(BuildContext context, VoidCallback open) => GlassIconButton(
+      icon: NotesIcons.more,
+      label: context.l10n.more,
+      showEdge: true,
+      onPressed: open,
+    );
     if (scope case TrashScope(folder: final folder?)) {
       return ActionMenu<bool>(
-        actions: const [
-          MenuAction(true, 'Recover', icon: NotesIcons.recover),
-          MenuAction(false, 'Delete Now', icon: NotesIcons.trash, destructive: true),
+        actions: [
+          MenuAction(true, context.l10n.recover, icon: NotesIcons.recover),
+          MenuAction(false, context.l10n.deleteNow, icon: NotesIcons.trash, destructive: true),
         ],
         builder: trigger,
         onSelected: (recover) async {
@@ -534,9 +557,9 @@ class _NotesScreenState extends State<NotesScreen> {
           } else {
             final ok = await confirmDestructive(
               context,
-              title: 'Delete Folder Now?',
-              message: 'This permanently deletes “${folder.name}” and its contents.',
-              actionLabel: 'Delete Now',
+              title: context.l10n.deleteFolderNowPrompt,
+              message: context.l10n.deleteFolderMessage(folder.name),
+              actionLabel: context.l10n.deleteNow,
             );
             if (!ok) return;
             await appScope.store.purgeFolder(folder.id);
@@ -548,20 +571,23 @@ class _NotesScreenState extends State<NotesScreen> {
     }
     if (_isTrash) {
       if (notes.isEmpty && trashFolders.isEmpty) {
-        return const _SelectionButton(label: 'Edit', height: NotesMetrics.iconButton);
+        return _SelectionButton(label: context.l10n.edit, height: NotesMetrics.iconButton);
       }
       return ActionMenu<bool>(
-        actions: const [
-          MenuAction(true, 'Delete All', icon: CupertinoIcons.trash, destructive: true),
+        actions: [
+          MenuAction(true, context.l10n.deleteAll, icon: CupertinoIcons.trash, destructive: true),
         ],
-        builder: (context, open) =>
-            _SelectionButton(label: 'Edit', height: NotesMetrics.iconButton, onPressed: open),
+        builder: (context, open) => _SelectionButton(
+          label: context.l10n.edit,
+          height: NotesMetrics.iconButton,
+          onPressed: open,
+        ),
         onSelected: (_) async {
           final ok = await confirmDestructive(
             context,
-            title: 'Delete All?',
-            message: 'This permanently deletes all folders and notes in Recently Deleted.',
-            actionLabel: 'Delete All',
+            title: context.l10n.deleteAllPrompt,
+            message: context.l10n.emptyTrashMessage,
+            actionLabel: context.l10n.deleteAll,
           );
           if (ok) {
             await appScope.store.emptyTrash();
@@ -572,25 +598,29 @@ class _NotesScreenState extends State<NotesScreen> {
     }
     return ActionMenu<_More>(
       actions: [
-        const MenuAction(_More.select, 'Select Notes', icon: CupertinoIcons.checkmark_circle),
+        MenuAction(_More.select, context.l10n.selectNotes, icon: CupertinoIcons.checkmark_circle),
         MenuAction(
           _More.sortBy,
-          'Sort By',
+          context.l10n.sortBy,
           icon: CupertinoIcons.arrow_up_arrow_down,
-          subtitle: _sortLabels[sort],
+          subtitle: sort.localizedLabel(context.l10n),
           submenu: [
             for (final entry in _sortChoices.entries)
-              MenuAction(entry.value, _sortLabels[entry.key]!, checked: sort == entry.key),
+              MenuAction(
+                entry.value,
+                entry.key.localizedLabel(context.l10n),
+                checked: sort == entry.key,
+              ),
             for (final (index, entry) in _orderChoices.entries.indexed)
               MenuAction(
                 entry.value,
-                entry.key.label(sort),
+                entry.key.localizedLabel(context.l10n, sort),
                 checked: order == entry.key,
                 dividerBefore: index == 0,
               ),
           ],
         ),
-        const MenuAction(_More.settings, 'Settings', icon: NotesIcons.settings),
+        MenuAction(_More.settings, context.l10n.settings, icon: NotesIcons.settings),
       ],
       builder: trigger,
       onSelected: (choice) {
@@ -637,12 +667,6 @@ const _sortChoices = {
 const _orderChoices = {
   SortDirection.natural: _More.orderNatural,
   SortDirection.reversed: _More.orderReversed,
-};
-
-const _sortLabels = {
-  NoteSort.dateEdited: 'Date Edited',
-  NoteSort.dateCreated: 'Date Created',
-  NoteSort.title: 'Title',
 };
 
 class _CachedRow {
@@ -714,19 +738,19 @@ class _SelectionBar extends StatelessWidget {
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: _SelectionButton(
-            label: all ? 'Move All' : 'Move',
+            label: all ? context.l10n.moveAll : context.l10n.move,
             onPressed: enabled ? onMove : null,
           ),
         ),
         ActionMenu<_BulkAction>(
           alignment: lg.GlassMenuAlignment.center,
-          actions: const [
-            MenuAction(_BulkAction.export, 'Export', icon: NotesIcons.share),
-            MenuAction(_BulkAction.lock, 'Lock', icon: CupertinoIcons.lock),
+          actions: [
+            MenuAction(_BulkAction.export, context.l10n.export, icon: NotesIcons.share),
+            MenuAction(_BulkAction.lock, context.l10n.lock, icon: CupertinoIcons.lock),
           ],
           builder: (_, open) => GlassIconButton(
             icon: NotesIcons.more,
-            label: 'More',
+            label: context.l10n.more,
             size: NotesMetrics.barHeight,
             onPressed: enabled && !all ? open : null,
           ),
@@ -742,7 +766,7 @@ class _SelectionBar extends StatelessWidget {
         Align(
           alignment: AlignmentDirectional.centerEnd,
           child: _SelectionButton(
-            label: all ? 'Delete All' : 'Delete',
+            label: all ? context.l10n.deleteAll : context.l10n.delete,
             onPressed: enabled ? onDelete : null,
           ),
         ),
@@ -797,8 +821,7 @@ class _TrashExplanation extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 8),
     child: Text(
-      'Deleted notes and folders are removed from your device after 30 days. '
-      'You can recover or permanently delete them.',
+      context.l10n.trashRetentionHelp,
       style: NotesText.caption.copyWith(color: NotesColors.of(context).secondaryLabel),
     ),
   );
@@ -813,7 +836,7 @@ class _EmptyState extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 160),
       child: Center(
         child: Text(
-          'No Notes',
+          context.l10n.noNotes,
           style: NotesText.title3.copyWith(color: NotesColors.of(context).secondaryLabel),
         ),
       ),

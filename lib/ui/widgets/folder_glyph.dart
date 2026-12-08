@@ -1,35 +1,36 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import '../../l10n/strings.dart';
 import '../../data/models.dart';
 import '../../theme/tokens.dart';
 import 'glass.dart';
 
-const folderIcons = <String, ({String label, IconData icon})>{
-  'folder': (label: 'Folder', icon: NotesIcons.folder),
-  'star': (label: 'Star', icon: CupertinoIcons.star),
-  'heart': (label: 'Heart', icon: CupertinoIcons.heart),
-  'bolt': (label: 'Bolt', icon: CupertinoIcons.bolt),
-  'bookmark': (label: 'Bookmark', icon: CupertinoIcons.bookmark),
-  'briefcase': (label: 'Briefcase', icon: CupertinoIcons.briefcase),
-  'book': (label: 'Book', icon: CupertinoIcons.book),
-  'pencil': (label: 'Pencil', icon: CupertinoIcons.pencil),
-  'camera': (label: 'Camera', icon: CupertinoIcons.camera),
-  'music_note': (label: 'Music', icon: CupertinoIcons.music_note),
-  'bag': (label: 'Shopping', icon: CupertinoIcons.bag),
-  'gift': (label: 'Gift', icon: CupertinoIcons.gift),
-  'house': (label: 'Home', icon: CupertinoIcons.house),
-  'airplane': (label: 'Airplane', icon: CupertinoIcons.airplane),
-  'globe': (label: 'Globe', icon: CupertinoIcons.globe),
-  'leaf': (label: 'Leaf', icon: CupertinoIcons.leaf_arrow_circlepath),
-  'sun_max': (label: 'Sun', icon: CupertinoIcons.sun_max),
-  'moon': (label: 'Moon', icon: CupertinoIcons.moon),
-  'lightbulb': (label: 'Light bulb', icon: CupertinoIcons.lightbulb),
-  'calendar': (label: 'Calendar', icon: CupertinoIcons.calendar),
-  'clock': (label: 'Clock', icon: CupertinoIcons.clock),
-  'flag': (label: 'Flag', icon: CupertinoIcons.flag),
-  'game_controller': (label: 'Game controller', icon: CupertinoIcons.game_controller),
-  'paintbrush': (label: 'Paintbrush', icon: CupertinoIcons.paintbrush),
+final folderIcons = <String, ({String Function(AppLocalizations) label, IconData icon})>{
+  'folder': (label: (s) => s.folder, icon: NotesIcons.folder),
+  'star': (label: (s) => s.star, icon: CupertinoIcons.star),
+  'heart': (label: (s) => s.heart, icon: CupertinoIcons.heart),
+  'bolt': (label: (s) => s.bolt, icon: CupertinoIcons.bolt),
+  'bookmark': (label: (s) => s.bookmark, icon: CupertinoIcons.bookmark),
+  'briefcase': (label: (s) => s.briefcase, icon: CupertinoIcons.briefcase),
+  'book': (label: (s) => s.book, icon: CupertinoIcons.book),
+  'pencil': (label: (s) => s.pencil, icon: CupertinoIcons.pencil),
+  'camera': (label: (s) => s.camera, icon: CupertinoIcons.camera),
+  'music_note': (label: (s) => s.music, icon: CupertinoIcons.music_note),
+  'bag': (label: (s) => s.shopping, icon: CupertinoIcons.bag),
+  'gift': (label: (s) => s.gift, icon: CupertinoIcons.gift),
+  'house': (label: (s) => s.home, icon: CupertinoIcons.house),
+  'airplane': (label: (s) => s.airplane, icon: CupertinoIcons.airplane),
+  'globe': (label: (s) => s.globe, icon: CupertinoIcons.globe),
+  'leaf': (label: (s) => s.leaf, icon: CupertinoIcons.leaf_arrow_circlepath),
+  'sun_max': (label: (s) => s.sun, icon: CupertinoIcons.sun_max),
+  'moon': (label: (s) => s.moon, icon: CupertinoIcons.moon),
+  'lightbulb': (label: (s) => s.lightBulb, icon: CupertinoIcons.lightbulb),
+  'calendar': (label: (s) => s.calendar, icon: CupertinoIcons.calendar),
+  'clock': (label: (s) => s.clock, icon: CupertinoIcons.clock),
+  'flag': (label: (s) => s.flag, icon: CupertinoIcons.flag),
+  'game_controller': (label: (s) => s.gameController, icon: CupertinoIcons.game_controller),
+  'paintbrush': (label: (s) => s.paintbrush, icon: CupertinoIcons.paintbrush),
 };
 
 Color folderTint(BuildContext context, FolderColor? color) => switch (color) {

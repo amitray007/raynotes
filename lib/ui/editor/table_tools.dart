@@ -1,6 +1,7 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
@@ -156,19 +157,19 @@ class _TableEdgesState extends State<TableEdges> {
     border: editorOverlayBorder(context),
     surfaceColor: editorOverlayColor(context),
     actions: row
-        ? const [
-            MenuAction(TableEdit.rowAbove, 'Add Row Above'),
-            MenuAction(TableEdit.rowBelow, 'Add Row Below'),
-            MenuAction(TableEdit.deleteRow, 'Delete Row', destructive: true),
+        ? [
+            MenuAction(TableEdit.rowAbove, context.l10n.addRowAbove),
+            MenuAction(TableEdit.rowBelow, context.l10n.addRowBelow),
+            MenuAction(TableEdit.deleteRow, context.l10n.deleteRow, destructive: true),
           ]
-        : const [
-            MenuAction(TableEdit.columnLeft, 'Add Column Left'),
-            MenuAction(TableEdit.columnRight, 'Add Column Right'),
-            MenuAction(TableEdit.deleteColumn, 'Delete Column', destructive: true),
+        : [
+            MenuAction(TableEdit.columnLeft, context.l10n.addColumnLeft),
+            MenuAction(TableEdit.columnRight, context.l10n.addColumnRight),
+            MenuAction(TableEdit.deleteColumn, context.l10n.deleteColumn, destructive: true),
           ],
     onSelected: (edit) => editTable(widget.editor, cell, edit),
     builder: (context, open) => Semantics(
-      label: row ? 'Row Actions' : 'Column Actions',
+      label: row ? context.l10n.rowActions : context.l10n.columnActions,
       child: CupertinoButton(
         minimumSize: const Size(44, 44),
         padding: EdgeInsets.zero,

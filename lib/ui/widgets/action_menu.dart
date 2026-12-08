@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import 'dialogs.dart';
 import 'glass.dart';
@@ -64,7 +65,11 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
     final separator = dark ? const Color(0x19FFFFFF) : const Color(0x11000000);
     final inChromeGroup = context.findAncestorWidgetOfExactType<GlassButtonGroup>() != null;
 
+    final strings = context.l10n;
+    final width = strings.localeName == 'en' ? 250.0 : 310.0;
     return lg.GlassMenu(
+      menuWidth: width.clamp(0.0, MediaQuery.sizeOf(context).width),
+      menuSemanticLabel: strings.menu,
       autoAdjustToScreen: true,
       revealContentWithPlatter: true,
       useRootOverlay: true,
@@ -146,6 +151,9 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
                               const SizedBox(height: 4),
                               Text(
                                 action.label,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: NotesText.caption.copyWith(color: colors.label),
                               ),
                             ],
@@ -178,6 +186,8 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
           isDestructive: action.destructive,
           trailing: action.checked && (!showLeadingCheck || action.icon != null)
               ? const Icon(CupertinoIcons.checkmark_alt, size: 18)
+              : action.submenu != null && Directionality.of(context) == TextDirection.rtl
+              ? const Icon(CupertinoIcons.chevron_left, size: 16)
               : null,
           semanticsSelected: action.checked ? true : null,
           submenu: action.submenu == null

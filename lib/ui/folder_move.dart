@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/folder_tree.dart';
 import '../data/models.dart';
@@ -24,8 +25,8 @@ Future<void> openMoveFolder(BuildContext context, Folder folder, int count) asyn
   } else if (context.mounted) {
     await showNotice(
       context,
-      title: 'Folder Cannot Be Moved',
-      message: 'Choose an available folder.',
+      title: context.l10n.folderCannotBeMoved,
+      message: context.l10n.chooseAnAvailableFolder,
     );
   }
 }
@@ -84,12 +85,14 @@ class _DestinationSheetState extends State<_DestinationSheet> {
         final original = widget.folder;
         final source = original == null ? null : tree?[original.id] ?? original;
         final notes = widget.notes;
-        final title = source?.name ?? (notes.length == 1 ? notes.first.title : '$count Notes');
+        final title =
+            source?.localizedName(context.l10n) ??
+            (notes.length == 1 ? notes.first.title : context.l10n.noteCount(count));
         final blocked = source == null
             ? const <String>{}
             : tree?.subtreeIds(source.id) ?? const <String>{};
         return FolderPage(
-          title: source == null ? 'Move to Folder' : 'Move Folder',
+          title: source == null ? context.l10n.moveToFolder : context.l10n.moveFolder,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 18),
@@ -105,19 +108,21 @@ class _DestinationSheetState extends State<_DestinationSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          title.isEmpty ? 'New Note' : title,
+                          title.isEmpty ? context.l10n.newNote : title,
                           style: NotesText.title3.copyWith(color: colors.label),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                         if (source != null)
                           Text(
-                            count == 0 ? 'No Notes' : '$count ${count == 1 ? 'Note' : 'Notes'}',
+                            count == 0 ? context.l10n.noNotes : context.l10n.noteCount(count),
                             style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
                           )
                         else if (notes.length > 1)
                           Text(
-                            notes.map((n) => n.title.isEmpty ? 'New Note' : n.title).join(', '),
+                            notes
+                                .map((n) => n.title.isEmpty ? context.l10n.newNote : n.title)
+                                .join(', '),
                             style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -129,22 +134,24 @@ class _DestinationSheetState extends State<_DestinationSheet> {
               ),
             ),
             InsetGroup(
-              header: SectionHeader(title: source == null ? 'Folders' : 'Destination'),
+              header: SectionHeader(
+                title: source == null ? context.l10n.folders : context.l10n.destination,
+              ),
               separatorEndIndent: 16,
               children: [
                 ListRow(
-                  title: 'New Folder',
+                  title: context.l10n.newFolder,
                   titleColor: colors.accent,
                   icon: NotesIcons.newFolder,
                   onTap: _createDestination,
                 ),
                 ListRow(
-                  title: 'All Folders',
+                  title: context.l10n.allFolders,
                   icon: NotesIcons.allNotes,
                   chevron: false,
                   trailing: source == null
                       ? Icon(
-                          _expanded ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_right,
+                          _expanded ? CupertinoIcons.chevron_down : NotesIcons.forward(context),
                           size: 15,
                           color: colors.secondaryLabel,
                         )
@@ -156,7 +163,7 @@ class _DestinationSheetState extends State<_DestinationSheet> {
                 if (tree != null && _expanded)
                   for (final (:folder, :depth) in tree.rows())
                     ListRow(
-                      title: folder.name,
+                      title: folder.localizedName(context.l10n),
                       indent: folderIndent(source == null ? depth + 1 : depth),
                       leading: FolderGlyph(appearance: folder.appearance),
                       chevron: false,

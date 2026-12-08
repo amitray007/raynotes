@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../data/preferences.dart';
@@ -38,6 +39,8 @@ class AndroidEntries extends StatefulWidget {
 class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObserver {
   final _subscriptions = <StreamSubscription<Object?>>[];
   Timer? _debounce;
+  VoidCallback? _scheduleWidgetSnapshot;
+  late AppLocalizations _widgetStrings;
   var _selectionGeneration = 0;
   var _reading = false;
   var _signalled = true;
@@ -64,6 +67,13 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
       unawaited(_listenForWidgetChanges());
       _wake();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _widgetStrings = context.l10n;
+    _scheduleWidgetSnapshot?.call();
   }
 
   @override
@@ -111,7 +121,7 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
           FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
           final context = mounted ? widget.navigator.currentState?.overlay?.context : null;
           if (_ready && context != null && context.mounted) {
-            await showNotice(context, title: 'Couldn’t open this item');
+            await showNotice(context, title: context.l10n.couldntOpenThisItem);
           }
         }
       }
@@ -140,8 +150,8 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
         if (entry['action'] == 'pickFolder') {
           final folders = await store.folders();
           if (!context.mounted) return;
-          target = await _choose(context, 'Choose a folder', [
-            for (final f in folders) (f.id, f.name),
+          target = await _choose(context, context.l10n.chooseAFolder, [
+            for (final f in folders) (f.id, f.localizedName(context.l10n)),
           ], configuring: true);
         } else {
           target = await _chooseNote(context);
@@ -152,9 +162,9 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
       case 'share':
         final blocks = shareBlocks(entry);
         if (blocks.isEmpty) return;
-        final choice = await _choose(context, 'Save to Raynotes', const [
-          ('new', 'New Note'),
-          ('add', 'Add to Note'),
+        final choice = await _choose(context, context.l10n.saveToRaynotes, [
+          ('new', context.l10n.newNote),
+          ('add', context.l10n.addToNote),
         ], compact: true);
         if (choice == null || !context.mounted) return;
         final Note? result;
@@ -171,7 +181,7 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
         }
         if (!context.mounted) return;
         if (result == null) {
-          await showNotice(context, title: 'This note can no longer be edited');
+          await showNotice(context, title: context.l10n.thisNoteCanNoLongerBeEdited);
         } else {
           AppScope.of(context).sync.noteLocalChange();
           unawaited(openNote(context, result.id));
@@ -187,16 +197,20 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
           ..sort((a, b) => b.editedAt.compareTo(a.editedAt));
     if (!context.mounted) return null;
     if (notes.isEmpty) {
-      await showNotice(context, title: writableOnly ? 'No editable notes' : 'No notes yet');
+      await showNotice(
+        context,
+        title: writableOnly ? context.l10n.noEditableNotes : context.l10n.noNotesYet,
+      );
       return null;
     }
-    return _choose(context, writableOnly ? 'Add to Note' : 'Choose a note', [
-      for (final n in notes) (n.id, n.title.isEmpty ? 'New Note' : n.title),
+    return _choose(context, writableOnly ? context.l10n.addToNote : context.l10n.chooseANote, [
+      for (final n in notes) (n.id, n.title.isEmpty ? context.l10n.newNote : n.title),
     ], configuring: !writableOnly);
   }
 
   Future<void> _listenForWidgetChanges() async {
     final generation = ++_selectionGeneration;
+    _scheduleWidgetSnapshot = null;
     _debounce?.cancel();
     for (final sub in _subscriptions) {
       unawaited(sub.cancel());
@@ -221,11 +235,13 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
           noteIds: ids,
           folderIds: folderIds,
           appLocked: appLocked!,
+          strings: _widgetStrings,
         );
         unawaited(_channel.invokeMethod<void>('snapshot', json));
       });
     }
 
+    _scheduleWidgetSnapshot = schedule;
     _subscriptions.add(
       widget.store.watchAppLock().listen((on) {
         appLocked = on;

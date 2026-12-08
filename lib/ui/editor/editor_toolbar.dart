@@ -4,6 +4,7 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
@@ -149,7 +150,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
       ValueListenableBuilder(
         valueListenable: _formatOpen,
         builder: (context, open, _) => _ToolButton(
-          label: 'Format',
+          label: context.l10n.format,
           active: open,
           onPressed: () => _formatOpen.value = !open,
           child: Text(
@@ -166,34 +167,39 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
             ? ActionMenu<ChecklistAction>(
                 border: editorOverlayBorder(context),
                 surfaceColor: editorOverlayColor(context),
-                actions: const [
-                  MenuAction(ChecklistAction.changeStyle, 'Remove Checklist Style'),
-                  MenuAction(ChecklistAction.uncheckAll, 'Uncheck All'),
-                  MenuAction(ChecklistAction.moveChecked, 'Move Checked to Bottom'),
+                actions: [
+                  MenuAction(ChecklistAction.changeStyle, context.l10n.removeChecklistStyle),
+                  MenuAction(ChecklistAction.uncheckAll, context.l10n.uncheckAll),
+                  MenuAction(ChecklistAction.moveChecked, context.l10n.moveCheckedToBottom),
                 ],
                 onSelected: widget.onChecklistAction,
                 builder: (context, open) =>
-                    _ToolButton.icon(CupertinoIcons.checkmark_circle, 'Checklist', open),
+                    _ToolButton.icon(CupertinoIcons.checkmark_circle, context.l10n.checklist, open),
               )
             : child!,
         child: _ToolButton.icon(
           CupertinoIcons.checkmark_circle,
-          'Checklist',
+          context.l10n.checklist,
           () => toggleChecklist(editor),
         ),
       ),
       ValueListenableBuilder(
         valueListenable: _inTable,
         builder: (context, inTable, child) => inTable ? _TableToolsButton(editor: editor) : child!,
-        child: _ToolButton.icon(CupertinoIcons.table, 'Table', () => insertTable(editor)),
+        child: _ToolButton.icon(
+          CupertinoIcons.table,
+          context.l10n.table,
+          () => insertTable(editor),
+        ),
       ),
       ActionMenu<AttachSource>(
         border: editorOverlayBorder(context),
         surfaceColor: editorOverlayColor(context),
-        actions: attachmentSources,
+        actions: attachmentSources(context),
         onSelected: widget.onAttach,
         onOpen: widget.onAttachOpen,
-        builder: (context, open) => _ToolButton.icon(CupertinoIcons.paperclip, 'Attach', open),
+        builder: (context, open) =>
+            _ToolButton.icon(CupertinoIcons.paperclip, context.l10n.attach, open),
       ),
       ListenableBuilder(
         listenable: Listenable.merge([_list, _block]),
@@ -214,7 +220,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
             return _MarkButton(editor: editor, mark: mark, active: active == true);
           },
         ),
-      _ToolButton.icon(NotesIcons.keyboardDown, 'Hide Keyboard', widget.onDismiss),
+      _ToolButton.icon(NotesIcons.keyboardDown, context.l10n.hideKeyboard, widget.onDismiss),
     ];
     return ListView.separated(
       scrollDirection: Axis.horizontal,
@@ -284,7 +290,11 @@ class _SelectionTools extends StatelessWidget {
           valueListenable: marks[mark]!,
           builder: (context, active, _) => _MarkButton(editor: editor, mark: mark, active: active),
         ),
-      _ToolButton.icon(CupertinoIcons.paintbrush, 'Highlight', () => toggleHighlight(editor)),
+      _ToolButton.icon(
+        CupertinoIcons.paintbrush,
+        context.l10n.highlight,
+        () => toggleHighlight(editor),
+      ),
       ValueListenableBuilder(
         valueListenable: colors,
         builder: (context, checked, _) => ActionMenu<TextColorOption>(
@@ -292,14 +302,18 @@ class _SelectionTools extends StatelessWidget {
           surfaceColor: editorOverlayColor(context),
           actions: [
             for (final (i, option) in textColors.indexed)
-              MenuAction(option, option.label, checked: checked[i]),
+              MenuAction(option, option.label(context.l10n), checked: checked[i]),
           ],
           onSelected: (option) => applyTextColor(editor, option),
           builder: (context, open) =>
-              _ToolButton.icon(CupertinoIcons.color_filter, 'Text Color', open),
+              _ToolButton.icon(CupertinoIcons.color_filter, context.l10n.textColor, open),
         ),
       ),
-      _ToolButton.icon(CupertinoIcons.link, 'Link', () => editLinkAtSelection(context, editor)),
+      _ToolButton.icon(
+        CupertinoIcons.link,
+        context.l10n.link,
+        () => editLinkAtSelection(context, editor),
+      ),
     ],
   );
 }
@@ -359,12 +373,17 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
       surfaceColor: editorOverlayColor(context),
       actions: [
         for (final style in ListStyle.values)
-          MenuAction(style, style.label, icon: _icons[style], checked: style == widget.current),
-        const MenuAction('link', 'Link', icon: CupertinoIcons.link, dividerBefore: true),
-        const MenuAction('outdent', 'Decrease Indent', icon: CupertinoIcons.decrease_indent),
-        const MenuAction('indent', 'Increase Indent', icon: CupertinoIcons.increase_indent),
+          MenuAction(
+            style,
+            style.label(context.l10n),
+            icon: _icons[style],
+            checked: style == widget.current,
+          ),
+        MenuAction('link', context.l10n.link, icon: CupertinoIcons.link, dividerBefore: true),
+        MenuAction('outdent', context.l10n.decreaseIndent, icon: CupertinoIcons.decrease_indent),
+        MenuAction('indent', context.l10n.increaseIndent, icon: CupertinoIcons.increase_indent),
         if (heading != null && heading.attributes[collapsedKey] != true)
-          const MenuAction('fold', 'Collapse Section', icon: CupertinoIcons.chevron_down),
+          MenuAction('fold', context.l10n.collapseSection, icon: CupertinoIcons.chevron_down),
       ],
       onOpen: _onOpen,
       onClose: _onClose,
@@ -386,7 +405,8 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
             }
         }
       },
-      builder: (context, open) => _ToolButton.icon(CupertinoIcons.list_bullet, 'List Style', open),
+      builder: (context, open) =>
+          _ToolButton.icon(CupertinoIcons.list_bullet, context.l10n.listStyle, open),
     );
   }
 }
@@ -421,15 +441,19 @@ class IdleToolbar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Row(
                   children: [
-                    _ToolButton.icon(CupertinoIcons.checkmark_circle, 'Checklist', onChecklist),
+                    _ToolButton.icon(
+                      CupertinoIcons.checkmark_circle,
+                      context.l10n.checklist,
+                      onChecklist,
+                    ),
                     ActionMenu<AttachSource>(
                       border: editorOverlayBorder(context),
                       surfaceColor: editorOverlayColor(context),
-                      actions: attachmentSources,
+                      actions: attachmentSources(context),
                       onSelected: onAttach,
                       onOpen: onAttachOpen,
                       builder: (context, open) =>
-                          _ToolButton.icon(CupertinoIcons.paperclip, 'Attach', open),
+                          _ToolButton.icon(CupertinoIcons.paperclip, context.l10n.attach, open),
                     ),
                   ],
                 ),
@@ -439,7 +463,7 @@ class IdleToolbar extends StatelessWidget {
           GlassIconButton(
             icon: NotesIcons.compose,
             showEdge: true,
-            label: 'New Note',
+            label: context.l10n.newNote,
             size: NotesMetrics.barHeight,
             onPressed: onCompose,
           ),
@@ -460,7 +484,7 @@ class _MarkButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _ToolButton(
-      label: mark.name,
+      label: mark.label(context.l10n),
       active: active,
       onPressed: () => toggleMark(editor, mark),
       child: Icon(
@@ -565,11 +589,16 @@ class _StyleChip extends StatelessWidget {
             color: selected ? thumbColor : null,
             borderRadius: BorderRadius.circular(15),
           ),
-          child: Text(
-            style.label,
-            style: text.copyWith(color: labelColor),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                style.label(context.l10n),
+                style: text.copyWith(color: labelColor),
+                maxLines: 1,
+              ),
+            ),
           ),
         ),
       ),
@@ -595,28 +624,45 @@ class _TableToolsButtonState extends State<_TableToolsButton> {
   Widget build(BuildContext context) => ActionMenu<TableEdit>(
     border: editorOverlayBorder(context),
     surfaceColor: editorOverlayColor(context),
-    actions: tableMenuActions,
+    actions: tableMenuActions(context),
     onOpen: () => _cell = tableCellAt(widget.editor),
     onSelected: (edit) {
       final cell = _cell;
       if (cell != null) editTable(widget.editor, cell, edit);
     },
     builder: (context, open) =>
-        _ToolButton.icon(CupertinoIcons.table_badge_more, 'Table Actions', open),
+        _ToolButton.icon(CupertinoIcons.table_badge_more, context.l10n.tableActions, open),
   );
 }
 
-const tableMenuActions = [
-  MenuAction(TableEdit.rowAbove, 'Add Row Above', icon: CupertinoIcons.arrow_up_to_line),
-  MenuAction(TableEdit.rowBelow, 'Add Row Below', icon: CupertinoIcons.arrow_down_to_line),
-  MenuAction(TableEdit.columnLeft, 'Add Column Left', icon: CupertinoIcons.arrow_left_to_line),
-  MenuAction(TableEdit.columnRight, 'Add Column Right', icon: CupertinoIcons.arrow_right_to_line),
+List<MenuAction<TableEdit>> tableMenuActions(BuildContext context) => [
+  MenuAction(TableEdit.rowAbove, context.l10n.addRowAbove, icon: CupertinoIcons.arrow_up_to_line),
+  MenuAction(TableEdit.rowBelow, context.l10n.addRowBelow, icon: CupertinoIcons.arrow_down_to_line),
+  MenuAction(
+    TableEdit.columnLeft,
+    context.l10n.addColumnLeft,
+    icon: CupertinoIcons.arrow_left_to_line,
+  ),
+  MenuAction(
+    TableEdit.columnRight,
+    context.l10n.addColumnRight,
+    icon: CupertinoIcons.arrow_right_to_line,
+  ),
   MenuAction(
     TableEdit.deleteRow,
-    'Delete Row',
+    context.l10n.deleteRow,
     icon: CupertinoIcons.minus_rectangle,
     dividerBefore: true,
   ),
-  MenuAction(TableEdit.deleteColumn, 'Delete Column', icon: CupertinoIcons.minus_rectangle),
-  MenuAction(TableEdit.deleteTable, 'Delete Table', icon: CupertinoIcons.trash, destructive: true),
+  MenuAction(
+    TableEdit.deleteColumn,
+    context.l10n.deleteColumn,
+    icon: CupertinoIcons.minus_rectangle,
+  ),
+  MenuAction(
+    TableEdit.deleteTable,
+    context.l10n.deleteTable,
+    icon: CupertinoIcons.trash,
+    destructive: true,
+  ),
 ];

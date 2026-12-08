@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
+import '../../l10n/strings.dart';
 import '../../data/app_passcode.dart';
 import '../../theme/tokens.dart';
 
@@ -29,7 +30,7 @@ class _PasscodeEntryState extends State<PasscodeEntry> {
     final pin = _controller.text;
     if (_busy) return;
     if (!AppPasscode.valid(pin)) {
-      setState(() => _error = 'Enter six digits.');
+      setState(() => _error = context.l10n.enterSixDigits);
       return;
     }
     _controller.clear();
@@ -37,11 +38,12 @@ class _PasscodeEntryState extends State<PasscodeEntry> {
       _busy = true;
       _error = null;
     });
+    final strings = context.l10n;
     String? error;
     try {
       error = await widget.onSubmit(pin);
     } catch (_) {
-      error = 'Couldn’t check the passcode. Try again.';
+      error = strings.couldntCheckThePasscodeTryAgain;
     } finally {
       if (mounted) {
         setState(() {
@@ -82,7 +84,7 @@ class _PasscodeEntryState extends State<PasscodeEntry> {
               textInputAction: TextInputAction.done,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               textAlign: TextAlign.center,
-              placeholder: '6-digit passcode',
+              placeholder: context.l10n.sixDigitPasscode,
               padding: const EdgeInsets.all(12),
               style: NotesText.body.copyWith(color: colors.label),
               decoration: BoxDecoration(
@@ -99,7 +101,7 @@ class _PasscodeEntryState extends State<PasscodeEntry> {
             ),
           CupertinoButton(
             onPressed: _busy ? null : _submit,
-            child: _busy ? const CupertinoActivityIndicator() : const Text('Continue'),
+            child: _busy ? const CupertinoActivityIndicator() : Text(context.l10n.continueLabel),
           ),
         ],
       ),

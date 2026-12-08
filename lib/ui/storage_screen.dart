@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/backup.dart';
 import '../data/store.dart';
@@ -11,20 +12,18 @@ import 'widgets/glass.dart';
 import 'widgets/inset_group.dart';
 import 'widgets/notes_page.dart';
 
-String formatBytes(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-}
+export '../l10n/strings.dart' show formatBytes;
 
 enum _StorageSort {
-  size('Size'),
-  date('Date Edited'),
-  title('Title');
+  size,
+  date,
+  title;
 
-  const _StorageSort(this.label);
-
-  final String label;
+  String label(AppLocalizations strings) => switch (this) {
+    size => strings.size,
+    date => strings.dateEdited,
+    title => strings.title,
+  };
 }
 
 /// Counts and sizes of what Raynotes keeps on this device.
@@ -69,15 +68,15 @@ class _StorageScreenState extends State<StorageScreen> {
     final scope = AppScope.of(context);
     final ok = await confirmDestructive(
       context,
-      title: 'Empty Recently Deleted?',
-      message: 'This permanently deletes all folders and notes in Recently Deleted.',
-      actionLabel: 'Empty',
+      title: context.l10n.emptyRecentlyDeletedPrompt,
+      message: context.l10n.emptyTrashMessage,
+      actionLabel: context.l10n.empty,
     );
     if (!ok) return;
     await scope.store.emptyTrash();
     scope.sync.noteLocalChange();
     await _measure();
-    if (mounted) showToast(context, 'Recently Deleted Emptied');
+    if (mounted) showToast(context, context.l10n.recentlyDeletedEmptied);
   }
 
   void _finishSelection() => setState(() {
@@ -94,9 +93,9 @@ class _StorageScreenState extends State<StorageScreen> {
     final ids = Set<String>.of(_selected);
     final ok = await confirmDestructive(
       context,
-      title: 'Move ${ids.length} ${ids.length == 1 ? "Note" : "Notes"} to Recently Deleted?',
-      message: 'You can recover these notes for 30 days.',
-      actionLabel: 'Move',
+      title: context.l10n.moveNotesToTrash(ids.length),
+      message: context.l10n.youCanRecoverTheseNotesFor30Days,
+      actionLabel: context.l10n.move,
     );
     if (!ok || !mounted) return;
     setState(() => _deleting = true);
@@ -107,7 +106,7 @@ class _StorageScreenState extends State<StorageScreen> {
       _finishSelection();
       await _measure();
     } catch (_) {
-      if (mounted) await showNotice(context, title: 'Couldn’t Move Notes');
+      if (mounted) await showNotice(context, title: context.l10n.couldntMoveNotes);
     } finally {
       if (mounted) setState(() => _deleting = false);
     }
@@ -129,14 +128,14 @@ class _StorageScreenState extends State<StorageScreen> {
     itemInset: 0,
     actions: [
       if (canSelect)
-        const MenuAction('select', 'Select Notes', icon: CupertinoIcons.checkmark_circle),
+        MenuAction('select', context.l10n.selectNotes, icon: CupertinoIcons.checkmark_circle),
       MenuAction(
         'sort',
-        'Sort By',
+        context.l10n.sortBy,
         icon: CupertinoIcons.sort_down,
         submenu: [
           for (final sort in _StorageSort.values)
-            MenuAction(sort.name, sort.label, checked: _sort == sort),
+            MenuAction(sort.name, sort.label(context.l10n), checked: _sort == sort),
         ],
       ),
     ],
@@ -148,7 +147,8 @@ class _StorageScreenState extends State<StorageScreen> {
         _reorder();
       }
     }),
-    builder: (_, open) => GlassIconButton(icon: NotesIcons.more, label: 'More', onPressed: open),
+    builder: (_, open) =>
+        GlassIconButton(icon: NotesIcons.more, label: context.l10n.more, onPressed: open),
   );
 
   @override
@@ -157,11 +157,11 @@ class _StorageScreenState extends State<StorageScreen> {
     final usage = _usage;
     final notes = _ordered;
     return NotesPage(
-      title: 'Storage',
-      subtitle: _selecting ? '${_selected.length} Selected' : null,
+      title: context.l10n.storage,
+      subtitle: _selecting ? context.l10n.selectionCount(_selected.length) : null,
       trailing: [
         if (_selecting)
-          GlassTextButton(label: 'Done', onPressed: _finishSelection)
+          GlassTextButton(label: context.l10n.done, onPressed: _finishSelection)
         else if (notes.isNotEmpty)
           _storageMenu(notes.any((note) => !note.inTrash)),
       ],
@@ -170,7 +170,7 @@ class _StorageScreenState extends State<StorageScreen> {
               alignment: Alignment.centerRight,
               child: GlassIconButton(
                 icon: NotesIcons.trash,
-                label: 'Move Selected to Recently Deleted',
+                label: context.l10n.moveSelectedToRecentlyDeleted,
                 onPressed: _deleting ? null : _trashSelected,
               ),
             )
@@ -186,7 +186,7 @@ class _StorageScreenState extends State<StorageScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        formatBytes(usage.noteBytes + usage.photoBytes),
+                        formatBytes(usage.noteBytes + usage.photoBytes, context.l10n),
                         style: NotesText.title1,
                       ),
                       const SizedBox(height: 12),
@@ -223,9 +223,17 @@ class _StorageScreenState extends State<StorageScreen> {
                         spacing: 16,
                         runSpacing: 6,
                         children: [
-                          _CategoryLabel('Notes', usage.noteBytes, const Color(0xffedaf28)),
+                          _CategoryLabel(
+                            context.l10n.notes,
+                            usage.noteBytes,
+                            const Color(0xffedaf28),
+                          ),
                           if (usage.photoBytes > 0)
-                            _CategoryLabel('Photos', usage.photoBytes, const Color(0xffad71d8)),
+                            _CategoryLabel(
+                              context.l10n.photos,
+                              usage.photoBytes,
+                              const Color(0xffad71d8),
+                            ),
                         ],
                       ),
                     ],
@@ -237,9 +245,9 @@ class _StorageScreenState extends State<StorageScreen> {
           ),
         ),
         if (notes.isNotEmpty) ...[
-          const SliverPadding(
+          SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverToBoxAdapter(child: SettingsSectionLabel('Notes')),
+            sliver: SliverToBoxAdapter(child: SettingsSectionLabel(context.l10n.notes)),
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
@@ -257,9 +265,9 @@ class _StorageScreenState extends State<StorageScreen> {
                   child: Semantics(
                     selected: selectable ? selected : null,
                     child: ListRow(
-                      title: note.title.isEmpty ? 'New Note' : note.title,
-                      subtitle: note.inTrash ? 'Recently Deleted' : null,
-                      value: formatBytes(note.bytes),
+                      title: note.title.isEmpty ? context.l10n.newNote : note.title,
+                      subtitle: note.inTrash ? context.l10n.recentlyDeleted : null,
+                      value: formatBytes(note.bytes, context.l10n),
                       icon: !selectable
                           ? null
                           : selected
@@ -285,16 +293,32 @@ class _StorageScreenState extends State<StorageScreen> {
           child: InsetGroup(
             separatorIndent: 16,
             footer: (usage?.deleted ?? 0) > 0
-                ? 'Deleted folders and notes are kept for 30 days.'
+                ? context.l10n.deletedFoldersAndNotesAreKeptForMessage
                 : null,
             children: [
-              ListRow(title: 'Notes', value: '${usage?.notes ?? 0}', chevron: false),
-              ListRow(title: 'Photos', value: '${usage?.photos ?? 0}', chevron: false),
-              ListRow(title: 'Folders', value: '${usage?.folders ?? 0}', chevron: false),
-              ListRow(title: 'Recently Deleted', value: '${usage?.deleted ?? 0}', chevron: false),
+              ListRow(
+                title: context.l10n.notes,
+                value: context.decimal(usage?.notes ?? 0),
+                chevron: false,
+              ),
+              ListRow(
+                title: context.l10n.photos,
+                value: context.decimal(usage?.photos ?? 0),
+                chevron: false,
+              ),
+              ListRow(
+                title: context.l10n.folders,
+                value: context.decimal(usage?.folders ?? 0),
+                chevron: false,
+              ),
+              ListRow(
+                title: context.l10n.recentlyDeleted,
+                value: context.decimal(usage?.deleted ?? 0),
+                chevron: false,
+              ),
               if ((usage?.deleted ?? 0) > 0)
                 ListRow(
-                  title: 'Empty Recently Deleted',
+                  title: context.l10n.emptyRecentlyDeleted,
                   titleColor: colors.destructive,
                   chevron: false,
                   onTap: _empty,
@@ -321,7 +345,7 @@ class _CategoryLabel extends StatelessWidget {
       Text(title, style: NotesText.footnote),
       const SizedBox(width: 5),
       Text(
-        formatBytes(bytes),
+        formatBytes(bytes, context.l10n),
         style: NotesText.footnote.copyWith(color: NotesColors.of(context).secondaryLabel),
       ),
     ],

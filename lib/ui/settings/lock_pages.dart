@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 
+import '../../l10n/strings.dart';
 import '../../app.dart';
 import '../../data/preferences.dart';
 import '../../data/app_passcode.dart';
@@ -32,7 +33,7 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
     final scope = AppScope.of(context);
     final colors = NotesColors.of(context);
     return FolderPage(
-      title: 'Note Lock',
+      title: context.l10n.noteLock,
       children: [
         FutureBuilder<bool>(
           future: _configured,
@@ -40,7 +41,7 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
             if (!state.hasData) return const Center(child: CupertinoActivityIndicator());
             return InsetGroup(
               separatorIndent: 16,
-              footer: 'If you forget your password, you’ll lose access to locked notes.',
+              footer: context.l10n.passwordWarningSettings,
               children: [
                 if (!state.requireData) ...[
                   Padding(
@@ -62,7 +63,7 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          'Create a password to protect your notes',
+                          context.l10n.createAPasswordToProtectYourNotes,
                           style: NotesText.title2.copyWith(color: colors.label),
                         ),
                       ],
@@ -72,7 +73,7 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                     container: true,
                     button: true,
                     child: ListRow(
-                      title: 'Create Password',
+                      title: context.l10n.createPassword,
                       chevron: false,
                       titleColor: colors.accent,
                       onTap: () async {
@@ -93,18 +94,21 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                   ),
                 ] else ...[
                   ListRow(
-                    title: 'Change Password',
+                    title: context.l10n.changePassword,
                     onTap: () async {
                       if (await changeNotesPassword(context) && context.mounted) {
-                        showToast(context, 'Password Changed');
+                        showToast(context, context.l10n.passwordChanged);
                       }
                     },
                   ),
-                  ListRow(title: 'Recover Locked Notes', onTap: () => recoverLockedNotes(context)),
+                  ListRow(
+                    title: context.l10n.recoverLockedNotes,
+                    onTap: () => recoverLockedNotes(context),
+                  ),
                   ListenableBuilder(
                     listenable: scope.locker,
                     builder: (_, child) => ListRow(
-                      title: 'Lock Now',
+                      title: context.l10n.lockNow,
                       chevron: false,
                       titleColor: scope.locker.isUnlocked ? colors.accent : colors.tertiaryLabel,
                       onTap: scope.locker.isUnlocked ? scope.locker.lockAll : null,
@@ -171,10 +175,11 @@ class _AppLockSettingsState extends State<AppLockSettings> {
     }
     AppLockCredential next;
     if (step == _PasscodeStep.confirm) {
-      if (pin != _newPin) return 'Passcodes don’t match.';
+      if (pin != _newPin) return context.l10n.passcodesDontMatch;
       next = AppLockCredential(await AppPasscode.hash(pin));
     } else {
-      if (!await AppPasscode.verify(pin, previous.passcodeHash!)) return 'Incorrect passcode.';
+      final strings = context.l10n;
+      if (!await AppPasscode.verify(pin, previous.passcodeHash!)) return strings.incorrectPasscode;
       if (!mounted || _step != step || _previous != previous) return null;
       if (step == _PasscodeStep.change) {
         setState(() => _step = _PasscodeStep.create);
@@ -186,7 +191,7 @@ class _AppLockSettingsState extends State<AppLockSettings> {
     final changed = await store.replaceAppLock(previous, next);
     if (mounted) {
       _finish();
-      if (!changed) showToast(context, 'App Lock changed. Try again.');
+      if (!changed) showToast(context, context.l10n.appLockChangedTryAgain);
     }
     return null;
   }
@@ -196,7 +201,7 @@ class _AppLockSettingsState extends State<AppLockSettings> {
     final store = AppScope.of(context).store;
     setState(() => _busy = true);
     try {
-      final reason = previous.enabled ? 'Turn off App Lock' : 'Turn on App Lock';
+      final reason = previous.enabled ? context.l10n.turnOffAppLock : context.l10n.turnOnAppLock;
       if (await widget.authenticate(reason) && mounted) {
         await store.replaceAppLock(
           previous,
@@ -214,15 +219,15 @@ class _AppLockSettingsState extends State<AppLockSettings> {
     final step = _step;
     if (step != null) {
       return FolderPage(
-        title: 'App Lock',
+        title: context.l10n.appLock,
         onBack: _finish,
         children: [
           PasscodeEntry(
             key: ValueKey(step),
             prompt: switch (step) {
-              _PasscodeStep.create => 'Create a six-digit passcode',
-              _PasscodeStep.confirm => 'Confirm your passcode',
-              _ => 'Enter your current passcode',
+              _PasscodeStep.create => context.l10n.createASixDigitPasscode,
+              _PasscodeStep.confirm => context.l10n.confirmYourPasscode,
+              _ => context.l10n.enterYourCurrentPasscode,
             },
             onSubmit: _submit,
           ),
@@ -230,7 +235,7 @@ class _AppLockSettingsState extends State<AppLockSettings> {
       );
     }
     return FolderPage(
-      title: 'App Lock',
+      title: context.l10n.appLock,
       children: [
         StreamBuilder(
           stream: store.watchAppLockCredential(),
@@ -265,27 +270,30 @@ class _AppLockSettingsState extends State<AppLockSettings> {
             stream: store.watchAppLockDelay(),
             initialData: AppLockDelay.immediately,
             builder: (_, snap) => ListRow(
-              title: 'Lock After',
-              value: snap.requireData.label,
+              title: context.l10n.lockAfter,
+              value: snap.requireData.localizedLabel(context.l10n),
               onTap: () => openSettingsPage(
                 context,
-                SelectionPage('Lock After', store.watchAppLockDelay, snap.requireData, {
-                  for (final v in AppLockDelay.values) v: v.label,
+                SelectionPage(context.l10n.lockAfter, store.watchAppLockDelay, snap.requireData, {
+                  for (final v in AppLockDelay.values) v: v.localizedLabel(context.l10n),
                 }, store.setAppLockDelay),
               ),
             ),
           ),
         if (credential.enabled && !useDevice)
-          ListRow(title: 'Change Passcode', onTap: () => _begin(_PasscodeStep.change, credential)),
+          ListRow(
+            title: context.l10n.changePasscode,
+            onTap: () => _begin(_PasscodeStep.change, credential),
+          ),
         Semantics(
           container: true,
           button: true,
           child: ListRow(
             title: credential.enabled
-                ? 'Turn Off App Lock'
+                ? context.l10n.turnOffAppLockLabel
                 : useDevice
-                ? 'Set Up App Lock'
-                : 'Create Passcode',
+                ? context.l10n.setUpAppLock
+                : context.l10n.createPasscode,
             titleColor: colors.accent,
             chevron: false,
             onTap: _busy
@@ -320,14 +328,14 @@ class _AppLockSettingsState extends State<AppLockSettings> {
           ),
           const SizedBox(height: 12),
           Text(
-            useDevice ? 'Protect the app' : 'Create a passcode for the app',
+            useDevice ? context.l10n.protectTheApp : context.l10n.createAPasscodeForTheApp,
             style: NotesText.title3.copyWith(color: colors.label),
           ),
           const SizedBox(height: 6),
           Text(
             useDevice
-                ? 'Use your device’s biometrics or screen lock.'
-                : 'Choose six digits you’ll remember. You need this passcode to open Raynotes.',
+                ? context.l10n.useYourDevicesBiometricsOrScreenLock
+                : context.l10n.chooseSixDigitsYoullRememberYouNeedMessage,
             style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
           ),
         ],

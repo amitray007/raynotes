@@ -1,6 +1,7 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 
 final _spaces = RegExp(r'\s+');
@@ -248,7 +249,7 @@ class _MathSuggestionOverlayState extends State<MathSuggestionOverlay> {
               top: inline ? caret.top - 8 : caret.bottom + 2,
               child: Semantics(
                 button: true,
-                label: 'Insert result $result',
+                label: context.l10n.insertMathResult(result),
                 excludeSemantics: true,
                 child: CupertinoButton(
                   padding: const EdgeInsets.symmetric(horizontal: 10),

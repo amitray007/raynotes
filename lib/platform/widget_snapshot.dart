@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../data/models.dart';
+import '../l10n/strings.dart';
 
 String widgetSnapshot({
   required Iterable<Note> notes,
@@ -8,13 +9,15 @@ String widgetSnapshot({
   required Set<String> noteIds,
   required Set<String> folderIds,
   bool appLocked = false,
+  AppLocalizations? strings,
 }) {
+  final l10n = strings ?? englishStrings;
   final selected = <String, Object?>{};
   final byFolder = <String, List<Note>>{};
   final groups = <String, Object?>{};
   if (!appLocked) {
     for (final note in notes.where((n) => n.visible)) {
-      if (noteIds.contains(note.id)) selected[note.id] = _summary(note, preview: true);
+      if (noteIds.contains(note.id)) selected[note.id] = _summary(note, l10n, preview: true);
       if (folderIds.contains(note.folderId)) {
         final latest = byFolder.putIfAbsent(note.folderId, () => []);
         latest.add(note);
@@ -27,17 +30,17 @@ String widgetSnapshot({
     }
     for (final folder in folders.where((f) => f.visible && folderIds.contains(f.id))) {
       groups[folder.id] = {
-        'title': folder.name,
-        'notes': [for (final note in byFolder[folder.id] ?? <Note>[]) _summary(note)],
+        'title': folder.localizedName(l10n),
+        'notes': [for (final note in byFolder[folder.id] ?? <Note>[]) _summary(note, l10n)],
       };
     }
   }
   return jsonEncode({if (appLocked) 'appLocked': true, 'notes': selected, 'folders': groups});
 }
 
-Map<String, Object?> _summary(Note note, {bool preview = false}) => {
+Map<String, Object?> _summary(Note note, AppLocalizations l10n, {bool preview = false}) => {
   'id': note.id,
-  'title': note.title.isEmpty ? 'New Note' : note.title,
+  'title': note.title.isEmpty ? l10n.newNote : note.title,
   if (note.locked) 'locked': true,
   if (preview && !note.locked) 'preview': note.preview,
 };

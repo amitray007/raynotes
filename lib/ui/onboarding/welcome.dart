@@ -2,18 +2,19 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Scaffold;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../../l10n/strings.dart';
 import '../../data/note_content.dart';
 import '../../data/store.dart';
 import '../../theme/tokens.dart';
 import '../widgets/dialogs.dart';
 
-const _tips = [
-  'Welcome to Raynotes',
-  'Use Aa to format text, add headings, and highlight what matters.',
-  'Tap the checklist button to make a list you can tick off. Use the paperclip to add photos and files.',
-  'Write an expression like 12 × 3 = to get a math result. Pick a mode in the note’s More menu.',
-  'Organize notes in folders or add a #tag as you write. Search from Folders to find them again.',
-  'Use Settings to export a backup or set up sync. You can lock private notes with a password.',
+List<String> _tips(BuildContext context) => [
+  context.l10n.welcomeToRaynotes,
+  context.l10n.useAaToFormatTextAddHeadingsMessage,
+  context.l10n.tapTheChecklistButtonToMakeAMessage,
+  context.l10n.writeAnExpressionLike123ToMessage,
+  context.l10n.organizeNotesInFoldersOrAddAMessage,
+  context.l10n.useSettingsToExportABackupOrMessage,
 ];
 
 Future<void> showWelcome(
@@ -21,7 +22,9 @@ Future<void> showWelcome(
   NotesStore store, {
   required VoidCallback onSeeded,
 }) async {
-  if (!await store.prepareWelcome(noteDocumentFromLines(_tips)) || !navigator.mounted) return;
+  if (!navigator.mounted) return;
+  final tips = _tips(navigator.context);
+  if (!await store.prepareWelcome(noteDocumentFromLines(tips)) || !navigator.mounted) return;
   onSeeded();
   await navigator.push<void>(
     CupertinoPageRoute(fullscreenDialog: true, builder: (_) => _Welcome(store)),
@@ -46,7 +49,7 @@ class _WelcomeState extends State<_Welcome> {
       await widget.store.completeWelcome();
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
-      if (mounted) await showNotice(context, title: 'Couldn’t Save Setup');
+      if (mounted) await showNotice(context, title: context.l10n.couldntSaveSetup);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -72,35 +75,35 @@ class _WelcomeState extends State<_Welcome> {
                         Semantics(
                           header: true,
                           child: Text(
-                            'Welcome to Raynotes',
+                            context.l10n.welcomeToRaynotes,
                             style: NotesText.title2.copyWith(color: colors.label),
                           ),
                         ),
                         const SizedBox(height: 24),
-                        const _Feature(
+                        _Feature(
                           CupertinoIcons.pencil,
-                          'Make it a note',
-                          'Write, format text, and add photos or files.',
+                          context.l10n.makeItANote,
+                          context.l10n.writeFormatTextAndAddPhotosOrFiles,
                         ),
-                        const _Feature(
+                        _Feature(
                           CupertinoIcons.checkmark_circle,
-                          'Keep track',
-                          'Make checklists and organize notes in folders.',
+                          context.l10n.keepTrack,
+                          context.l10n.makeChecklistsAndOrganizeNotesInFolders,
                         ),
-                        const _Feature(
+                        _Feature(
                           CupertinoIcons.equal_circle,
-                          'Do the math',
-                          'Type an expression with an equals sign.',
+                          context.l10n.doTheMath,
+                          context.l10n.typeAnExpressionWithAnEqualsSign,
                         ),
-                        const _Feature(
+                        _Feature(
                           CupertinoIcons.lock,
-                          'Keep notes private',
-                          'Store notes on your device and lock any note with a password.',
+                          context.l10n.keepNotesPrivate,
+                          context.l10n.storeNotesOnYourDeviceAndLockMessage,
                         ),
-                        const _Feature(
+                        _Feature(
                           CupertinoIcons.arrow_2_circlepath,
-                          'Back up and sync',
-                          'Export a backup or sync to your own storage.',
+                          context.l10n.backUpAndSync,
+                          context.l10n.exportABackupOrSyncToYourMessage,
                         ),
                       ],
                     ),
@@ -115,14 +118,14 @@ class _WelcomeState extends State<_Welcome> {
                     child: SizedBox(
                       width: double.infinity,
                       child: lg.GlassButton.custom(
-                        label: 'Continue',
+                        label: context.l10n.continueLabel,
                         style: lg.GlassButtonStyle.prominent,
                         surfaceStyle: lg.GlassSurfaceStyle.solid,
                         shape: const lg.LiquidRoundedRectangle(borderRadius: 26),
                         onTap: _finish,
                         enabled: !_saving,
                         height: 52,
-                        child: const Text('Continue', style: NotesText.headline),
+                        child: Text(context.l10n.continueLabel, style: NotesText.headline),
                       ),
                     ),
                   ),

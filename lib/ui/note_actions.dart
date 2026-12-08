@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:flutter/services.dart';
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../data/note_content.dart';
@@ -64,7 +65,7 @@ Future<void> trashNote(BuildContext context, Note note) async {
 
 Future<void> copyNoteAsMarkdown(BuildContext context, Note note) async {
   await Clipboard.setData(ClipboardData(text: noteToMarkdown(note.document)));
-  if (context.mounted) showToast(context, 'Copied as Markdown');
+  if (context.mounted) showToast(context, context.l10n.copiedAsMarkdown);
 }
 
 Future<void> duplicateNote(BuildContext context, Note note) async {
@@ -78,7 +79,7 @@ Future<void> lockNote(BuildContext context, Note note) async {
   try {
     await lockNotes(context, [note]);
   } catch (_) {
-    if (context.mounted) await showNotice(context, title: 'Couldn’t Lock Note');
+    if (context.mounted) await showNotice(context, title: context.l10n.couldntLockNote);
   }
 }
 
@@ -102,7 +103,7 @@ Future<bool> lockNotes(BuildContext context, List<Note> notes) async {
     count++;
   }
   if (count == 0) return false;
-  if (context.mounted) showToast(context, count == 1 ? 'Note Locked' : '$count Notes Locked');
+  if (context.mounted) showToast(context, context.l10n.lockedNotes(count));
   return true;
 }
 
@@ -125,7 +126,9 @@ Future<void> unlockNote(BuildContext context, Note note) async {
   }
   final saved = await scope.store.removeLock(note.id, document, edited: false, expected: note);
   if (saved == null) {
-    if (context.mounted) await showNotice(context, title: 'Note Changed', message: 'Try again.');
+    if (context.mounted) {
+      await showNotice(context, title: context.l10n.noteChanged, message: context.l10n.tryAgain);
+    }
     return;
   }
   scope.sync.noteLocalChange();
@@ -136,42 +139,46 @@ Future<void> _syncLockedCopy(BuildContext context, Note note) async {
   if (!await ensureNotesPassword(context) || !context.mounted) return;
   final copy = await scope.locker.syncLockedCopy(scope.store, note);
   if (copy == null) {
-    if (context.mounted) await showNotice(context, title: 'Couldn’t Create Locked Copy');
+    if (context.mounted) await showNotice(context, title: context.l10n.couldntCreateLockedCopy);
     return;
   }
   scope.sync.noteLocalChange();
-  if (context.mounted) showToast(context, 'Locked Copy Queued for Sync');
+  if (context.mounted) showToast(context, context.l10n.lockedCopyQueuedForSync);
 }
 
 /// The long-press menu of a note: a row of Share, Move and Delete, then the rest.
 List<Widget> noteMenuActions(BuildContext context, Note note) => [
   _IconActionRow(
     items: [
-      (icon: NotesIcons.share, label: 'Share', onTap: () => shareNote(context, note)),
-      (icon: NotesIcons.move, label: 'Move', onTap: () => moveNoteToFolder(context, note)),
-      (icon: NotesIcons.trash, label: 'Delete', onTap: () => trashNote(context, note)),
+      (icon: NotesIcons.share, label: context.l10n.share, onTap: () => shareNote(context, note)),
+      (
+        icon: NotesIcons.move,
+        label: context.l10n.move,
+        onTap: () => moveNoteToFolder(context, note),
+      ),
+      (icon: NotesIcons.trash, label: context.l10n.delete, onTap: () => trashNote(context, note)),
     ],
   ),
   lg.GlassContextMenuAction(
     icon: Icon(note.pinned ? NotesIcons.pinSlash : NotesIcons.pin),
     onPressed: () => togglePin(context, note),
-    child: Text(note.pinned ? 'Unpin Note' : 'Pin Note'),
+    child: Text(note.pinned ? context.l10n.unpinNote : context.l10n.pinNote),
   ),
   lg.GlassContextMenuAction(
     icon: Icon(note.locked ? CupertinoIcons.lock_open : CupertinoIcons.lock),
     onPressed: () => note.locked ? unlockNote(context, note) : lockNote(context, note),
-    child: Text(note.locked ? 'Remove Lock' : 'Lock Note'),
+    child: Text(note.locked ? context.l10n.removeLock : context.l10n.lockNote),
   ),
   if (isLocalSyncCopy(note.id))
     lg.GlassContextMenuAction(
       icon: const Icon(CupertinoIcons.lock),
       onPressed: () => _syncLockedCopy(context, note),
-      child: const Text('Sync a Locked Copy'),
+      child: Text(context.l10n.syncALockedCopy),
     ),
   lg.GlassContextMenuAction(
     icon: const Icon(CupertinoIcons.doc_on_doc),
     onPressed: () => duplicateNote(context, note),
-    child: const Text('Duplicate Note'),
+    child: Text(context.l10n.duplicateNote),
   ),
 ];
 
@@ -218,13 +225,17 @@ class _IconActionRow extends StatelessWidget implements PreferredSizeWidget {
                             Icon(
                               item.icon,
                               size: 22,
-                              color: item.label == 'Delete' ? colors.destructive : colors.label,
+                              color: item.icon == NotesIcons.trash
+                                  ? colors.destructive
+                                  : colors.label,
                             ),
                             const SizedBox(height: 4),
                             Text(
                               item.label,
                               style: NotesText.caption.copyWith(
-                                color: item.label == 'Delete' ? colors.destructive : colors.label,
+                                color: item.icon == NotesIcons.trash
+                                    ? colors.destructive
+                                    : colors.label,
                               ),
                             ),
                           ],

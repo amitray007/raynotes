@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Slider, Theme, ThemeMode;
 
+import '../../l10n/strings.dart';
 import '../../app.dart';
 import '../../data/preferences.dart';
 import '../../data/models.dart';
@@ -15,7 +16,7 @@ class AppearancePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
     final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    return SettingsPage('Appearance', [
+    return SettingsPage(context.l10n.appearance, [
       StreamBuilder(
         stream: store.watchThemeMode(),
         initialData: ThemeMode.system,
@@ -23,7 +24,7 @@ class AppearancePage extends StatelessWidget {
           final mode = snap.requireData;
           final isDark = mode == ThemeMode.dark || mode == ThemeMode.system && dark;
           return InsetGroup(
-            header: const SettingsSectionLabel('Theme'),
+            header: SettingsSectionLabel(context.l10n.theme),
             separatorIndent: 16,
             children: [
               Row(
@@ -31,7 +32,7 @@ class AppearancePage extends StatelessWidget {
                   for (final entry in [ThemeMode.light, ThemeMode.dark])
                     Expanded(
                       child: _PreviewChoice(
-                        label: entry.label,
+                        label: entry == ThemeMode.light ? context.l10n.light : context.l10n.dark,
                         dark: entry == ThemeMode.dark,
                         selected: isDark == (entry == ThemeMode.dark),
                         onTap: () => store.setThemeMode(entry),
@@ -40,7 +41,7 @@ class AppearancePage extends StatelessWidget {
                 ],
               ),
               ListRow(
-                title: 'Auto',
+                title: context.l10n.auto,
                 chevron: false,
                 trailing: CupertinoSwitch(
                   value: mode == ThemeMode.system,
@@ -65,7 +66,7 @@ class AppearancePage extends StatelessWidget {
             stream: store.watchAccent(),
             initialData: AccentPreset.yellow,
             builder: (_, snap) => ListRow(
-              title: 'Color',
+              title: context.l10n.color,
               trailing: DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -80,8 +81,8 @@ class AppearancePage extends StatelessWidget {
             stream: store.watchGlassStyle(),
             initialData: GlassStylePref.glass,
             builder: (_, snap) => ListRow(
-              title: 'Style',
-              value: snap.requireData.label,
+              title: context.l10n.style,
+              value: snap.requireData.localizedLabel(context.l10n),
               onTap: () => openSettingsPage(context, const _StylePage()),
             ),
           ),
@@ -89,9 +90,9 @@ class AppearancePage extends StatelessWidget {
             stream: store.watchFontStep(),
             initialData: defaultFontStep,
             builder: (_, snap) => ListRow(
-              title: 'Font & Size',
+              title: context.l10n.fontAndSize,
               value: snap.requireData == defaultFontStep
-                  ? 'Default'
+                  ? context.l10n.defaultLabel
                   : '${(17 * noteFontScales[snap.requireData]).round()} pt',
               onTap: () => openSettingsPage(context, const _FontPage()),
             ),
@@ -108,7 +109,7 @@ class _StylePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return SettingsPage('Style', [
+    return SettingsPage(context.l10n.style, [
       InsetGroup(
         children: [
           StreamBuilder(
@@ -119,7 +120,7 @@ class _StylePage extends StatelessWidget {
                 for (final style in [GlassStylePref.classic, GlassStylePref.glass])
                   Expanded(
                     child: _PreviewChoice(
-                      label: style.label,
+                      label: style.localizedLabel(context.l10n),
                       dark: dark,
                       style: style,
                       selected: snap.data == style,
@@ -137,7 +138,7 @@ class _StylePage extends StatelessWidget {
             stream: store.watchReduceTransparency(),
             initialData: false,
             builder: (_, snap) => ListRow(
-              title: 'Reduce Transparency',
+              title: context.l10n.reduceTransparency,
               chevron: false,
               trailing: CupertinoSwitch(
                 value: snap.requireData,
@@ -259,7 +260,7 @@ class _FontPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
-    return SettingsPage('Font & Size', [
+    return SettingsPage(context.l10n.fontAndSize, [
       StreamBuilder(
         stream: store.watchFontStep(),
         builder: (_, snap) {
@@ -306,7 +307,7 @@ class _SizePreviewState extends State<_SizePreview> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Your notes will look like this',
+                    context.l10n.yourNotesWillLookLikeThis,
                     style: NotesText.title1.copyWith(
                       color: colors.label,
                       fontFamily: widget.font.family,
@@ -315,7 +316,7 @@ class _SizePreviewState extends State<_SizePreview> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Drag the slider to change the size of your notes.',
+                    context.l10n.dragTheSliderToChangeTheSizeMessage,
                     style: NotesText.body.copyWith(
                       color: colors.label,
                       fontFamily: widget.font.family,
@@ -334,19 +335,19 @@ class _SizePreviewState extends State<_SizePreview> {
               container: true,
               button: true,
               child: ListRow(
-                title: 'Font',
-                value: widget.font.label,
+                title: context.l10n.font,
+                value: widget.font.localizedLabel(context.l10n),
                 onTap: () {
                   final store = AppScope.of(context).store;
                   openSettingsPage(
                     context,
                     SelectionPage(
-                      'Font',
+                      context.l10n.font,
                       store.watchDefaultNoteFont,
                       widget.font,
-                      {for (final font in NoteFont.values) font: font.label},
+                      {for (final font in NoteFont.values) font: font.localizedLabel(context.l10n)},
                       store.setDefaultNoteFont,
-                      footer: 'Applies to new notes.',
+                      footer: context.l10n.appliesToNewNotes,
                     ),
                   );
                 },
@@ -363,7 +364,7 @@ class _SizePreviewState extends State<_SizePreview> {
                   const Text('A', style: NotesText.caption),
                   Expanded(
                     child: Semantics(
-                      label: 'Text size',
+                      label: context.l10n.textSize,
                       child: Slider(
                         divisions: 6,
                         min: 0,

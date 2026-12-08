@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/note_lock.dart';
 import '../data/store.dart';
@@ -43,18 +44,18 @@ Future<void> recoverLockedNotes(BuildContext context) async {
   final recoveries = await scope.store.lockRecoveries();
   if (!context.mounted) return;
   if (recoveries.isEmpty) {
-    await showNotice(context, title: 'No Locked Notes to Recover');
+    await showNotice(context, title: context.l10n.noLockedNotesToRecover);
     return;
   }
   final index = await showActionMenu<int>(
     context,
-    title: 'Recover Locked Notes',
+    title: context.l10n.recoverLockedNotes,
     actions: [
       for (final (index, recovery) in recoveries.indexed)
         MenuAction(
           index,
-          recovery.note.title.isEmpty ? 'Locked Note' : recovery.note.title,
-          subtitle: recovery.fromSync ? 'Unsynced version' : 'Synced version',
+          recovery.note.title.isEmpty ? context.l10n.lockedNote : recovery.note.title,
+          subtitle: recovery.fromSync ? context.l10n.unsyncedVersion : context.l10n.syncedVersion,
           icon: CupertinoIcons.lock,
         ),
     ],
@@ -75,10 +76,10 @@ Future<void> recoverLockedNotes(BuildContext context) async {
       if (!context.mounted) return null;
       final password = await promptForText(
         context,
-        title: 'Previous Password',
-        message: 'Enter the password used to lock this version of the note.',
-        placeholder: 'Password',
-        confirmLabel: 'Continue',
+        title: context.l10n.previousPassword,
+        message: context.l10n.enterThePasswordUsedToLockThisMessage,
+        placeholder: context.l10n.password,
+        confirmLabel: context.l10n.continueLabel,
         secure: true,
       );
       cancelled = password == null;
@@ -86,12 +87,12 @@ Future<void> recoverLockedNotes(BuildContext context) async {
     },
   )) {
     scope.sync.noteLocalChange();
-    if (context.mounted) showToast(context, 'Locked Note Recovered');
+    if (context.mounted) showToast(context, context.l10n.lockedNoteRecovered);
   } else if (context.mounted && !cancelled) {
     await showNotice(
       context,
-      title: 'Couldn’t Recover Note',
-      message: 'The recovery could not be opened. Try again.',
+      title: context.l10n.couldntRecoverNote,
+      message: context.l10n.theRecoveryCouldNotBeOpenedTryAgain,
     );
   }
 }
@@ -133,31 +134,31 @@ Future<bool> _chooseDeviceDraftAction(BuildContext context, LockRecovery recover
 
 Future<String?> askNotesPassword(BuildContext context) => promptForText(
   context,
-  title: 'Enter Password',
-  placeholder: 'Password',
-  confirmLabel: 'OK',
+  title: context.l10n.enterPassword,
+  placeholder: context.l10n.password,
+  confirmLabel: context.l10n.ok,
   secure: true,
 );
 
 Future<void> showWrongPassword(BuildContext context) =>
-    showNotice(context, title: 'Wrong Password');
+    showNotice(context, title: context.l10n.wrongPassword);
 
 Future<void> _showChangedDuringUnlock(BuildContext context) => showNotice(
   context,
-  title: 'Password Changed',
-  message: 'Try again with the current Notes password.',
+  title: context.l10n.passwordChanged,
+  message: context.l10n.tryAgainWithTheCurrentNotesPassword,
 );
 
 Future<String?> _setNotesPassword(BuildContext context) async {
   final values = await showFieldsDialog(
     context,
-    title: 'Set Password',
-    message: 'If you forget this password, you’ll lose access to locked notes.',
-    fields: const [
-      DialogField(placeholder: 'Password', secure: true),
-      DialogField(placeholder: 'Verify', secure: true),
+    title: context.l10n.setPassword,
+    message: context.l10n.passwordWarning,
+    fields: [
+      DialogField(placeholder: context.l10n.password, secure: true),
+      DialogField(placeholder: context.l10n.verify, secure: true),
     ],
-    confirmLabel: 'Done',
+    confirmLabel: context.l10n.done,
     isValid: (v) => v[0].isNotEmpty && v[0] == v[1],
   );
   return values?.first;
@@ -169,13 +170,13 @@ Future<bool> changeNotesPassword(BuildContext context) async {
   final scope = AppScope.of(context);
   final values = await showFieldsDialog(
     context,
-    title: 'Change Password',
-    fields: const [
-      DialogField(placeholder: 'Old Password', secure: true),
-      DialogField(placeholder: 'New Password', secure: true),
-      DialogField(placeholder: 'Verify', secure: true),
+    title: context.l10n.changePassword,
+    fields: [
+      DialogField(placeholder: context.l10n.oldPassword, secure: true),
+      DialogField(placeholder: context.l10n.newPassword, secure: true),
+      DialogField(placeholder: context.l10n.verify, secure: true),
     ],
-    confirmLabel: 'Done',
+    confirmLabel: context.l10n.done,
     isValid: (v) => v.every((value) => value.isNotEmpty) && v[1] == v[2],
   );
   if (values == null) return false;
@@ -193,16 +194,14 @@ Future<bool> changeNotesPassword(BuildContext context) async {
     case PasswordChange.mixedPasswords:
       await showNotice(
         context,
-        title: 'Some Notes Use a Different Password',
-        message:
-            'Open those notes with their original password and remove their locks. '
-            'Restore any from Recently Deleted first. Change your password, then lock the notes again.',
+        title: context.l10n.someNotesUseADifferentPassword,
+        message: context.l10n.differentPasswordsHelp,
       );
     case PasswordChange.conflict:
       await showNotice(
         context,
-        title: 'Notes Changed While Saving',
-        message: 'Try changing your password again.',
+        title: context.l10n.notesChangedWhileSaving,
+        message: context.l10n.tryChangingYourPasswordAgain,
       );
   }
   return false;

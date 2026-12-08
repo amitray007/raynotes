@@ -3,6 +3,7 @@ import 'dart:js_interop';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import 'color_values.dart';
 
@@ -26,6 +27,8 @@ class BrowserColorSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
+    final strings = context.l10n;
+    final direction = Directionality.of(context).name;
     return LayoutBuilder(
       builder: (_, constraints) {
         final fieldHeight = tab == ColorTab.sliders
@@ -36,7 +39,7 @@ class BrowserColorSurface extends StatelessWidget {
           child: HtmlElementView.fromTagName(
             tagName: 'div',
             onElementCreated: (element) {
-              _mount(element as web.HTMLDivElement, colors);
+              _mount(element as web.HTMLDivElement, colors, strings, direction);
             },
           ),
         );
@@ -44,8 +47,14 @@ class BrowserColorSurface extends StatelessWidget {
     );
   }
 
-  void _mount(web.HTMLDivElement root, NotesColors colors) {
+  void _mount(
+    web.HTMLDivElement root,
+    NotesColors colors,
+    AppLocalizations strings,
+    String direction,
+  ) {
     var rgb = color;
+    root.dir = direction;
     root.style.cssText =
         'width:100%;height:100%;display:flex;flex-direction:column;contain:layout paint;transform:translateZ(0);font:16px Inter,system-ui,sans-serif;color:${_css(colors.label)}';
     // The canvas behind this surface also listens for pointer movement. Only the
@@ -55,6 +64,7 @@ class BrowserColorSurface extends StatelessWidget {
       root.addEventListener(type, stopPointer);
     }
     final field = web.HTMLDivElement()
+      ..dir = tab == ColorTab.sliders ? direction : 'ltr'
       ..style.cssText = 'flex:1;min-height:0;width:100%;position:relative';
     final footer = web.HTMLDivElement()
       ..style.cssText = 'display:flex;align-items:center;gap:12px;margin-top:12px;font-size:14px';
@@ -81,21 +91,22 @@ class BrowserColorSurface extends StatelessWidget {
       final values = [(rgb.r * 255).round(), (rgb.g * 255).round(), (rgb.b * 255).round()];
       final hex = web.HTMLInputElement()
         ..type = 'text'
+        ..dir = 'ltr'
         ..maxLength = 7
         ..value = _css(rgb).substring(1);
       final ranges = <web.HTMLInputElement>[], numbers = <web.HTMLSpanElement>[];
       void refresh() {
         for (var i = 0; i < 3; i++) {
           ranges[i].value = '${values[i]}';
-          numbers[i].textContent = '${values[i]}';
+          numbers[i].textContent = strings.decimal(values[i]);
         }
       }
 
-      for (final (i, name) in ['Red', 'Green', 'Blue'].indexed) {
+      for (final (i, name) in [strings.red, strings.green, strings.blue].indexed) {
         final row = web.HTMLLabelElement()
           ..style.cssText = 'display:flex;height:46px;gap:10px;align-items:center';
         final title = web.HTMLSpanElement()
-          ..style.width = '46px'
+          ..style.cssText = 'min-width:46px;max-width:80px;overflow-wrap:anywhere'
           ..textContent = name;
         final range = web.HTMLInputElement()
           ..type = 'range'
@@ -105,14 +116,14 @@ class BrowserColorSurface extends StatelessWidget {
         range.style.cssText =
             'flex:1;min-width:0;accent-color:${['#ed443b', '#36b765', '#2686ee'][i]}';
         final number = web.HTMLSpanElement()
-          ..style.cssText = 'width:32px;text-align:right;font-variant-numeric:tabular-nums';
+          ..style.cssText = 'width:32px;text-align:end;font-variant-numeric:tabular-nums';
         ranges.add(range);
         numbers.add(number);
         range.oninput = ((web.Event e) {
           values[i] = int.parse(range.value);
           update(Color.fromARGB(255, values[0], values[1], values[2]));
           hex.value = _css(rgb).substring(1);
-          number.textContent = range.value;
+          number.textContent = strings.decimal(values[i]);
           onValid(true);
         }).toJS;
         row
@@ -125,8 +136,8 @@ class BrowserColorSurface extends StatelessWidget {
       final row = web.HTMLLabelElement()
         ..style.cssText = 'display:flex;align-items:center;gap:10px;height:52px';
       final title = web.HTMLSpanElement()
-        ..style.width = '46px'
-        ..textContent = 'Hex';
+        ..style.cssText = 'min-width:46px;max-width:80px;overflow-wrap:anywhere'
+        ..textContent = strings.hex;
       hex.style.cssText =
           'flex:1;min-width:0;font:inherit;padding:7px 10px;border:1px solid #8886;border-radius:8px;background:${_css(colors.cell)};color:inherit';
       hex.oninput = ((web.Event e) {
@@ -150,7 +161,7 @@ class BrowserColorSurface extends StatelessWidget {
     final grid = tab == ColorTab.grid;
     field.style.cssText +=
         ';overflow:hidden;border-radius:12px;touch-action:none;user-select:none;cursor:crosshair';
-    field.setAttribute('aria-label', grid ? 'Color grid' : 'Color spectrum');
+    field.setAttribute('aria-label', grid ? strings.colorGrid : strings.colorSpectrum);
     if (grid) {
       field.style.cssText +=
           ';display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(10,1fr)';

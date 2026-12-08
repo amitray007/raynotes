@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
@@ -86,8 +87,11 @@ class FindController extends ChangeNotifier {
     _search();
   }
 
-  String get count =>
-      matches.isEmpty ? (query.isEmpty ? '' : 'No results') : '${current + 1} of ${matches.length}';
+  String get count => matchCount(englishStrings);
+
+  String matchCount(AppLocalizations strings) => matches.isEmpty
+      ? (query.isEmpty ? '' : strings.noResults)
+      : strings.matchPosition(current + 1, matches.length);
 
   void setQuery(String value) {
     query = value;
@@ -282,7 +286,7 @@ class _FindBarState extends State<FindBar> {
                 EditorSurface(
                   child: BarIcon(
                     icon: NotesIcons.close,
-                    label: 'Close Find',
+                    label: context.l10n.closeFind,
                     onPressed: widget.onDone,
                   ),
                 ),
@@ -299,12 +303,12 @@ class _FindBarState extends State<FindBar> {
                     children: [
                       BarIcon(
                         icon: CupertinoIcons.chevron_up,
-                        label: 'Previous Match',
+                        label: context.l10n.previousMatch,
                         onPressed: controller.matches.isEmpty ? null : () => controller.step(-1),
                       ),
                       BarIcon(
                         icon: CupertinoIcons.chevron_down,
-                        label: 'Next Match',
+                        label: context.l10n.nextMatch,
                         onPressed: controller.matches.isEmpty ? null : () => controller.step(1),
                       ),
                     ],
@@ -334,12 +338,16 @@ class _FindBarState extends State<FindBar> {
         border: editorOverlayBorder(context),
         surfaceColor: editorOverlayColor(context),
         actions: [
-          MenuAction(_FindOption.matchCase, 'Match Case', checked: controller.matchCase),
-          MenuAction(_FindOption.wholeWords, 'Whole Words', checked: controller.wholeWords),
+          MenuAction(_FindOption.matchCase, context.l10n.matchCase, checked: controller.matchCase),
+          MenuAction(
+            _FindOption.wholeWords,
+            context.l10n.wholeWords,
+            checked: controller.wholeWords,
+          ),
           if (!widget.readOnly)
             MenuAction(
               _FindOption.replace,
-              _replacing ? 'Hide Replace' : 'Replace',
+              _replacing ? context.l10n.hideReplace : context.l10n.replace,
               dividerBefore: true,
             ),
         ],
@@ -349,7 +357,7 @@ class _FindBarState extends State<FindBar> {
           _FindOption.replace => setState(() => _replacing = !_replacing),
         },
         builder: (context, open) =>
-            BarIcon(icon: CupertinoIcons.search, label: 'Find Options', onPressed: open),
+            BarIcon(icon: CupertinoIcons.search, label: context.l10n.findOptions, onPressed: open),
       ),
       Expanded(
         flex: 2,
@@ -357,7 +365,7 @@ class _FindBarState extends State<FindBar> {
           controller: _field,
           autofocus: true,
           padding: EdgeInsets.zero,
-          placeholder: 'Find in Note',
+          placeholder: context.l10n.findInNote,
           style: NotesText.body.copyWith(color: colors.label),
           placeholderStyle: NotesText.body.copyWith(color: colors.tertiaryLabel),
           cursorColor: colors.accent,
@@ -369,7 +377,7 @@ class _FindBarState extends State<FindBar> {
       ),
       Flexible(
         child: Text(
-          controller.count,
+          controller.matchCount(context.l10n),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
@@ -388,7 +396,7 @@ class _FindBarState extends State<FindBar> {
           child: CupertinoTextField.borderless(
             controller: _replacement,
             padding: EdgeInsets.zero,
-            placeholder: 'Replace With',
+            placeholder: context.l10n.replaceWith,
             style: NotesText.body.copyWith(color: colors.label),
             placeholderStyle: NotesText.body.copyWith(color: colors.tertiaryLabel),
             cursorColor: colors.accent,
@@ -396,11 +404,12 @@ class _FindBarState extends State<FindBar> {
           ),
         ),
         _TextAction(
-          label: 'Replace',
+          label: context.l10n.replace,
           onPressed: enabled ? () => controller.replaceCurrent(_replacement.text) : null,
         ),
         _TextAction(
-          label: 'All',
+          label: context.l10n.all,
+          semanticLabel: context.l10n.replaceAll,
           onPressed: enabled ? () => controller.replaceAll(_replacement.text) : null,
         ),
       ],
@@ -410,7 +419,9 @@ class _FindBarState extends State<FindBar> {
 
 /// A plain accent-colored text button inside the glass bar.
 class _TextAction extends StatelessWidget {
-  const _TextAction({required this.label, required this.onPressed});
+  const _TextAction({required this.label, required this.onPressed, this.semanticLabel});
+
+  final String? semanticLabel;
 
   final String label;
   final VoidCallback? onPressed;
@@ -420,7 +431,7 @@ class _TextAction extends StatelessWidget {
     final colors = NotesColors.of(context);
     return Semantics(
       button: true,
-      label: label == 'All' ? 'Replace All' : label,
+      label: semanticLabel ?? label,
       child: PressScale(
         onPressed: onPressed,
         child: Padding(
