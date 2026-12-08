@@ -1102,6 +1102,14 @@ class NotesStore {
 
   Future<void> writeMeta(String key, Object? value) => _meta.record(key).put(_db, value);
 
+  Future<bool> replaceMetaIfCurrent(String key, Object? previous, Object? next) =>
+      _db.transaction((txn) async {
+        final record = _meta.record(key);
+        if (await record.get(txn) != previous) return false;
+        await record.put(txn, next);
+        return true;
+      });
+
   Future<void> deleteMeta(String key) => _meta.record(key).delete(_db);
 
   Stream<T?> watchMeta<T>(String key) =>

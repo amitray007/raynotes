@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' show ThemeMode;
 
 import '../theme/tokens.dart';
 import 'models.dart';
+import 'app_passcode.dart';
 import 'store.dart';
 
 /// The text style a new note starts with ("New Notes Start With" in Notes).
@@ -83,8 +84,19 @@ const _appLockDelayKey = 'pref.appLockDelay';
 const _themeModeKey = 'pref.themeMode';
 const _accentKey = 'pref.accent';
 
+enum AppLanguage {
+  english('English'),
+  system('System Language');
+
+  const AppLanguage(this.label);
+  final String label;
+}
+
+const _languageKey = 'pref.language';
+
 typedef DisplayPreferences = ({
   ThemeMode mode,
+  AppLanguage language,
   AccentColor accent,
   GlassStylePref glass,
   bool reduceTransparency,
@@ -93,6 +105,7 @@ typedef DisplayPreferences = ({
 
 const DisplayPreferences defaultDisplayPreferences = (
   mode: ThemeMode.system,
+  language: AppLanguage.english,
   accent: AccentPreset.yellow,
   glass: GlassStylePref.glass,
   reduceTransparency: false,
@@ -100,6 +113,7 @@ const DisplayPreferences defaultDisplayPreferences = (
 );
 
 const _displayKeys = [
+  _languageKey,
   _themeModeKey,
   _accentKey,
   _glassStyleKey,
@@ -108,6 +122,7 @@ const _displayKeys = [
 ];
 
 DisplayPreferences _displayPreferences(Map<String, Object?> values) => (
+  language: _enumFrom(AppLanguage.values, values[_languageKey] as String?, AppLanguage.english),
   mode: _enumFrom(ThemeMode.values, values[_themeModeKey] as String?, ThemeMode.system),
   accent: _accentFrom(values[_accentKey]),
   glass: _glassStyleFrom(values[_glassStyleKey] as String?),
@@ -124,7 +139,7 @@ extension Preferences on NotesStore {
     );
     return (
       display: _displayPreferences(values),
-      appLock: readAppLock ? (values[_appLockKey] as bool? ?? false) : null,
+      appLock: readAppLock ? AppLockCredential(values[_appLockKey]).enabled : null,
     );
   }
 
@@ -189,9 +204,25 @@ extension Preferences on NotesStore {
   Future<void> setFontStep(int value) =>
       writeMeta('pref.fontStep', value.clamp(0, noteFontScales.length - 1));
 
-  Future<bool> appLock() async => await readMeta<bool>(_appLockKey) ?? false;
+  Stream<AppLanguage> watchLanguage() =>
+      watchMeta<String>(_languageKey)
+          .map((value) => _enumFrom(AppLanguage.values, value, AppLanguage.english));
 
-  Stream<bool> watchAppLock() => watchMeta<bool>(_appLockKey).map((value) => value ?? false);
+  Future<void> setLanguage(AppLanguage language) => writeMeta(_languageKey, language.name);
+
+  Future<AppLockCredential> appLockCredential() async =>
+      AppLockCredential(await readMeta<Object>(_appLockKey));
+
+  Stream<AppLockCredential> watchAppLockCredential() =>
+      watchMeta<Object>(_appLockKey).map(AppLockCredential.new);
+
+  Future<bool> replaceAppLock(AppLockCredential previous, AppLockCredential next) =>
+      replaceMetaIfCurrent(_appLockKey, previous.stored, next.stored);
+
+  Future<bool> appLock() async => (await appLockCredential()).enabled;
+
+  Stream<bool> watchAppLock() =>
+      watchAppLockCredential().map((credential) => credential.enabled).distinct();
 
   Future<void> setAppLock(bool value) => writeMeta(_appLockKey, value);
 

@@ -1,5 +1,4 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../app.dart';
 import '../data/models.dart';
@@ -10,6 +9,7 @@ import 'settings/backup_page.dart';
 import 'settings/details.dart';
 import 'settings/lock_pages.dart';
 import 'settings/page.dart';
+import 'settings/math_page.dart';
 import 'settings/sync_page.dart';
 import 'storage_screen.dart';
 import 'folder_editor.dart';
@@ -74,15 +74,16 @@ class SettingsScreen extends StatelessWidget {
                   store.setAutoSave,
                   footer: 'Save while typing. With Auto Save off, edits are saved when you leave the note or the app.',
                 ),
-                _preference(
-                  'Math Results',
-                  CupertinoIcons.equal_circle_fill,
-                  const Color(0xff6188e4),
-                  store.watchDefaultMathResults,
-                  MathResults.suggest,
-                  {for (final value in MathResults.values) value: value.label},
-                  store.setDefaultMathResults,
-                  footer: 'Applies to new notes. Change the setting for a note in its More menu.',
+                StreamBuilder(
+                  stream: store.watchDefaultMathResults(),
+                  initialData: MathResults.suggest,
+                  builder: (_, snap) => DestinationRow(
+                    'Math Results',
+                    CupertinoIcons.equal_circle_fill,
+                    const Color(0xff6188e4),
+                    const MathResultsPage(),
+                    value: snap.requireData.label,
+                  ),
                 ),
               ],
             ),
@@ -115,13 +116,11 @@ class SettingsScreen extends StatelessWidget {
           SliverToBoxAdapter(
             child: InsetGroup(
               children: [
-                if (!kIsWeb)
-                  DestinationRow(
-                    'App Lock',
-                    CupertinoIcons.lock_shield_fill,
-                    _blue,
-                    AppLockSettings(),
-                  ),
+                ListRow(
+                  title: 'App Lock',
+                  leading: const SettingsIcon(CupertinoIcons.lock_shield_fill, _blue),
+                  onTap: () => showFolderPage<void>(context, (_) => const AppLockSettings()),
+                ),
                 ListRow(
                   title: 'Note Lock',
                   leading: const SettingsIcon(CupertinoIcons.lock_fill, _purple),
@@ -130,7 +129,7 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SliverToBoxAdapter(
+          SliverToBoxAdapter(
             child: InsetGroup(
               children: [
                 DestinationRow(
@@ -139,22 +138,14 @@ class SettingsScreen extends StatelessWidget {
                   Color(0xffef8244),
                   AppearancePage(),
                 ),
-                DestinationRow(
+                _preference(
                   'Language',
                   CupertinoIcons.globe,
                   _blue,
-                  SettingsPage('Language', [
-                    InsetGroup(
-                      children: [
-                        ListRow(
-                          title: 'English',
-                          chevron: false,
-                          trailing: Icon(CupertinoIcons.check_mark),
-                        ),
-                      ],
-                    ),
-                  ]),
-                  value: 'English',
+                  store.watchLanguage,
+                  AppLanguage.english,
+                  {for (final v in AppLanguage.values) v: v.label},
+                  store.setLanguage,
                 ),
               ],
             ),

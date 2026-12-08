@@ -1,0 +1,112 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show Scaffold;
+
+import '../../app.dart';
+import '../../data/models.dart';
+import '../../data/preferences.dart';
+import '../../theme/tokens.dart';
+import '../widgets/glass.dart';
+import '../widgets/inset_group.dart';
+import 'page.dart';
+
+class MathResultsPage extends StatelessWidget {
+  const MathResultsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).store;
+    return SettingsPage('Math Results', [
+      StreamBuilder(
+        stream: store.watchDefaultMathResults(),
+        initialData: MathResults.suggest,
+        builder: (_, snap) => ChoiceGroup(
+          current: snap.requireData,
+          options: {for (final mode in MathResults.values) mode: mode.label},
+          onChanged: store.setDefaultMathResults,
+          footer: switch (snap.requireData) {
+            MathResults.suggest => 'Results are suggested when you type an equals sign (=).',
+            MathResults.insert => 'Results are inserted when you type an equals sign (=).',
+            MathResults.off => 'New notes won’t show math results.',
+          },
+        ),
+      ),
+      InsetGroup(
+        children: [
+          ListRow(
+            title: 'Math Examples',
+            onTap: () => openSettingsPage(context, const MathExamplesPage()),
+          ),
+        ],
+      ),
+    ]);
+  }
+}
+
+class MathExamplesPage extends StatelessWidget {
+  const MathExamplesPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    Widget heading(String text) =>
+        Text(text, style: NotesText.headline.copyWith(color: colors.label));
+    Widget example(String expression, String result) => Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '$expression = '),
+          TextSpan(
+            text: result,
+            style: TextStyle(color: colors.accent, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+    return Scaffold(
+      backgroundColor: colors.editorBackground,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: GlassIconButton(
+                icon: NotesIcons.back,
+                label: 'Back',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ),
+            Expanded(
+              child: DefaultTextStyle(
+                style: NotesText.body.copyWith(color: colors.label, height: 1.5),
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  children: [
+                    Text(
+                      'Math Examples',
+                      style: NotesText.largeTitle.copyWith(color: colors.label),
+                    ),
+                    const SizedBox(height: 8),
+                    heading('How it works'),
+                    const Text('Write a sum on a line and end it with an equals sign.'),
+                    const SizedBox(height: 16),
+                    const Text('Tap the suggested answer to keep it, or keep typing to ignore it.'),
+                    const SizedBox(height: 24),
+                    heading('Arithmetic'),
+                    example('2 + 2 * 2', '6'),
+                    example('(12 + 8) * 3', '60'),
+                    example('12 × 4', '48'),
+                    example('36 ÷ 4', '9'),
+                    const SizedBox(height: 24),
+                    heading('Decimals and negative numbers'),
+                    example('0.1 + 0.2', '0.3'),
+                    example('(-4 + 0.5) ÷ -2', '1.75'),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

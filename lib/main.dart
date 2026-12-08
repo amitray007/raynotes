@@ -40,7 +40,7 @@ Future<void> _initialize() async {
 
 Future<void> _launch(NotesStore store) async {
   final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  final initial = await store.startupPreferences(readAppLock: !kIsWeb);
+  final initial = await store.startupPreferences(readAppLock: true);
   if (benchEnabled) markStartup('preferences_ready');
   final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.

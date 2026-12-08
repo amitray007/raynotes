@@ -82,6 +82,7 @@ class _RaynotesAppState extends State<RaynotesApp> {
   // need not rebuild the MaterialApp and every route above the gate.
   static bool _sameAppearance(DisplayPreferences a, DisplayPreferences b) =>
       a.mode == b.mode &&
+      a.language == b.language &&
       a.accent.on(Brightness.light) == b.accent.on(Brightness.light) &&
       a.accent.on(Brightness.dark) == b.accent.on(Brightness.dark) &&
       a.glass == b.glass &&
@@ -110,6 +111,7 @@ class _RaynotesAppState extends State<RaynotesApp> {
           final glass = settings.glass != GlassStylePref.classic;
           return MaterialApp(
             title: 'Raynotes',
+            locale: settings.language == AppLanguage.english ? const Locale('en') : null,
             debugShowCheckedModeBanner: false,
             theme: notesTheme(Brightness.light, accent: settings.accent),
             darkTheme: notesTheme(Brightness.dark, accent: settings.accent),

@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../data/preferences.dart';
+import '../data/app_passcode.dart';
+import 'settings/passcode_entry.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
 
@@ -13,6 +15,7 @@ bool appLockExpired(AppLockDelay delay, Duration away) => away >= delay.duration
 
 /// Asks the device for biometrics or its screen lock. False on cancel or failure.
 Future<bool> authenticateDevice(String reason) async {
+  if (kIsWeb) return false;
   try {
     return await LocalAuthentication().authenticate(localizedReason: reason);
   } catch (_) {
@@ -22,6 +25,7 @@ Future<bool> authenticateDevice(String reason) async {
 
 /// Whether this device can check biometrics or a screen lock at all.
 Future<bool> deviceCanAuthenticate() async {
+  if (kIsWeb) return false;
   try {
     return await LocalAuthentication().isDeviceSupported();
   } catch (_) {
@@ -30,7 +34,7 @@ Future<bool> deviceCanAuthenticate() async {
 }
 
 /// Covers the app with [AppLockView] while App Lock is on and the app opened
-/// fresh or came back after the chosen delay. Does nothing on the web.
+/// fresh or came back after the chosen delay.
 class AppLockGate extends StatefulWidget {
   const AppLockGate({
     super.key,
@@ -50,46 +54,32 @@ class AppLockGate extends StatefulWidget {
 }
 
 class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
-  late bool _enabled = widget.initiallyEnabled ?? false;
+  AppLockCredential? _method;
   AppLockDelay _delay = AppLockDelay.immediately;
-  // Starts locked until the preference is read, so notes never flash.
-  late bool _locked = !kIsWeb && (widget.initiallyEnabled ?? true);
+  late bool _locked = widget.initiallyEnabled ?? true;
   bool _asking = false;
   DateTime? _leftAt;
-  StreamSubscription<bool>? _lockSetting;
+  int _session = 0;
+  StreamSubscription<AppLockCredential>? _lockSetting;
   StreamSubscription<AppLockDelay>? _lockDelay;
 
   @override
   void initState() {
     super.initState();
-    if (kIsWeb) return;
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _lockSetting = widget.store.watchAppLock().listen((on) {
-        if (on == _enabled && (on || !_locked)) return;
+      _lockSetting = widget.store.watchAppLockCredential().listen((method) {
+        final first = _method == null;
+        if (!first && _method!.stored == method.stored) return;
         setState(() {
-          _enabled = on;
-          if (!on) _locked = false;
+          _method = method;
+          if (!method.enabled || first) _locked = method.enabled;
         });
+        if (_locked && method.stored == true) unawaited(_unlockDevice());
       });
       _lockDelay = widget.store.watchAppLockDelay().listen((delay) => _delay = delay);
-      if (widget.initiallyEnabled == null) {
-        unawaited(_readInitialLock());
-      } else if (_locked) {
-        unawaited(_unlock());
-      }
     });
-  }
-
-  Future<void> _readInitialLock() async {
-    final on = await widget.store.appLock();
-    if (!mounted) return;
-    setState(() {
-      _enabled = on;
-      _locked = on;
-    });
-    if (on) await _unlock();
   }
 
   @override
@@ -102,35 +92,83 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_enabled || _asking) return;
+    if (_asking) return;
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      if (_leftAt == null) _session++;
       _leftAt ??= DateTime.now();
     } else if (state == AppLifecycleState.resumed) {
       final left = _leftAt;
       _leftAt = null;
-      if (left != null && appLockExpired(_delay, DateTime.now().difference(left))) {
+      if (_method?.enabled == true &&
+          left != null &&
+          appLockExpired(_delay, DateTime.now().difference(left))) {
         setState(() => _locked = true);
-        _unlock();
+        if (_method?.stored == true) unawaited(_unlockDevice());
       }
     }
   }
 
-  Future<void> _unlock() async {
+  Future<void> _unlockDevice() async {
     if (_asking) return;
     _asking = true;
     final ok = await authenticateDevice('Unlock Raynotes');
     _asking = false;
     _leftAt = null;
-    if (ok && mounted) setState(() => _locked = false);
+    if (ok && mounted && _method?.stored == true) setState(() => _locked = false);
+  }
+
+  Future<String?> _unlockPasscode(String pin, String hash) async {
+    final session = _session;
+    final store = widget.store;
+    if (!await AppPasscode.verify(pin, hash)) return 'Incorrect passcode.';
+    final current = await store.appLockCredential();
+    if (mounted && current.passcodeHash == hash && session == _session && _leftAt == null) {
+      setState(() => _locked = false);
+    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
+    final hash = _method?.passcodeHash;
     return Stack(
       fit: StackFit.expand,
       children: [
-        widget.wrapChild?.call(_locked, widget.child) ?? widget.child,
-        if (_locked) Positioned.fill(child: AppLockView(onUnlock: _unlock)),
+        ExcludeFocus(
+          excluding: _locked,
+          child: Offstage(
+            offstage: _locked,
+            child: widget.wrapChild?.call(_locked, widget.child) ?? widget.child,
+          ),
+        ),
+        if (_locked)
+          Positioned.fill(
+            child: hash == null
+                ? AppLockView(onUnlock: _method?.stored == true ? _unlockDevice : null)
+                : HeroControllerScope.none(
+                    key: ValueKey(hash),
+                    child: Navigator(
+                      onGenerateRoute: (_) => CupertinoPageRoute<void>(
+                        builder: (_) {
+                          final colors = NotesColors.of(context);
+                          return CupertinoPageScaffold(
+                            backgroundColor: colors.groupedBackground,
+                            child: SafeArea(
+                              child: Center(
+                                child: SingleChildScrollView(
+                                  child: PasscodeEntry(
+                                    prompt: 'Enter your passcode',
+                                    onSubmit: (pin) => _unlockPasscode(pin, hash),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+          ),
       ],
     );
   }
@@ -140,7 +178,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 class AppLockView extends StatelessWidget {
   const AppLockView({super.key, required this.onUnlock});
 
-  final VoidCallback onUnlock;
+  final VoidCallback? onUnlock;
 
   @override
   Widget build(BuildContext context) {
