@@ -150,6 +150,11 @@ void main() {
         SyncRecord(key: SyncKey(SyncKind.note, note.id), updatedAt: stamp, data: trashed.toJson()),
       ]);
     });
+    // The store's change stream delivers on real async time, not fake time.
+    for (var i = 0; i < 50 && find.text('1 Selected').evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
     await tester.pumpAndSettle();
     expect(find.text('Move All'), findsNothing);
     expect(find.text('1 Selected'), findsNothing);
