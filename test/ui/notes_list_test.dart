@@ -199,6 +199,8 @@ void main() {
     }))!;
     await _tap(tester, find.text('All Notes'));
     await _tap(tester, find.text('Trip Photos'));
+    // The document snapshot is read after the last frame of the slide.
+    await tester.pump(const Duration(milliseconds: 16));
     final editor = tester.widget<AppFlowyEditor>(find.byType(AppFlowyEditor)).editorState;
     await editor.apply(editor.transaction..insertText(editor.getNodeAtPath([1])!, 0, 'Draft '));
     await tester.pump(const Duration(seconds: 1));

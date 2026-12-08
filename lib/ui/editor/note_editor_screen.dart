@@ -151,12 +151,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       if (mounted && step != _fontStep) setState(() => _fontStep = step);
     });
     _checkedSortChanges = _scope.store.watchCheckedSort().listen((value) => _checkedSort = value);
-    var first = true;
     _stored = _scope.store
         .watchNote(widget.noteId)
         .asyncMap((note) async {
-          if (first) {
-            first = false;
+          if (_note == null) {
             await _openInitialNote(note);
           } else {
             _onStoredNote(note);
@@ -176,7 +174,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     } else {
       if (_entranceReady case final ready?) await ready.future;
       if (!mounted) return;
-      _attach(note);
+      // Skip snapshots superseded while the watch was paused by the entrance.
+      final latest = await _scope.store.note(widget.noteId);
+      if (!mounted || latest == null || !sameEditBase(latest, note)) return;
+      _attach(latest);
     }
     if (!mounted) return;
     if (widget.isNew) {
@@ -219,6 +220,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (draft != null) {
       final revision = passwordRevision(await _scope.store.notePasswordState());
       if (!mounted) return;
+      if (lockRevision != _lockRevision) {
+        _hideLockedEditor(note);
+        return;
+      }
       final sealedUnder = note.lock?[lockRevisionKey];
       if (sameEditBase(draft.base, note) && (sealedUnder == null || sealedUnder == revision)) {
         _key = key;
@@ -231,6 +236,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       if (!await _recoverLockedDraft(ask: ask) || !mounted) return;
       final current = await _scope.store.note(note.id);
       if (!mounted || current == null || !sameEditBase(current, note)) return;
+      // Recovery can verify the password in a new session.
+      if (lockRevision != _lockRevision) {
+        await _openLocked(current);
+        return;
+      }
     }
     _key = key;
     _attach(note, document: document);
@@ -646,10 +656,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       backgroundColor: background,
       resizeToAvoidBottomInset: false,
       body: editor == null && (note?.locked == true || _lockedDraft != null)
-          ? _LockedView(
-              onBack: () => Navigator.of(context).maybePop(),
-              onView: _viewLockedNote,
-            )
+          ? _LockedView(onBack: () => Navigator.of(context).maybePop(), onView: _viewLockedNote)
           : Stack(
               children: [
                   if (editor != null && note != null)

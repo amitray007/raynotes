@@ -8,10 +8,26 @@ import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
+import 'package:raynotes/data/sync_record.dart';
 import 'package:raynotes/sync/sync_engine.dart';
+import 'package:raynotes/ui/editor/editor_toolbar.dart';
 import 'package:raynotes/ui/editor/note_editor_screen.dart';
 import 'package:raynotes/ui/note_actions.dart';
+import 'package:raynotes/ui/widgets/glass.dart';
 import 'package:sembast/sembast_memory.dart';
+
+class _PausingLocker extends NoteLocker {
+  _PausingLocker() : super(iterations: 1);
+
+  Completer<NoteKey?>? nextKey;
+
+  @override
+  Future<NoteKey?> keyFor(Map<String, Object?> envelope) {
+    final pending = nextKey;
+    nextKey = null;
+    return pending?.future ?? super.keyFor(envelope);
+  }
+}
 
 Future<NotesStore> memoryStore(String name) async {
   final db = await newDatabaseFactoryMemory().openDatabase(name);
@@ -28,7 +44,171 @@ Future<void> mountStore(WidgetTester tester, NotesStore store, NoteLocker locker
   await tester.pumpAndSettle();
 }
 
+Future<void> _waitForEditor(WidgetTester tester) async {
+  final editor = find.byType(AppFlowyEditor);
+  for (var frame = 0; frame < 10 && editor.evaluate().isEmpty; frame++) {
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  expect(editor, findsOneWidget);
+}
+
 void main() {
+  testWidgets('an existing note shows chrome during the slide and mounts the current document', (
+    tester,
+  ) async {
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    final (store, base) = (await tester.runAsync(() async {
+      final store = await memoryStore('editor-entrance');
+      final note = await store.createNote(document: noteDocumentFromLines(['Old document']));
+      return (store, note);
+    }))!;
+
+    await mountStore(tester, store, locker);
+    unawaited(openNote(tester.element(find.text('All Notes')), base.id));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final screen = find.byType(NoteEditorScreen);
+    final route = ModalRoute.of(tester.element(screen))!;
+    final editor = find.byType(AppFlowyEditor);
+    expect(route.animation!.status, AnimationStatus.forward);
+    expect(editor, findsNothing);
+    final chrome = tester.widgetList<BarIcon>(
+      find.descendant(of: screen, matching: find.byType(BarIcon)),
+    );
+    expect(chrome.map((icon) => icon.label), containsAll(['Share', 'More']));
+    expect(find.descendant(of: screen, matching: find.byType(IdleToolbar)), findsOneWidget);
+
+    final updatedAt = base.updatedAt + 100;
+    final newer = base.copyWith(
+      document: noteDocumentFromLines(['Current document']),
+      title: 'Current document',
+      plainText: 'Current document',
+      updatedAt: updatedAt,
+      editedAt: updatedAt,
+    );
+    expect(
+      await tester.runAsync(
+        () => store.applyRemote([
+          SyncRecord(
+            key: SyncKey(SyncKind.note, base.id),
+            updatedAt: updatedAt,
+            data: newer.toJson(),
+          ),
+        ]),
+      ),
+      1,
+    );
+    await tester.pump();
+    expect(editor, findsNothing);
+    await tester.pump(route.transitionDuration);
+    expect(route.animation!.isCompleted, isTrue);
+    expect(editor, findsNothing);
+
+    await tester.pumpAndSettle();
+    final state = tester.widget<AppFlowyEditor>(editor).editorState;
+    expect(state.getNodeAtPath([0])!.delta!.toPlainText(), 'Current document');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a sync update supersedes a locked snapshot while its key is loading', (
+    tester,
+  ) async {
+    final locker = _PausingLocker();
+    addTearDown(locker.dispose);
+    final (store, base, key, incoming) = (await tester.runAsync(() async {
+      final store = await memoryStore('editor-opening-locked');
+      await locker.configurePassword(store, 'notes password');
+      final clear = await store.createNote(
+        document: noteDocumentFromLines(['Private note', 'Old body']),
+      );
+      final locked = (await locker.lockNote(store, clear))!;
+      final updatedAt = locked.note.updatedAt + 100;
+      final document = noteDocumentFromLines(['Private note', 'Synced body']);
+      final envelope = {
+        ...await locker.seal(document, locked.key),
+        lockRevisionKey: locked.note.lock![lockRevisionKey],
+      };
+      final incoming = locked.note.copyWith(
+        lock: () => envelope,
+        updatedAt: updatedAt,
+        editedAt: updatedAt,
+      );
+      return (store, locked.note, locked.key, incoming);
+    }))!;
+
+    await mountStore(tester, store, locker);
+    final pending = Completer<NoteKey?>();
+    locker.nextKey = pending;
+    unawaited(openNote(tester.element(find.text('All Notes')), base.id));
+    await tester.pumpAndSettle();
+    expect(locker.nextKey, isNull);
+    expect(find.byType(AppFlowyEditor), findsNothing);
+    expect(
+      await tester.runAsync(
+        () => store.applyRemote([
+          SyncRecord(
+            key: SyncKey(SyncKind.note, base.id),
+            updatedAt: incoming.updatedAt,
+            data: incoming.toJson(),
+          ),
+        ]),
+      ),
+      1,
+    );
+
+    final updatedKey = Completer<NoteKey?>();
+    locker.nextKey = updatedKey;
+    pending.complete(key);
+    await tester.pumpAndSettle();
+    final editorFinder = find.byType(AppFlowyEditor);
+    expect(locker.nextKey, isNull);
+    expect(editorFinder, findsNothing);
+
+    updatedKey.complete(key);
+    await tester.pumpAndSettle();
+    final editor = tester.widget<AppFlowyEditor>(editorFinder).editorState;
+    expect(editor.getNodeAtPath([1])!.delta!.toPlainText(), 'Synced body');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a quick pop saves a new note entered during the slide with auto-save off', (
+    tester,
+  ) async {
+    final (store, placeholder) = (await tester.runAsync(() async {
+      final store = await memoryStore('editor-quick-pop');
+      await store.setAutoSave(false);
+      return (store, await store.createNote());
+    }))!;
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    await mountStore(tester, store, locker);
+
+    unawaited(openNote(tester.element(find.text('All Notes')), placeholder.id, isNew: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    await _waitForEditor(tester);
+    final screen = find.byType(NoteEditorScreen);
+    final route = ModalRoute.of(tester.element(screen))!;
+    final editor = tester.widget<AppFlowyEditor>(find.byType(AppFlowyEditor)).editorState;
+    final title = editor.getNodeAtPath([0])!;
+    await editor.apply(editor.transaction..insertText(title, 0, 'Saved during entry'));
+    await tester.pump();
+
+    expect(route.animation!.status, AnimationStatus.forward);
+    expect((await tester.runAsync(() => store.note(placeholder.id)))!.plainText, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(screen, findsNothing);
+    final saved = (await tester.runAsync(() => store.note(placeholder.id)))!;
+    expect(saved.visible, isTrue);
+    expect(saved.plainText, 'Saved during entry');
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('unlock after remote rotation recovers the dirty draft as a sealed copy', (
     tester,
   ) async {
@@ -53,6 +233,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Private note'));
     await tester.pumpAndSettle();
+    await _waitForEditor(tester);
 
     final editorFinder = find.byType(AppFlowyEditor);
     final editor = tester.widget<AppFlowyEditor>(editorFinder).editorState;
@@ -89,6 +270,8 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('View Note'), findsOneWidget);
+    expect(editorFinder, findsNothing);
+    expect((await tester.runAsync(store.allNotes))!.map((note) => note.id), [original.id]);
     await tester.tap(find.text('View Note'));
     await tester.pumpAndSettle();
     expect(find.text('Enter Password'), findsOneWidget);
@@ -107,6 +290,9 @@ void main() {
       () async => remote.open(recovered.lock!, (await remote.keyFor(recovered.lock!))!),
     ))!;
     expect(readNoteText(clear).plainText, contains('${edit}Original body'));
+    await _waitForEditor(tester);
+    final reopened = tester.widget<AppFlowyEditor>(editorFinder).editorState;
+    expect(reopened.getNodeAtPath([1])!.delta!.toPlainText(), 'New remote body');
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpWidget(const SizedBox.shrink());
   });
