@@ -2,6 +2,7 @@ import 'package:flutter/material.dart' show ThemeMode;
 
 import '../theme/tokens.dart';
 import 'models.dart';
+import 'app_passcode.dart';
 import 'store.dart';
 
 /// The text style a new note starts with ("New Notes Start With" in Notes).
@@ -49,6 +50,17 @@ enum CheckedSort {
   final String label;
 }
 
+enum BackupSchedule {
+  off('Off', null),
+  daily('Daily', Duration(days: 1)),
+  weekly('Weekly', Duration(days: 7));
+
+  const BackupSchedule(this.label, this.interval);
+
+  final String label;
+  final Duration? interval;
+}
+
 extension ThemeModeLabel on ThemeMode {
   String get label => switch (this) {
     ThemeMode.system => 'System',
@@ -61,15 +73,90 @@ const _sortKey = 'pref.sort';
 const _newNoteKey = 'pref.newNoteStyle';
 const _glassStyleKey = 'pref.glassStyle';
 const _reduceTransparencyKey = 'pref.reduceTransparency';
-const _glassGateKey = 'pref.glassGateRan';
+const _adaptiveGlassKey = 'device.adaptiveGlassFrosted';
 const _sortOrderKey = 'pref.sortOrder';
 const _checkedSortKey = 'pref.checkedSort';
+const defaultNoteFontKey = 'pref.noteFont';
+const defaultMathResultsKey = 'pref.mathResults';
+const _backupScheduleKey = 'backup.schedule';
 const _appLockKey = 'pref.appLock';
 const _appLockDelayKey = 'pref.appLockDelay';
 const _themeModeKey = 'pref.themeMode';
 const _accentKey = 'pref.accent';
 
+enum AppLanguage {
+  system,
+  indonesian,
+  malay,
+  german,
+  english,
+  spanish,
+  filipino,
+  french,
+  italian,
+  brazilianPortuguese,
+  finnish,
+  vietnamese,
+  turkish,
+  russian,
+  ukrainian,
+  arabic,
+}
+
+const _languageKey = 'pref.language';
+
+typedef DisplayPreferences = ({
+  ThemeMode mode,
+  AppLanguage language,
+  AccentColor accent,
+  GlassStylePref glass,
+  bool reduceTransparency,
+  bool? adaptiveGlassFrosted,
+});
+
+const DisplayPreferences defaultDisplayPreferences = (
+  mode: ThemeMode.system,
+  language: AppLanguage.english,
+  accent: AccentPreset.yellow,
+  glass: GlassStylePref.glass,
+  reduceTransparency: false,
+  adaptiveGlassFrosted: null,
+);
+
+const _displayKeys = [
+  _languageKey,
+  _themeModeKey,
+  _accentKey,
+  _glassStyleKey,
+  _reduceTransparencyKey,
+  _adaptiveGlassKey,
+];
+
+DisplayPreferences _displayPreferences(Map<String, Object?> values) => (
+  language: _enumFrom(AppLanguage.values, values[_languageKey] as String?, AppLanguage.english),
+  mode: _enumFrom(ThemeMode.values, values[_themeModeKey] as String?, ThemeMode.system),
+  accent: _accentFrom(values[_accentKey]),
+  glass: _glassStyleFrom(values[_glassStyleKey] as String?),
+  reduceTransparency: values[_reduceTransparencyKey] == true,
+  adaptiveGlassFrosted: values[_adaptiveGlassKey] as bool?,
+);
+
 extension Preferences on NotesStore {
+  Future<({DisplayPreferences display, bool? appLock})> startupPreferences({
+    required bool readAppLock,
+  }) async {
+    final values = await readMetaEntries(
+      readAppLock ? [..._displayKeys, _appLockKey] : _displayKeys,
+    );
+    return (
+      display: _displayPreferences(values),
+      appLock: readAppLock ? AppLockCredential(values[_appLockKey]).enabled : null,
+    );
+  }
+
+  Stream<DisplayPreferences> watchDisplayPreferences() =>
+      watchMetaEntries(_displayKeys).map(_displayPreferences).distinct();
+
   Stream<NoteSort> watchSort() => watchMeta<String>(_sortKey).map(_sortFrom);
 
   Future<NoteSort> sort() async => _sortFrom(await readMeta<String>(_sortKey));
@@ -81,6 +168,28 @@ extension Preferences on NotesStore {
           .map((name) => _enumFrom(SortDirection.values, name, SortDirection.natural));
 
   Future<void> setSortOrder(SortDirection order) => writeMeta(_sortOrderKey, order.name);
+
+  Stream<bool> watchAutoSave() =>
+      watchMeta<bool>('pref.autoSave').map((value) => value ?? true).distinct();
+  Future<void> setAutoSave(bool value) => writeMeta('pref.autoSave', value);
+
+  Stream<NoteFont> watchDefaultNoteFont() =>
+      watchMeta<String>(defaultNoteFontKey)
+          .map((value) => _enumFrom(NoteFont.values, value, NoteFont.inter));
+  Future<void> setDefaultNoteFont(NoteFont font) => writeMeta(defaultNoteFontKey, font.name);
+
+  Stream<MathResults> watchDefaultMathResults() =>
+      watchMeta<String>(defaultMathResultsKey)
+          .map((value) => _enumFrom(MathResults.values, value, MathResults.suggest));
+
+  Future<void> setDefaultMathResults(MathResults value) =>
+      writeMeta(defaultMathResultsKey, value.name);
+
+  Stream<BackupSchedule> watchBackupSchedule() =>
+      watchMeta<String>(_backupScheduleKey)
+          .map((value) => _enumFrom(BackupSchedule.values, value, BackupSchedule.off));
+
+  Future<void> setBackupSchedule(BackupSchedule value) => writeMeta(_backupScheduleKey, value.name);
 
   Stream<CheckedSort> watchCheckedSort() =>
       watchMeta<String>(_checkedSortKey)
@@ -94,15 +203,37 @@ extension Preferences on NotesStore {
 
   Future<void> setThemeMode(ThemeMode mode) => writeMeta(_themeModeKey, mode.name);
 
-  Stream<AccentPreset> watchAccent() =>
-      watchMeta<String>(_accentKey)
-          .map((name) => _enumFrom(AccentPreset.values, name, AccentPreset.yellow));
+  Stream<AccentColor> watchAccent() => watchMeta<Object>(_accentKey).map(_accentFrom);
 
   Future<void> setAccent(AccentPreset accent) => writeMeta(_accentKey, accent.name);
 
-  Future<bool> appLock() async => await readMeta<bool>(_appLockKey) ?? false;
+  Future<void> setCustomAccent(int rgb) => writeMeta(_accentKey, rgb & 0xffffff);
 
-  Stream<bool> watchAppLock() => watchMeta<bool>(_appLockKey).map((value) => value ?? false);
+  Stream<int> watchFontStep() =>
+      watchMeta<int>('pref.fontStep')
+          .map((value) => (value ?? defaultFontStep).clamp(0, noteFontScales.length - 1));
+  Future<void> setFontStep(int value) =>
+      writeMeta('pref.fontStep', value.clamp(0, noteFontScales.length - 1));
+
+  Stream<AppLanguage> watchLanguage() =>
+      watchMeta<String>(_languageKey)
+          .map((value) => _enumFrom(AppLanguage.values, value, AppLanguage.english));
+
+  Future<void> setLanguage(AppLanguage language) => writeMeta(_languageKey, language.name);
+
+  Future<AppLockCredential> appLockCredential() async =>
+      AppLockCredential(await readMeta<Object>(_appLockKey));
+
+  Stream<AppLockCredential> watchAppLockCredential() =>
+      watchMeta<Object>(_appLockKey).map(AppLockCredential.new);
+
+  Future<bool> replaceAppLock(AppLockCredential previous, AppLockCredential next) =>
+      replaceMetaIfCurrent(_appLockKey, previous.stored, next.stored);
+
+  Future<bool> appLock() async => (await appLockCredential()).enabled;
+
+  Stream<bool> watchAppLock() =>
+      watchAppLockCredential().map((credential) => credential.enabled).distinct();
 
   Future<void> setAppLock(bool value) => writeMeta(_appLockKey, value);
 
@@ -135,19 +266,30 @@ extension Preferences on NotesStore {
   Stream<GlassStylePref> watchGlassStyle() =>
       watchMeta<String>(_glassStyleKey).map(_glassStyleFrom);
 
-  Future<void> setGlassStyle(GlassStylePref style) => writeMeta(_glassStyleKey, style.name);
+  Future<void> setGlassStyle(GlassStylePref style) async {
+    await writeMeta(_glassStyleKey, style.name);
+    await deleteMeta(_adaptiveGlassKey);
+  }
 
   Future<bool> reduceTransparency() async => await readMeta<bool>(_reduceTransparencyKey) ?? false;
 
   Stream<bool> watchReduceTransparency() =>
       watchMeta<bool>(_reduceTransparencyKey).map((value) => value ?? false);
 
-  Future<void> setReduceTransparency(bool value) => writeMeta(_reduceTransparencyKey, value);
+  Future<void> setReduceTransparency(bool value) async {
+    await writeMeta(_reduceTransparencyKey, value);
+    if (!value) await deleteMeta(_adaptiveGlassKey);
+  }
 
-  /// Whether the slow-device check already ran, so it never runs twice.
-  Future<bool> glassGateRan() async => await readMeta<bool>(_glassGateKey) ?? false;
+  /// The automatic tier is local and independent of Reduce Transparency.
+  Future<bool?> adaptiveGlassFrosted() => readMeta<bool>(_adaptiveGlassKey);
 
-  Future<void> setGlassGateRan() => writeMeta(_glassGateKey, true);
+  Future<void> setAdaptiveGlassFrosted(bool frosted) => writeMeta(_adaptiveGlassKey, frosted);
+}
+
+AccentColor _accentFrom(Object? value) {
+  if (value is int && value >= 0 && value <= 0xffffff) return CustomAccent(value);
+  return AccentPreset.values.asNameMap()[value] ?? AccentPreset.yellow;
 }
 
 GlassStylePref _glassStyleFrom(String? name) =>
@@ -157,3 +299,9 @@ NoteSort _sortFrom(String? name) => NoteSort.values.asNameMap()[name] ?? NoteSor
 
 T _enumFrom<T extends Enum>(List<T> values, String? name, T fallback) =>
     values.asNameMap()[name] ?? fallback;
+
+const noteFontScales = [0.8, 0.87, 0.94, 1.0, 1.1, 1.2, 1.35];
+const defaultFontStep = 3;
+
+double effectiveNoteScale(NoteTextSize size, int step) =>
+    size == NoteTextSize.standard ? noteFontScales[step] : size.scale;

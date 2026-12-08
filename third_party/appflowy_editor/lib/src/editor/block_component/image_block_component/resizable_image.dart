@@ -1,0 +1,239 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter/material.dart';
+import 'package:string_validator/string_validator.dart';
+
+import 'base64_image.dart';
+
+class ResizableImage extends StatefulWidget {
+  const ResizableImage({
+    super.key,
+    required this.alignment,
+    required this.editable,
+    required this.onResize,
+    required this.width,
+    required this.src,
+    this.height,
+  });
+
+  final String src;
+  final double width;
+  final double? height;
+  final Alignment alignment;
+  final bool editable;
+
+  final void Function(double width) onResize;
+
+  @override
+  State<ResizableImage> createState() => _ResizableImageState();
+}
+
+const _kImageBlockComponentMinWidth = 30.0;
+
+class _ResizableImageState extends State<ResizableImage> {
+  late double imageWidth;
+
+  double initialOffset = 0;
+  double moveDistance = 0;
+
+  late ImageProvider _image;
+  late bool _networkImage;
+
+  @visibleForTesting
+  bool onFocus = false;
+
+  @override
+  void initState() {
+    super.initState();
+    imageWidth = widget.width;
+    _readSource();
+  }
+
+  @override
+  void didUpdateWidget(covariant ResizableImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.src != widget.src) _readSource();
+    if (oldWidget.width != widget.width) imageWidth = widget.width;
+  }
+
+  void _readSource() {
+    final src = widget.src;
+    _networkImage = false;
+    if (isBase64(src)) {
+      _image = MemoryImage(dataFromBase64String(src));
+    } else if (isURL(src)) {
+      _networkImage = true;
+      _image = NetworkImage(src);
+    } else {
+      _image = FileImage(File(src));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    return Align(
+      alignment: widget.alignment,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Keep the decode size stable while the resize handle is moving.
+          final displayWidth = min(imageWidth, constraints.maxWidth);
+          final decodeWidth = max(1, (displayWidth * pixelRatio).ceil());
+          return SizedBox(
+            width: max(_kImageBlockComponentMinWidth, imageWidth - moveDistance),
+            height: widget.height,
+            child: MouseRegion(
+              onEnter: (event) => setState(() {
+                onFocus = true;
+              }),
+              onExit: (event) => setState(() {
+                onFocus = false;
+              }),
+              child: _buildResizableImage(context, decodeWidth),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildResizableImage(BuildContext context, int decodeWidth) {
+    final child = Image(
+      image: ResizeImage.resizeIfNeeded(decodeWidth, null, _image),
+      gaplessPlayback: true,
+      loadingBuilder: !_networkImage
+          ? null
+          : (context, child, loadingProgress) {
+              if (loadingProgress == null ||
+                  loadingProgress.cumulativeBytesLoaded == loadingProgress.expectedTotalBytes) {
+                return child;
+              }
+              return _buildLoading(context);
+            },
+      errorBuilder: (context, error, stackTrace) => _buildError(context),
+    );
+
+    return Stack(
+      children: [
+        child,
+        if (widget.editable) ...[
+          _buildEdgeGesture(
+            context,
+            top: 0,
+            left: 5,
+            bottom: 0,
+            width: 5,
+            onUpdate: (distance) {
+              setState(() {
+                moveDistance = distance;
+              });
+            },
+          ),
+          _buildEdgeGesture(
+            context,
+            top: 0,
+            right: 5,
+            bottom: 0,
+            width: 5,
+            onUpdate: (distance) {
+              setState(() {
+                moveDistance = -distance;
+              });
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildLoading(BuildContext context) {
+    return SizedBox(
+      height: 150,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox.fromSize(
+            size: const Size(18, 18),
+            child: const CircularProgressIndicator(),
+          ),
+          SizedBox.fromSize(
+            size: const Size(10, 10),
+          ),
+          Text(AppFlowyEditorL10n.current.loading),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildError(BuildContext context) {
+    return Container(
+      height: 100,
+      width: imageWidth,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.only(top: 8.0, bottom: 8.0),
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.all(Radius.circular(4.0)),
+        border: Border.all(),
+      ),
+      child: Text(AppFlowyEditorL10n.current.imageLoadFailed),
+    );
+  }
+
+  Widget _buildEdgeGesture(
+    BuildContext context, {
+    double? top,
+    double? left,
+    double? right,
+    double? bottom,
+    double? width,
+    void Function(double distance)? onUpdate,
+  }) {
+    return Positioned(
+      top: top,
+      left: left,
+      right: right,
+      bottom: bottom,
+      width: width,
+      child: GestureDetector(
+        onHorizontalDragStart: (details) {
+          initialOffset = details.globalPosition.dx;
+        },
+        onHorizontalDragUpdate: (details) {
+          if (onUpdate != null) {
+            var offset = details.globalPosition.dx - initialOffset;
+            if (widget.alignment == Alignment.center) {
+              offset *= 2.0;
+            }
+            onUpdate(offset);
+          }
+        },
+        onHorizontalDragEnd: (details) {
+          imageWidth = max(_kImageBlockComponentMinWidth, imageWidth - moveDistance);
+          initialOffset = 0;
+          moveDistance = 0;
+
+          widget.onResize(imageWidth);
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.resizeLeftRight,
+          child: onFocus
+              ? Center(
+                  child: Container(
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(5.0),
+                      ),
+                      border: Border.all(color: Colors.white),
+                    ),
+                  ),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+}

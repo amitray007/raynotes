@@ -57,6 +57,10 @@ class NotesColors extends ThemeExtension<NotesColors> {
     highlight: Color(0x66FFD60A),
   );
 
+  Color get previewScrim => groupedBackground.computeLuminance() < 0.1
+      ? const Color(0x99000000)
+      : const Color(0x38000000);
+
   final Color accent;
   final Color groupedBackground;
   final Color cell;
@@ -172,7 +176,19 @@ abstract final class NotesMetrics {
 }
 
 /// The tint choices of Appearance > Accent Color, as iOS system colors.
-enum AccentPreset {
+abstract interface class AccentColor {
+  Color on(Brightness brightness);
+}
+
+class CustomAccent implements AccentColor {
+  const CustomAccent(this.rgb);
+  final int rgb;
+
+  @override
+  Color on(Brightness brightness) => Color(0xff000000 | rgb);
+}
+
+enum AccentPreset implements AccentColor {
   yellow('Yellow', Color(0xFFE0A800), Color(0xFFFFD60A)),
   orange('Orange', Color(0xFFFF9500), Color(0xFFFF9F0A)),
   red('Red', Color(0xFFFF3B30), Color(0xFFFF453A)),
@@ -180,7 +196,9 @@ enum AccentPreset {
   purple('Purple', Color(0xFFAF52DE), Color(0xFFBF5AF2)),
   indigo('Indigo', Color(0xFF5856D6), Color(0xFF5E5CE6)),
   blue('Blue', Color(0xFF007AFF), Color(0xFF0A84FF)),
-  green('Green', Color(0xFF34C759), Color(0xFF30D158));
+  green('Green', Color(0xFF34C759), Color(0xFF30D158)),
+  cyan('Cyan', Color(0xFF32ADE6), Color(0xFF64D2FF)),
+  teal('Teal', Color(0xFF30B0C7), Color(0xFF40C8E0));
 
   const AccentPreset(this.label, this.light, this.dark);
 
@@ -188,10 +206,11 @@ enum AccentPreset {
   final Color light;
   final Color dark;
 
+  @override
   Color on(Brightness brightness) => brightness == Brightness.dark ? dark : light;
 }
 
-ThemeData notesTheme(Brightness brightness, {AccentPreset accent = AccentPreset.yellow}) {
+ThemeData notesTheme(Brightness brightness, {AccentColor accent = AccentPreset.yellow}) {
   final palette = brightness == Brightness.dark ? NotesColors.dark : NotesColors.light;
   final colors = palette.withAccent(accent.on(brightness));
   final base = ThemeData(

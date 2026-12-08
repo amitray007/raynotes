@@ -1,95 +1,218 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/models.dart';
-import '../data/note_content.dart';
+import '../data/note_groups.dart';
+import '../data/store.dart';
 import '../theme/tokens.dart';
 import 'note_actions.dart';
-import 'notes_screen.dart';
-import 'widgets/inset_group.dart';
+import 'widgets/chrome_bar.dart';
+import 'widgets/glass.dart';
 import 'widgets/note_row.dart';
 
-Future<void> openSearch(BuildContext context) => Navigator.of(context).push(
-  PageRouteBuilder<void>(
-    pageBuilder: (_, _, _) => const SearchScreen(),
-    transitionsBuilder: (_, animation, _, child) =>
-        FadeTransition(opacity: animation, child: child),
-    transitionDuration: const Duration(milliseconds: 200),
-  ),
-);
+Future<void> openSearch(BuildContext context) async {
+  final navigator = Navigator.of(context);
+  final route = _SearchOverlay();
+  if (!chromeBar.beginSearch(route)) return;
+  try {
+    final noteId = await navigator.push(route);
+    await route.completed;
+    if (noteId != null && navigator.mounted) {
+      // Dismiss search before entering the editor so it cannot take focus back.
+      openNote(navigator.context, noteId);
+    }
+  } finally {
+    chromeBar.endSearch(route);
+  }
+}
 
-enum _Filter { checklists, photos, pinned, locked }
+class _SearchOverlay extends PopupRoute<String> {
+  // Once the fade settles, Search covers the previous route completely.
+  @override
+  bool get opaque => true;
+
+  @override
+  void dispose() {
+    // A removed navigator can dispose the overlay without popping it.
+    WidgetsBinding.instance.addPostFrameCallback((_) => chromeBar.endSearch(this));
+    super.dispose();
+  }
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 200);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => const SearchScreen();
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => FadeTransition(
+    opacity: animation,
+    child: RepaintBoundary(child: child),
+  );
+}
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
+
+  /// Matches the rendered search summary after a query has been applied.
+  static bool showsQuery(Widget widget, String query) =>
+      widget is _SearchSummary && widget.query == query;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  final _query = TextEditingController();
-  _Filter? _filter;
+  static const _queryDelay = Duration(milliseconds: 120);
+  final _input = TextEditingController();
+  final _focus = FocusNode();
+  final _query = ValueNotifier('');
+  final _scroll = ScrollController();
+  Timer? _debounce;
+  late final _results = _SearchResults(query: _query, scroll: _scroll, onOpen: _close);
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _input.dispose();
+    _focus.dispose();
     _query.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  void _changeQuery(String value) {
+    _debounce?.cancel();
+    final query = value.trim();
+    if (query == _query.value) return;
+    void apply() {
+      _query.value = query;
+      if (_scroll.hasClients && _scroll.offset != 0) _scroll.jumpTo(0);
+    }
+
+    if (query.isEmpty) {
+      apply();
+    } else {
+      _debounce = Timer(_queryDelay, apply);
+    }
+  }
+
+  void _close([String? noteId]) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).pop(noteId);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    final store = AppScope.of(context).store;
-    return Scaffold(
-      backgroundColor: colors.groupedBackground,
-      body: SafeArea(
-        bottom: false,
-        child: Column(
+    final top = math.max(MediaQuery.paddingOf(context).top, 52.0);
+    final bottom =
+        math.max(
+          MediaQuery.viewInsetsOf(context).bottom,
+          MediaQuery.viewPaddingOf(context).bottom,
+        ) +
+        8;
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+      child: Material(
+        color: colors.groupedBackground,
+        child: Stack(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 8, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: CupertinoSearchTextField(
-                      controller: _query,
-                      autofocus: true,
-                      onChanged: (_) => setState(() => _filter = null),
-                      style: NotesText.body.copyWith(color: colors.label),
-                    ),
-                  ),
-                  CupertinoButton(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text('Cancel', style: NotesText.body.copyWith(color: colors.accent)),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: StreamBuilder<List<Note>>(
-                stream: store.watchNotes(),
-                builder: (context, snap) {
-                  final notes = snap.data ?? const <Note>[];
-                  final query = _query.text.trim();
-                  if (query.isEmpty && _filter == null) return _suggestions(context, notes);
-                  final results = _filterNotes(notes, query);
-                  return ListView(
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                    children: [
-                      InsetGroup(
-                        separatorIndent: 20,
-                        header: SectionHeader(title: results.isEmpty ? 'No Results' : 'Notes'),
-                        children: [
-                          for (final note in results)
-                            NoteRow(note: note, onTap: () => openNote(context, note.id)),
-                        ],
+            Positioned.fill(top: top, bottom: bottom + NotesMetrics.barHeight + 8, child: _results),
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: bottom,
+              child: RepaintBoundary(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: NotesMetrics.barHeight,
+                        child: GlassSurface(
+                          showEdge: true,
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: RepaintBoundary(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  // The editable node must inherit the enabled flag on web.
+                                  child: MergeSemantics(
+                                    child: Semantics(
+                                      enabled: true,
+                                      child: CupertinoSearchTextField(
+                                        controller: _input,
+                                        focusNode: _focus,
+                                        autofocus: true,
+                                        placeholder: context.l10n.search,
+                                        decoration: const BoxDecoration(),
+                                        style: NotesText.body.copyWith(color: colors.label),
+                                        placeholderStyle: NotesText.body.copyWith(
+                                          color: colors.secondaryLabel,
+                                        ),
+                                        onChanged: _changeQuery,
+                                        suffixMode: OverlayVisibilityMode.never,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                CupertinoButton(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(44, 44),
+                                  onPressed: () {
+                                    _input.clear();
+                                    _changeQuery('');
+                                    _focus.requestFocus();
+                                  },
+                                  child: Icon(
+                                    CupertinoIcons.xmark_circle_fill,
+                                    color: colors.secondaryLabel,
+                                    size: 18,
+                                    semanticLabel: CupertinoLocalizations.of(context)
+                                        .clearButtonLabel,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ],
-                  );
-                },
+                    ),
+                    const SizedBox(width: 10),
+                    GlassIconButton(
+                      icon: CupertinoIcons.xmark,
+                      label: context.l10n.closeSearch,
+                      showEdge: true,
+                      size: NotesMetrics.barHeight,
+                      onPressed: _close,
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -97,55 +220,169 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
     );
   }
+}
 
-  List<Note> _filterNotes(List<Note> notes, String query) {
-    final needle = query.toLowerCase();
-    return notes.where((note) {
-      if (_filter == _Filter.checklists && !hasChecklist(note.document)) return false;
-      if (_filter == _Filter.photos && firstImage(note.document) == null) return false;
-      if (_filter == _Filter.pinned && !note.pinned) return false;
-      if (_filter == _Filter.locked && !note.locked) return false;
-      return needle.isEmpty || note.plainText.toLowerCase().contains(needle);
-    }).toList()..sort((a, b) => b.editedAt.compareTo(a.editedAt));
+class _SearchResults extends StatefulWidget {
+  const _SearchResults({required this.query, required this.scroll, required this.onOpen});
+
+  final ValueListenable<String> query;
+  final ScrollController scroll;
+  final ValueChanged<String> onOpen;
+
+  @override
+  State<_SearchResults> createState() => _SearchResultsState();
+}
+
+class _SearchResultsState extends State<_SearchResults> {
+  static const _rowCacheLimit = 32;
+  NotesStore? _store;
+  late Stream<List<Note>> _notes;
+  late Stream<Map<String, String>> _folderNames;
+  final _index = <String, ({String plainText, String folded})>{};
+  final _rows = <String, NoteRow>{};
+  List<Note>? _source;
+  List<Note> _matches = const [];
+  String _needle = '';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final store = AppScope.of(context).store;
+    if (store == _store) return;
+    _store = store;
+    _source = null;
+    _index.clear();
+    _rows.clear();
+    _folderNames = store.watchFolders().map((folders) => {for (final f in folders) f.id: f.name});
+    _notes = store.watchNotes().map((notes) {
+      final currentIds = notes.map((note) => note.id).toSet();
+      _index.removeWhere((id, _) => !currentIds.contains(id));
+      _rows.removeWhere((id, _) => !currentIds.contains(id));
+      for (final note in notes) {
+        if (note.locked && _rows[note.id]?.note.locked == false) _rows.remove(note.id);
+        if (note.locked && _index[note.id]?.plainText != note.title) _index.remove(note.id);
+      }
+      return sortNotes(notes, NoteSort.dateEdited);
+    });
   }
 
-  Widget _suggestions(BuildContext context, List<Note> notes) {
-    final tags = notes.expand((n) => n.tags).toSet().toList()..sort();
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      children: [
-        InsetGroup(
-          header: const SectionHeader(title: 'Suggested'),
-          children: [
-            ListRow(
-              title: 'Notes with Checklists',
-              icon: CupertinoIcons.checkmark_circle,
-              onTap: () => setState(() => _filter = _Filter.checklists),
-            ),
-            ListRow(
-              title: 'Notes with Photos',
-              icon: CupertinoIcons.photo,
-              onTap: () => setState(() => _filter = _Filter.photos),
-            ),
-            ListRow(
-              title: 'Pinned Notes',
-              icon: CupertinoIcons.pin,
-              onTap: () => setState(() => _filter = _Filter.pinned),
-            ),
-            ListRow(
-              title: 'Locked Notes',
-              icon: CupertinoIcons.lock,
-              onTap: () => setState(() => _filter = _Filter.locked),
-            ),
-            for (final tag in tags)
-              ListRow(
-                title: '#$tag',
-                icon: CupertinoIcons.number,
-                onTap: () => Navigator.of(context).pushReplacement(notesRoute(TagScope(tag))),
-              ),
-          ],
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: StreamBuilder<Map<String, String>>(
+      stream: _folderNames,
+      builder: (context, folders) => StreamBuilder<List<Note>>(
+        stream: _notes,
+        builder: (context, snapshot) => ValueListenableBuilder(
+          valueListenable: widget.query,
+          builder: (context, query, _) =>
+              _results(query, snapshot.data ?? const [], folders.data ?? const {}),
+        ),
+      ),
+    ),
+  );
+
+  bool _matchesText(Note note, String needle) {
+    final text = note.locked ? note.title : note.plainText;
+    var entry = _index[note.id];
+    if (entry == null || entry.plainText != text) {
+      entry = _index[note.id] = (plainText: text, folded: text.toLowerCase());
+    }
+    return entry.folded.contains(needle);
+  }
+
+  List<Note> _filter(List<Note> notes, String needle) {
+    final sameSource = identical(_source, notes);
+    if (sameSource && needle == _needle) return _matches;
+    final candidates = sameSource && _needle.isNotEmpty && needle.startsWith(_needle)
+        ? _matches
+        : notes;
+    final tag = needle.startsWith('#') ? needle.substring(1) : null;
+    _source = notes;
+    _needle = needle;
+    return _matches = needle.isEmpty
+        ? notes.take(10).toList()
+        : [
+            for (final note in candidates)
+              if (tag != null
+                  ? note.tags.any((value) => value.startsWith(tag))
+                  : _matchesText(note, needle))
+                note,
+          ];
+  }
+
+  Widget _results(String query, List<Note> notes, Map<String, String> folders) {
+    final needle = query.toLowerCase();
+    final results = _filter(notes, needle);
+    return CustomScrollView(
+      controller: widget.scroll,
+      physics: const BouncingScrollPhysics(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: _SearchSummary(query: query, count: results.length),
+        ),
+        NoteSliver(
+          notes: results,
+          rowBuilder: (note) => _row(
+            note,
+            note.folderId == defaultFolderId ? context.l10n.notes : folders[note.folderId],
+            needle,
+          ),
         ),
       ],
+    );
+  }
+
+  NoteRow _row(Note note, String? folderName, String needle) {
+    final title = note.title.isEmpty ? context.l10n.newNote : note.title;
+    final highlighted = title.toLowerCase().contains(needle) ? needle : '';
+    final cached = _rows.remove(note.id);
+    if (cached != null &&
+        identical(cached.note, note) &&
+        cached.folderName == folderName &&
+        cached.highlight == highlighted) {
+      return _rows[note.id] = cached;
+    }
+    if (_rows.length == _rowCacheLimit) _rows.remove(_rows.keys.first);
+    return _rows[note.id] = NoteRow(
+      note: note,
+      folderName: folderName,
+      highlight: highlighted,
+      onTap: () => widget.onOpen(note.id),
+    );
+  }
+}
+
+class _SearchSummary extends StatelessWidget {
+  const _SearchSummary({required this.query, required this.count});
+
+  final String query;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    final title = query.isEmpty
+        ? context.l10n.recentNotes
+        : count == 0
+        ? context.l10n.noResultFound
+        : context.l10n.notes;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 9),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title, style: NotesText.title3.copyWith(color: colors.label)),
+            ),
+          ),
+          if (query.isNotEmpty && count > 0)
+            Text(
+              context.l10n.searchResultCount(count),
+              style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+            ),
+        ],
+      ),
     );
   }
 }

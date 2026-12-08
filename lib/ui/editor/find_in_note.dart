@@ -1,23 +1,36 @@
+import 'dart:async';
+
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
+import '../widgets/action_menu.dart';
+import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
+import 'editor_surface.dart';
 
 /// One hit of Find in Note: [length] characters at [start] of [node].
 typedef FindMatch = ({Node node, int start, int length});
 
-/// Every case-insensitive hit of [query] in the text of [document], in
-/// reading order.
-List<FindMatch> findMatches(Document document, String query) {
+final _wordCharacter = RegExp(r'[\p{L}\p{M}\p{N}\p{Pc}]', unicode: true);
+
+/// Visits literal matches in document order, retaining Dart's UTF-16 offsets.
+List<FindMatch> findMatches(
+  Document document,
+  String query, {
+  bool matchCase = false,
+  bool wholeWords = false,
+}) {
   if (query.isEmpty) return const [];
-  final needle = query.toLowerCase();
+  final pattern = RegExp(RegExp.escape(query), caseSensitive: matchCase, unicode: true);
   final found = <FindMatch>[];
   void visit(Node node) {
-    final text = node.delta?.toPlainText().toLowerCase();
+    final text = node.delta?.toPlainText();
     if (text != null) {
-      for (var at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) {
-        found.add((node: node, start: at, length: needle.length));
+      for (final match in pattern.allMatches(text)) {
+        if (wholeWords && !_atWordEdges(text, match.start, match.end)) continue;
+        found.add((node: node, start: match.start, length: match.end - match.start));
       }
     }
     node.children.forEach(visit);
@@ -26,6 +39,17 @@ List<FindMatch> findMatches(Document document, String query) {
   document.root.children.forEach(visit);
   return found;
 }
+
+bool _atWordEdges(String text, int start, int end) {
+  if (end < text.length && _wordCharacter.matchAsPrefix(text, end) != null) return false;
+  if (start == 0) return true;
+  final previous = text.codeUnitAt(start - 1);
+  final isLowSurrogate = previous >= 0xdc00 && previous <= 0xdfff;
+  final offset = isLowSurrogate && start > 1 ? start - 2 : start - 1;
+  return _wordCharacter.matchAsPrefix(text, offset) == null;
+}
+
+enum _FindOption { matchCase, wholeWords, replace }
 
 /// One transaction that swaps [hits] for [text]. Each hit keeps the formatting
 /// at its start; text outside the hits is untouched. Later hits of a node go
@@ -41,15 +65,33 @@ Transaction replaceMatches(EditorState editor, List<FindMatch> hits, String text
 
 /// The state of a Find in Note session: the matches and the current one.
 class FindController extends ChangeNotifier {
-  FindController(this.editor);
+  FindController(this.editor, {this.scroll});
 
   final EditorState editor;
+  final EditorScrollController? scroll;
   String query = '';
   List<FindMatch> matches = const [];
   int current = 0;
+  bool matchCase = false;
+  bool wholeWords = false;
+  bool _closed = false;
+  bool _replacing = false;
+  Timer? _refreshTimer;
+  final _matchesByNode = Map<Node, List<FindMatch>>.identity();
 
-  String get count =>
-      matches.isEmpty ? (query.isEmpty ? '' : 'No results') : '${current + 1} of ${matches.length}';
+  bool hasMatches(Node node) => _matchesByNode.containsKey(node);
+
+  void setOptions({bool? matchCase, bool? wholeWords}) {
+    this.matchCase = matchCase ?? this.matchCase;
+    this.wholeWords = wholeWords ?? this.wholeWords;
+    _search();
+  }
+
+  String get count => matchCount(englishStrings);
+
+  String matchCount(AppLocalizations strings) => matches.isEmpty
+      ? (query.isEmpty ? '' : strings.noResults)
+      : strings.matchPosition(current + 1, matches.length);
 
   void setQuery(String value) {
     query = value;
@@ -57,40 +99,93 @@ class FindController extends ChangeNotifier {
   }
 
   /// Searches again, for text that changed under the bar.
-  void refresh() => _search(keepCurrent: true);
+  void refresh() {
+    if (query.isEmpty || _replacing) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer(const Duration(milliseconds: 120), _flushRefresh);
+  }
+
+  void _flushRefresh() {
+    if (_refreshTimer == null) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    _search(keepCurrent: true);
+  }
 
   void step(int delta) {
+    _flushRefresh();
     if (matches.isEmpty) return;
+    final previous = matches[current].node;
     current = (current + delta) % matches.length;
-    _redraw(matches);
+    previous.notify();
+    if (!identical(previous, matches[current].node)) matches[current].node.notify();
     notifyListeners();
     _reveal();
   }
 
-  /// Swaps the current match for [text] and moves on to the next one.
+  /// Swaps the current match and advances past the replacement text.
   Future<void> replaceCurrent(String text) async {
-    if (matches.isEmpty) return;
-    final ownHits = query.toLowerCase().allMatches(text.toLowerCase()).length;
-    await editor.apply(replaceMatches(editor, [matches[current]], text));
-    current += ownHits;
-    _search(keepCurrent: true);
+    _flushRefresh();
+    if (matches.isEmpty || _replacing) return;
+    final hit = matches[current];
+    final next = Position(path: hit.node.path, offset: hit.start + text.length);
+    _replacing = true;
+    try {
+      await editor.apply(replaceMatches(editor, [hit], text));
+      _search(next: next);
+    } finally {
+      _replacing = false;
+    }
   }
 
   Future<void> replaceAll(String text) async {
-    if (matches.isEmpty) return;
-    await editor.apply(replaceMatches(editor, matches, text));
-    _search();
+    _flushRefresh();
+    if (matches.isEmpty || _replacing) return;
+    _replacing = true;
+    try {
+      await editor.apply(replaceMatches(editor, matches, text));
+      _search();
+    } finally {
+      _replacing = false;
+    }
   }
 
   void close() {
-    query = '';
-    _search();
+    if (_closed) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    _closed = true;
+    final old = matches;
+    matches = const [];
+    _matchesByNode.clear();
+    _redraw(old);
   }
 
-  void _search({bool keepCurrent = false}) {
+  @override
+  void dispose() {
+    close();
+    super.dispose();
+  }
+
+  void _search({bool keepCurrent = false, Position? next}) {
+    if (_closed) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
     final old = matches;
-    matches = findMatches(editor.document, query);
+    matches = findMatches(editor.document, query, matchCase: matchCase, wholeWords: wholeWords);
     current = keepCurrent && current < matches.length ? current : 0;
+    if (next != null) {
+      final index = matches.indexWhere(
+        (hit) =>
+            hit.node.path > next.path ||
+            (hit.node.path.equals(next.path) && hit.start >= next.offset),
+      );
+      if (index != -1) current = index;
+    }
+    _matchesByNode.clear();
+    for (final match in matches) {
+      (_matchesByNode[match.node] ??= []).add(match);
+    }
     _redraw([...old, ...matches]);
     notifyListeners();
     _reveal();
@@ -105,45 +200,51 @@ class FindController extends ChangeNotifier {
 
   void _reveal() {
     if (matches.isEmpty) return;
-    final context = matches[current].node.key.currentContext;
-    if (context == null) return;
+    final node = matches[current].node;
+    final context = node.key.currentContext;
+    if (context == null) {
+      final list = scroll?.itemScrollController;
+      if (list?.isAttached == true && node.path.isNotEmpty) {
+        list!.scrollTo(
+          index: node.path.first + (editor.showHeader ? 1 : 0),
+          alignment: 0.3,
+          duration: const Duration(milliseconds: 200),
+        );
+      }
+      return;
+    }
     Scrollable.ensureVisible(context, alignment: 0.3, duration: const Duration(milliseconds: 200));
   }
 
   /// Splits [span] so the hits in the run at [offset] get a background.
   InlineSpan highlight(Node node, int offset, TextSpan span, Color all, Color active) {
     final text = span.text;
-    if (text == null || matches.isEmpty) return span;
+    final nodeMatches = _matchesByNode[node];
+    if (text == null || nodeMatches == null) return span;
     final end = offset + text.length;
-    final hits = [
-      for (var i = 0; i < matches.length; i++)
-        if (matches[i].node == node &&
-            matches[i].start < end &&
-            matches[i].start + matches[i].length > offset)
-          (matches[i], i == current),
-    ];
-    if (hits.isEmpty) return span;
     final parts = <TextSpan>[];
     var at = 0;
-    for (final (hit, isCurrent) in hits) {
+    for (final hit in nodeMatches) {
+      if (hit.start >= end) break;
+      if (hit.start + hit.length <= offset) continue;
       final from = (hit.start - offset).clamp(0, text.length);
       final to = (hit.start + hit.length - offset).clamp(0, text.length);
       if (from > at) parts.add(TextSpan(text: text.substring(at, from)));
       parts.add(
         TextSpan(
           text: text.substring(from, to),
-          style: TextStyle(backgroundColor: isCurrent ? active : all),
+          style: TextStyle(backgroundColor: hit == matches[current] ? active : all),
         ),
       );
       at = to;
     }
+    if (parts.isEmpty) return span;
     if (at < text.length) parts.add(TextSpan(text: text.substring(at)));
     return TextSpan(style: span.style, recognizer: span.recognizer, children: parts);
   }
 }
 
-/// The glass capsule under the top bar: the search field, "2 of 5", previous,
-/// next and Done.
+/// The close button, search field and match controls above the keyboard.
 class FindBar extends StatefulWidget {
   const FindBar({super.key, required this.controller, required this.onDone, this.readOnly = false});
 
@@ -173,58 +274,115 @@ class _FindBarState extends State<FindBar> {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final controller = widget.controller;
-    return GlassSurface(
-      padding: const EdgeInsets.only(left: 14, right: 6),
-      child: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(height: NotesMetrics.barHeight, child: _findRow(colors, controller)),
-            if (_replacing && !widget.readOnly)
-              SizedBox(height: NotesMetrics.barHeight, child: _replaceRow(colors, controller)),
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: NotesMetrics.barHeight,
+            child: Row(
+              children: [
+                EditorSurface(
+                  child: BarIcon(
+                    icon: NotesIcons.close,
+                    label: context.l10n.closeFind,
+                    onPressed: widget.onDone,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: EditorSurface(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: _findRow(colors, controller),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                EditorSurface(
+                  child: Row(
+                    children: [
+                      BarIcon(
+                        icon: CupertinoIcons.chevron_up,
+                        label: context.l10n.previousMatch,
+                        onPressed: controller.matches.isEmpty ? null : () => controller.step(-1),
+                      ),
+                      BarIcon(
+                        icon: CupertinoIcons.chevron_down,
+                        label: context.l10n.nextMatch,
+                        onPressed: controller.matches.isEmpty ? null : () => controller.step(1),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_replacing && !widget.readOnly) ...[
+            const SizedBox(height: 6),
+            EditorSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: SizedBox(
+                height: NotesMetrics.barHeight,
+                child: _replaceRow(colors, controller),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
 
   Widget _findRow(NotesColors colors, FindController controller) => Row(
     children: [
-      Icon(CupertinoIcons.search, size: 18, color: colors.secondaryLabel),
-      const SizedBox(width: 8),
+      ActionMenu<_FindOption>(
+        border: editorOverlayBorder(context),
+        surfaceColor: editorOverlayColor(context),
+        actions: [
+          MenuAction(_FindOption.matchCase, context.l10n.matchCase, checked: controller.matchCase),
+          MenuAction(
+            _FindOption.wholeWords,
+            context.l10n.wholeWords,
+            checked: controller.wholeWords,
+          ),
+          if (!widget.readOnly)
+            MenuAction(
+              _FindOption.replace,
+              _replacing ? context.l10n.hideReplace : context.l10n.replace,
+              dividerBefore: true,
+            ),
+        ],
+        onSelected: (option) => switch (option) {
+          _FindOption.matchCase => controller.setOptions(matchCase: !controller.matchCase),
+          _FindOption.wholeWords => controller.setOptions(wholeWords: !controller.wholeWords),
+          _FindOption.replace => setState(() => _replacing = !_replacing),
+        },
+        builder: (context, open) =>
+            BarIcon(icon: CupertinoIcons.search, label: context.l10n.findOptions, onPressed: open),
+      ),
       Expanded(
+        flex: 2,
         child: CupertinoTextField.borderless(
           controller: _field,
           autofocus: true,
           padding: EdgeInsets.zero,
-          placeholder: 'Find in Note',
+          placeholder: context.l10n.findInNote,
           style: NotesText.body.copyWith(color: colors.label),
           placeholderStyle: NotesText.body.copyWith(color: colors.tertiaryLabel),
           cursorColor: colors.accent,
           textInputAction: TextInputAction.search,
           onChanged: controller.setQuery,
+          onTapOutside: (_) {},
           onSubmitted: (_) => controller.step(1),
         ),
       ),
-      Text(controller.count, style: NotesText.footnote.copyWith(color: colors.secondaryLabel)),
-      BarIcon(
-        icon: CupertinoIcons.chevron_up,
-        label: 'Previous Match',
-        onPressed: controller.matches.isEmpty ? null : () => controller.step(-1),
-      ),
-      BarIcon(
-        icon: CupertinoIcons.chevron_down,
-        label: 'Next Match',
-        onPressed: controller.matches.isEmpty ? null : () => controller.step(1),
-      ),
-      if (!widget.readOnly)
-        BarIcon(
-          icon: CupertinoIcons.arrow_right_arrow_left,
-          label: _replacing ? 'Hide Replace' : 'Replace',
-          onPressed: () => setState(() => _replacing = !_replacing),
+      Flexible(
+        child: Text(
+          controller.matchCount(context.l10n),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
         ),
-      GlassTextButton(label: 'Done', onPressed: widget.onDone),
+      ),
     ],
   );
 
@@ -238,19 +396,21 @@ class _FindBarState extends State<FindBar> {
           child: CupertinoTextField.borderless(
             controller: _replacement,
             padding: EdgeInsets.zero,
-            placeholder: 'Replace With',
+            placeholder: context.l10n.replaceWith,
             style: NotesText.body.copyWith(color: colors.label),
             placeholderStyle: NotesText.body.copyWith(color: colors.tertiaryLabel),
             cursorColor: colors.accent,
+            onTapOutside: (_) {},
             onSubmitted: (_) => controller.replaceCurrent(_replacement.text),
           ),
         ),
         _TextAction(
-          label: 'Replace',
+          label: context.l10n.replace,
           onPressed: enabled ? () => controller.replaceCurrent(_replacement.text) : null,
         ),
         _TextAction(
-          label: 'All',
+          label: context.l10n.all,
+          semanticLabel: context.l10n.replaceAll,
           onPressed: enabled ? () => controller.replaceAll(_replacement.text) : null,
         ),
       ],
@@ -260,7 +420,9 @@ class _FindBarState extends State<FindBar> {
 
 /// A plain accent-colored text button inside the glass bar.
 class _TextAction extends StatelessWidget {
-  const _TextAction({required this.label, required this.onPressed});
+  const _TextAction({required this.label, required this.onPressed, this.semanticLabel});
+
+  final String? semanticLabel;
 
   final String label;
   final VoidCallback? onPressed;
@@ -270,7 +432,7 @@ class _TextAction extends StatelessWidget {
     final colors = NotesColors.of(context);
     return Semantics(
       button: true,
-      label: label == 'All' ? 'Replace All' : label,
+      label: semanticLabel ?? label,
       child: PressScale(
         onPressed: onPressed,
         child: Padding(

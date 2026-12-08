@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:flutter/services.dart';
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../data/note_content.dart';
@@ -12,6 +13,7 @@ import 'editor/markdown.dart';
 import 'editor/note_editor_screen.dart';
 import '../theme/tokens.dart';
 import 'lock_ui.dart';
+import 'folder_move.dart';
 import 'note_sharing.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
@@ -39,16 +41,8 @@ Future<void> moveNoteToFolder(BuildContext context, Note note) =>
 /// Asks for a folder and moves [notes] there. Returns whether they moved.
 Future<bool> moveNotesToFolder(BuildContext context, List<Note> notes) async {
   final scope = AppScope.of(context);
-  final folders = await scope.store.folders();
-  if (!context.mounted) return false;
-  final target = await showActionMenu<String>(
-    context,
-    title: 'Move to Folder',
-    actions: [
-      for (final f in folders)
-        MenuAction(f.id, f.name, checked: notes.every((n) => n.folderId == f.id)),
-    ],
-  );
+  if (notes.isEmpty) return false;
+  final target = await chooseNoteDestination(context, notes);
   if (target == null) return false;
   for (final note in notes.where((n) => n.folderId != target)) {
     await scope.store.moveNote(note.id, target);
@@ -71,7 +65,7 @@ Future<void> trashNote(BuildContext context, Note note) async {
 
 Future<void> copyNoteAsMarkdown(BuildContext context, Note note) async {
   await Clipboard.setData(ClipboardData(text: noteToMarkdown(note.document)));
-  if (context.mounted) showToast(context, 'Copied as Markdown');
+  if (context.mounted) showToast(context, context.l10n.copiedAsMarkdown);
 }
 
 Future<void> duplicateNote(BuildContext context, Note note) async {
@@ -80,113 +74,183 @@ Future<void> duplicateNote(BuildContext context, Note note) async {
   scope.sync.noteLocalChange();
 }
 
-/// Locks a note from a list: asks for the notes password when the session has none.
+/// Locks a note from a list using the same password flow as bulk lock.
 Future<void> lockNote(BuildContext context, Note note) async {
+  try {
+    await lockNotes(context, [note]);
+  } catch (_) {
+    if (context.mounted) await showNotice(context, title: context.l10n.couldntLockNote);
+  }
+}
+
+/// Locks the selected notes, prompting for the notes password once.
+Future<bool> lockNotes(BuildContext context, List<Note> notes) async {
   final scope = AppScope.of(context);
-  if (!await ensureNotesPassword(context)) return;
-  final key = await scope.locker.newKey();
-  final envelope = await scope.locker.seal(note.document, key);
-  await scope.store.saveLocked(note.id, envelope, note.title, edited: false);
-  scope.sync.noteLocalChange();
-  if (context.mounted) showToast(context, 'Note Locked');
+  final ids = [
+    for (final note in notes)
+      if (!note.locked) note.id,
+  ];
+  if (ids.isEmpty) return false;
+  if (!await ensureNotesPassword(context) || !context.mounted) return false;
+
+  var count = 0;
+  for (final id in ids) {
+    final note = await scope.store.note(id);
+    if (note == null || !note.visible || note.locked) continue;
+    final saved = await scope.locker.lockNote(scope.store, note, edited: false);
+    if (saved == null) throw StateError('Note or password changed while locking');
+    scope.sync.noteLocalChange();
+    count++;
+  }
+  if (count == 0) return false;
+  if (context.mounted) showToast(context, context.l10n.lockedNotes(count));
+  return true;
 }
 
 /// Removes the lock of a note from a list, asking for the password when needed.
 Future<void> unlockNote(BuildContext context, Note note) async {
   final scope = AppScope.of(context);
-  var key = await scope.locker.keyFor(note.lock!);
-  if (key == null) {
+  final envelope = note.lock!;
+  var key = await scope.locker.keyFor(envelope);
+  var document = key == null ? null : await scope.locker.open(envelope, key);
+  if (document == null) {
     if (!context.mounted) return;
     final password = await askNotesPassword(context);
-    if (password == null) return;
-    key = await scope.locker.unlock(note.lock!, password);
-    if (key == null) {
+    if (password == null || !context.mounted) return;
+    key = await scope.locker.unlock(envelope, password, store: scope.store);
+    document = key == null ? null : await scope.locker.open(envelope, key);
+    if (document == null) {
       if (context.mounted) await showWrongPassword(context);
       return;
     }
   }
-  final document = await scope.locker.open(note.lock!, key);
-  if (document == null) return;
-  await scope.store.removeLock(note.id, document, edited: false);
+  final saved = await scope.store.removeLock(note.id, document, edited: false, expected: note);
+  if (saved == null) {
+    if (context.mounted) {
+      await showNotice(context, title: context.l10n.noteChanged, message: context.l10n.tryAgain);
+    }
+    return;
+  }
   scope.sync.noteLocalChange();
+}
+
+Future<void> _syncLockedCopy(BuildContext context, Note note) async {
+  final scope = AppScope.of(context);
+  if (!await ensureNotesPassword(context) || !context.mounted) return;
+  final copy = await scope.locker.syncLockedCopy(scope.store, note);
+  if (copy == null) {
+    if (context.mounted) await showNotice(context, title: context.l10n.couldntCreateLockedCopy);
+    return;
+  }
+  scope.sync.noteLocalChange();
+  if (context.mounted) showToast(context, context.l10n.lockedCopyQueuedForSync);
 }
 
 /// The long-press menu of a note: a row of Share, Move and Delete, then the rest.
 List<Widget> noteMenuActions(BuildContext context, Note note) => [
   _IconActionRow(
     items: [
-      (icon: NotesIcons.share, label: 'Share', onTap: () => shareNote(context, note)),
-      (icon: NotesIcons.move, label: 'Move', onTap: () => moveNoteToFolder(context, note)),
-      (icon: NotesIcons.trash, label: 'Delete', onTap: () => trashNote(context, note)),
+      (icon: NotesIcons.share, label: context.l10n.share, onTap: () => shareNote(context, note)),
+      (
+        icon: NotesIcons.move,
+        label: context.l10n.move,
+        onTap: () => moveNoteToFolder(context, note),
+      ),
+      (icon: NotesIcons.trash, label: context.l10n.delete, onTap: () => trashNote(context, note)),
     ],
   ),
   lg.GlassContextMenuAction(
     icon: Icon(note.pinned ? NotesIcons.pinSlash : NotesIcons.pin),
     onPressed: () => togglePin(context, note),
-    child: Text(note.pinned ? 'Unpin Note' : 'Pin Note'),
+    child: Text(note.pinned ? context.l10n.unpinNote : context.l10n.pinNote),
   ),
   lg.GlassContextMenuAction(
     icon: Icon(note.locked ? CupertinoIcons.lock_open : CupertinoIcons.lock),
     onPressed: () => note.locked ? unlockNote(context, note) : lockNote(context, note),
-    child: Text(note.locked ? 'Remove Lock' : 'Lock Note'),
+    child: Text(note.locked ? context.l10n.removeLock : context.l10n.lockNote),
   ),
+  if (isLocalSyncCopy(note.id))
+    lg.GlassContextMenuAction(
+      icon: const Icon(CupertinoIcons.lock),
+      onPressed: () => _syncLockedCopy(context, note),
+      child: Text(context.l10n.syncALockedCopy),
+    ),
   lg.GlassContextMenuAction(
     icon: const Icon(CupertinoIcons.doc_on_doc),
     onPressed: () => duplicateNote(context, note),
-    child: const Text('Duplicate Note'),
+    child: Text(context.l10n.duplicateNote),
   ),
 ];
 
 typedef _IconAction = ({IconData icon, String label, VoidCallback onTap});
 
 /// Icon buttons with captions side by side in a context menu. Delete shows red.
-class _IconActionRow extends StatelessWidget {
+class _IconActionRow extends StatelessWidget implements PreferredSizeWidget {
   const _IconActionRow({required this.items});
 
   final List<_IconAction> items;
+
+  static const _tileHeight = 77.0;
+  static const _separatorHeight = 8.0;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(_tileHeight + _separatorHeight);
 
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     return Material(
       type: MaterialType.transparency,
-      child: SizedBox(
-        height: 64,
-        child: Row(
-          children: [
-            for (final item in items)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  label: item.label,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      Navigator.of(context, rootNavigator: true).pop();
-                      item.onTap();
-                    },
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          item.icon,
-                          size: 22,
-                          color: item.label == 'Delete' ? colors.destructive : colors.label,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: _tileHeight,
+            child: Row(
+              children: [
+                for (final item in items)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: item.label,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          Navigator.of(context, rootNavigator: true).pop();
+                          item.onTap();
+                        },
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              item.icon,
+                              size: 22,
+                              color: item.icon == NotesIcons.trash
+                                  ? colors.destructive
+                                  : colors.label,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              item.label,
+                              style: NotesText.caption.copyWith(
+                                color: item.icon == NotesIcons.trash
+                                    ? colors.destructive
+                                    : colors.label,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          item.label,
-                          style: NotesText.caption.copyWith(
-                            color: item.label == 'Delete' ? colors.destructive : colors.label,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-          ],
-        ),
+              ],
+            ),
+          ),
+          lg.GlassMenuDivider(
+            height: _separatorHeight,
+            color: colors.label.withValues(alpha: 0.08),
+          ),
+        ],
       ),
     );
   }

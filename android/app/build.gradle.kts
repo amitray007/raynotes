@@ -38,6 +38,8 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
         }
     }

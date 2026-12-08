@@ -1,7 +1,7 @@
 name: raynotes
 description: "Notes app for Android and web"
 publish_to: 'none'
-version: 0.3.0+3
+version: 0.4.0+4
 
 environment:
   sdk: ^3.14.2
@@ -9,15 +9,16 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  characters: ^1.4.1
   cupertino_icons: ^1.0.8
   cryptography: ^2.9.0
   cryptography_flutter: ^2.3.4
-  # 6.2.0 on pub.dev does not compile on Flutter 3.50 (missing TextInputClient.onFocusReceived).
   appflowy_editor:
-    git:
-      url: https://github.com/AppFlowy-IO/appflowy-editor.git
-      ref: cabdd2819d5796787c2a808e6f2161e21251d8fd
+    path: third_party/appflowy_editor
   flutter_slidable: ^5.2.0
+  html: ^0.15.7
   http: ^1.6.0
   image_picker: ^1.2.4
   intl: ^0.20.3
@@ -25,12 +26,22 @@ dependencies:
   sembast: ^3.10.1
   sembast_web: ^2.4.7
   share_plus: ^12.0.2
+  web: ^1.1.1
   uuid: ^4.6.0
   liquid_glass_widgets: ^1.25.3
   package_info_plus: ^9.0.1
   file_picker: ^10.3.10
+  open_filex: ^5.0.0
+  record: ^7.2.0
+  google_mlkit_document_scanner: ^0.7.2
   local_auth: ^3.0.2
+  flutter_secure_storage: ^10.3.4
   pdf: ^3.13.1
+  webcrypto: ^0.6.0
+
+dependency_overrides:
+  liquid_glass_widgets:
+    path: third_party/liquid_glass_widgets
 
 dev_dependencies:
   flutter_test:
@@ -38,6 +49,7 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
 flutter:
+  generate: true
   uses-material-design: true
   assets:
     - assets/icon.png

@@ -45,9 +45,16 @@ themselves.
 
 ## Install
 
-Each `v*` tag builds a signed APK and a web build and attaches them to a
-[GitHub release](https://github.com/amitray007/raynotes/releases). Download the APK on the phone
-and open it to install. A later release installs over it and keeps the notes.
+Open the [latest release](https://github.com/amitray007/raynotes/releases/latest) on your Android phone.
+Choose the signed APK for your device and open it to install.
+
+| Device | APK file ending |
+| --- | --- |
+| 64-bit ARM (most phones) | `-arm64-v8a.apk` |
+| 32-bit ARM | `-armeabi-v7a.apk` |
+| Other or unknown | `raynotes-v<version>.apk` (universal) |
+
+Installing a later release keeps your notes. The same release includes the web app as a ZIP.
 
 To cut a release, set `version` in `pubspec.yaml`, merge it, then push a tag such as `v0.1.0`.
 The release workflow signs with the key in the `RAYNOTES_KEYSTORE_BASE64` and
@@ -77,6 +84,21 @@ folder. The newer edit of a note wins. To set it up:
 
 Set `ALLOWED_ORIGINS` in `worker/wrangler.toml` to the web app's address to stop other sites
 from calling the Worker from a browser. The token guards every request either way.
+
+Update the Worker before releasing an app that uses sync protocol 3. Password rotation stages
+encrypted notes in R2 before it commits the new password. Keep a protocol 3 Worker in place
+after the first rotation so it can read any committed notes still waiting to be copied into
+their regular records.
+
+See the [Worker guide](worker/README.md) for the post-deploy R2 scrub and recovery from a v0.3.0
+lock conflict.
+
+### Device-only drafts
+
+Raynotes uses Android Keystore-backed storage for the key to local recovery drafts.
+On HTTPS or localhost, the web app keeps the key in the browser for that origin. Scripts with
+access to that origin or the full browser profile can access the key. Recover these drafts in
+Note Lock before exporting or making a scheduled backup.
 
 ## Reference
 

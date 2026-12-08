@@ -3,9 +3,10 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 
+import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/store.dart';
-import 'editor/markdown_import.dart';
+import 'editor/markdown_import.dart' deferred as markdown;
 import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
 
@@ -23,20 +24,26 @@ Future<void> importMarkdownFiles(BuildContext context, {String? folderId}) async
     );
   } catch (_) {
     if (context.mounted) {
-      await showNotice(context, title: 'Couldn’t Open', message: 'The file picker did not open.');
+      await showNotice(context, title: context.l10n.couldntOpenFilePicker);
     }
     return;
   }
   final files = picked?.files.where((f) => f.bytes != null) ?? const <PlatformFile>[];
+  if (files.isEmpty) return;
+  try {
+    await markdown.loadLibrary();
+  } catch (_) {
+    if (context.mounted) showToast(context, context.l10n.couldntLoadMarkdownImport);
+    return;
+  }
   for (final file in files) {
     final text = utf8.decode(file.bytes!, allowMalformed: true);
     await scope.store.createNote(
       folderId: folderId ?? defaultFolderId,
-      document: markdownToNote(text),
+      document: markdown.markdownToNote(text),
     );
   }
-  if (files.isEmpty) return;
   scope.sync.noteLocalChange();
   if (!context.mounted) return;
-  showToast(context, files.length == 1 ? 'Note Imported' : '${files.length} Notes Imported');
+  showToast(context, context.l10n.importedNotes(files.length));
 }

@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
+import 'l10n/delegates.dart';
+import 'l10n/strings.dart';
+import 'platform/android_entries.dart';
 import 'sync/sync_engine.dart';
 import 'theme/tokens.dart';
 import 'ui/app_lock.dart';
@@ -14,6 +18,8 @@ import 'ui/widgets/chrome_bar.dart';
 import 'ui/shortcuts.dart';
 
 final _navigator = GlobalKey<NavigatorState>();
+
+NavigatorState? get raynotesNavigator => _navigator.currentState;
 
 /// Gives every screen the store and the sync engine.
 class AppScope extends InheritedWidget {
@@ -37,44 +43,133 @@ class AppScope extends InheritedWidget {
       store != oldWidget.store || sync != oldWidget.sync || locker != oldWidget.locker;
 }
 
-class RaynotesApp extends StatelessWidget {
-  const RaynotesApp({super.key, required this.store, required this.sync, required this.locker});
+class RaynotesApp extends StatefulWidget {
+  const RaynotesApp({
+    super.key,
+    required this.store,
+    required this.sync,
+    required this.locker,
+    this.androidEntries = false,
+    this.initialDisplay = defaultDisplayPreferences,
+    this.initialAppLock,
+    this.initialLanguageName,
+  });
 
+  /// Share targets, the Quick Note tile and widgets route into the app.
+  final bool androidEntries;
+  final DisplayPreferences initialDisplay;
+  final bool? initialAppLock;
+  final String? initialLanguageName;
   final NotesStore store;
   final SyncEngine sync;
   final NoteLocker locker;
 
   @override
+  State<RaynotesApp> createState() => _RaynotesAppState();
+}
+
+class _RaynotesAppState extends State<RaynotesApp> {
+  late var _display = _watchDisplay();
+  late var _language = _watchLanguage();
+
+  Stream<String> _watchLanguage() {
+    final store = widget.store;
+    return Stream<void>.fromFuture(WidgetsBinding.instance.endOfFrame)
+        .asyncExpand((_) => store.watchLanguageName());
+  }
+
+  Stream<DisplayPreferences> _watchDisplay() {
+    final store = widget.store;
+    final initial = widget.initialDisplay;
+    return Stream<void>.fromFuture(WidgetsBinding.instance.endOfFrame).asyncExpand(
+      (_) => store
+          .watchDisplayPreferences()
+          .skipWhile((settings) => _sameAppearance(initial, settings))
+          .distinct(_sameAppearance),
+    );
+  }
+
+  // GlassGate already applied the tier before saving it. A tier write alone
+  // need not rebuild the MaterialApp and every route above the gate.
+  static bool _sameAppearance(DisplayPreferences a, DisplayPreferences b) =>
+      a.mode == b.mode &&
+      a.accent.on(Brightness.light) == b.accent.on(Brightness.light) &&
+      a.accent.on(Brightness.dark) == b.accent.on(Brightness.dark) &&
+      a.glass == b.glass &&
+      a.reduceTransparency == b.reduceTransparency;
+
+  @override
+  void didUpdateWidget(RaynotesApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.store != oldWidget.store || widget.initialDisplay != oldWidget.initialDisplay) {
+      _display = _watchDisplay();
+    }
+    if (widget.store != oldWidget.store) _language = _watchLanguage();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final store = widget.store;
     return AppScope(
       store: store,
-      sync: sync,
-      locker: locker,
-      child: StreamBuilder<ThemeMode>(
-        stream: store.watchThemeMode(),
-        builder: (context, mode) => StreamBuilder<AccentPreset>(
-          stream: store.watchAccent(),
-          builder: (context, accent) {
-            final preset = accent.data ?? AccentPreset.yellow;
-            return MaterialApp(
-              title: 'Raynotes',
+      sync: widget.sync,
+      locker: widget.locker,
+      child: StreamBuilder<DisplayPreferences>(
+        stream: _display,
+        initialData: widget.initialDisplay,
+        builder: (context, snapshot) {
+          final settings = snapshot.data ?? widget.initialDisplay;
+          final glass = settings.glass != GlassStylePref.classic;
+          final theme = notesTheme(Brightness.light, accent: settings.accent);
+          final darkTheme = notesTheme(Brightness.dark, accent: settings.accent);
+          return StreamBuilder<String>(
+            stream: _language,
+            initialData: widget.initialLanguageName ?? settings.language.name,
+            builder: (context, language) => MaterialApp(
+              onGenerateTitle: (context) => context.l10n.appName,
+              locale: language.requireData.appLocale,
+              localizationsDelegates: localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
               debugShowCheckedModeBanner: false,
-              theme: notesTheme(Brightness.light, accent: preset),
-              darkTheme: notesTheme(Brightness.dark, accent: preset),
-              themeMode: mode.data ?? ThemeMode.system,
+              theme: theme,
+              darkTheme: darkTheme,
+              themeMode: settings.mode,
               navigatorKey: _navigator,
               navigatorObservers: [chromeBar],
               builder: (context, child) => AnnotatedRegion(
                 value: _systemBars(Theme.of(context).brightness),
-                child: _GlassTheming(
-                  store: store,
-                  child: AppLockGate(
-                    store: store,
+                child: LiquidGlassWidgets.wrap(
+                  adaptiveQuality: true,
+                  adaptiveConfig: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                      ? const GlassAdaptiveScopeConfig(initialQuality: GlassQuality.standard)
+                      : null,
+                  respectSystemAccessibility: true,
+                  brightnessResolver: Theme.maybeBrightnessOf,
+                  theme: _tinted(
+                    glass ? const GlassThemeData.ios27() : const GlassThemeData.classic(),
+                    NotesColors.of(context).accent,
+                  ),
+                  child: GlassAccessibilityScope(
+                    reduceTransparency: settings.reduceTransparency ? true : null,
                     child: GlassGate(
-                      store: store,
-                      child: AppShortcuts(
-                        navigator: _navigator,
-                        child: ChromeBarHost(navigator: _navigator, child: child!),
+                      adaptive: glass,
+                      frosted: settings.adaptiveGlassFrosted,
+                      onDecision: store.setAdaptiveGlassFrosted,
+                      child: AppLockGate(
+                        store: store,
+                        initiallyEnabled: widget.initialAppLock,
+                        wrapChild: widget.androidEntries
+                            ? (locked, child) => AndroidEntries(
+                                locked: locked,
+                                navigator: _navigator,
+                                store: store,
+                                child: child,
+                              )
+                            : null,
+                        child: AppShortcuts(
+                          navigator: _navigator,
+                          child: ChromeBarHost(navigator: _navigator, child: child!),
+                        ),
                       ),
                     ),
                   ),
@@ -85,42 +180,9 @@ class RaynotesApp extends StatelessWidget {
                 settings: const RouteSettings(name: '/', arguments: ChromeBarSpec()),
                 builder: (_) => const FoldersScreen(),
               ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-/// Applies the glass look and Reduce Transparency preferences to every glass widget below.
-class _GlassTheming extends StatelessWidget {
-  const _GlassTheming({required this.store, required this.child});
-
-  final NotesStore store;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<GlassStylePref>(
-      stream: store.watchGlassStyle(),
-      builder: (context, style) => StreamBuilder<bool>(
-        stream: store.watchReduceTransparency(),
-        builder: (context, reduce) => LiquidGlassWidgets.wrap(
-          adaptiveQuality: true,
-          respectSystemAccessibility: true,
-          brightnessResolver: Theme.maybeBrightnessOf,
-          theme: _tinted(
-            style.data == GlassStylePref.classic
-                ? const GlassThemeData.classic()
-                : const GlassThemeData.ios27(),
-            NotesColors.of(context).accent,
-          ),
-          child: GlassAccessibilityScope(
-            reduceTransparency: reduce.data == true ? true : null,
-            child: child,
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

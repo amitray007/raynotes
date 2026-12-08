@@ -1,0 +1,41 @@
+# Raynotes sync Worker
+
+See the [sync setup](../README.md#sync) for deployment and app configuration.
+
+## Remove old locked-note bodies from R2
+
+Switch all traffic to this Worker version and let requests from the previous version finish.
+Run the following in Bash with `SYNC_URL` set to the deployed Worker address and
+`SYNC_TOKEN` set to its bearer token. The command requires `curl` and `jq`.
+
+```bash
+(
+  set -euo pipefail
+  cursor=''
+  while :; do
+    page=$(curl --fail-with-body --silent --show-error --retry 4 \
+      --get --request POST \
+      --header @- \
+      --data-urlencode "cursor=$cursor" \
+      "${SYNC_URL%/}/v3/maintenance/scrub-locked" <<<"Authorization: Bearer ${SYNC_TOKEN}")
+    jq -e 'select(has("cursor"))' <<<"$page"
+    cursor=$(jq -r '.cursor // empty' <<<"$page")
+    [[ -n "$cursor" ]] || break
+  done
+)
+```
+
+The last page returns `"cursor": null`. The sweep replaces any old clear note body with
+the locked title and keeps the encrypted content and sync revision. It also removes
+abandoned legacy batch objects after settling any active batch. Run the command again
+from the start if it stops or if a prior Worker still had writes in flight.
+
+## Recover from a lock conflict on Raynotes v0.3.0
+
+If Sync reports `Sync server error 409.`, update the app in place on the affected device
+to a release that supports sync protocol 3. Keep the local app data, the Worker address,
+and the token. On web, load the updated app at the same origin and keep its site data.
+
+Run **Sync Now**. The updated client uploads the other queued changes and keeps conflicting
+local changes on the device. Check **Note Lock → Recover Locked Notes** for sealed drafts
+and check the notes list for local copies of rejected clear edits.

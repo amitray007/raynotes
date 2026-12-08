@@ -3,6 +3,11 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../theme/tokens.dart';
 
+const overlayGlassQuality = lg.GlassQuality.standard;
+
+Color? opaqueOverlayColor(BuildContext context) =>
+    lg.GlassAccessibilityData.of(context).reduceTransparency ? NotesColors.of(context).cell : null;
+
 /// A Liquid Glass surface for floating chrome: bars, panels and button wells.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
@@ -10,19 +15,19 @@ class GlassSurface extends StatelessWidget {
     required this.child,
     this.radius = NotesMetrics.barRadius,
     this.padding = EdgeInsets.zero,
+    this.showEdge = false,
   });
 
   final Widget child;
   final double radius;
   final EdgeInsets padding;
+  final bool showEdge;
 
   @override
   Widget build(BuildContext context) {
-    return lg.GlassContainer(
-      shape: lg.LiquidRoundedSuperellipse(borderRadius: radius),
-      padding: padding,
-      child: child,
-    );
+    final shape = lg.LiquidRoundedSuperellipse(borderRadius: radius);
+    final glass = lg.GlassContainer(shape: shape, padding: padding, child: child);
+    return showEdge ? _lightChromeEdge(context, shape.toOutlinedBorder(), glass) : glass;
   }
 }
 
@@ -34,6 +39,7 @@ class GlassIconButton extends StatelessWidget {
     required this.onPressed,
     required this.label,
     this.filled = false,
+    this.showEdge = false,
     this.size = NotesMetrics.iconButton,
   });
 
@@ -45,10 +51,11 @@ class GlassIconButton extends StatelessWidget {
   final bool filled;
 
   final double size;
+  final bool showEdge;
 
   @override
   Widget build(BuildContext context) {
-    return lg.GlassIconButton(
+    final button = lg.GlassIconButton(
       icon: Icon(icon),
       iconSize: 22,
       size: size,
@@ -58,14 +65,27 @@ class GlassIconButton extends StatelessWidget {
       semanticLabel: label,
       style: filled ? lg.GlassButtonStyle.prominent : lg.GlassButtonStyle.filled,
     );
+    return showEdge ? _lightChromeEdge(context, const CircleBorder(), button) : button;
   }
+}
+
+Widget _lightChromeEdge(BuildContext context, OutlinedBorder shape, Widget child) {
+  if (lg.GlassTheme.brightnessOf(context) == Brightness.dark) return child;
+  return DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: ShapeDecoration(
+      shape: shape.copyWith(side: const BorderSide(color: Color(0x403C3C43), width: 0.7)),
+    ),
+    child: child,
+  );
 }
 
 /// Several actions in one glass capsule, like the iOS 27 trailing bar group.
 class GlassButtonGroup extends StatelessWidget {
-  const GlassButtonGroup({super.key, required this.children});
+  const GlassButtonGroup({super.key, required this.children, this.endInset = 4});
 
   final List<Widget> children;
+  final double endInset;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +93,10 @@ class GlassButtonGroup extends StatelessWidget {
       height: NotesMetrics.iconButton,
       child: GlassSurface(
         radius: NotesMetrics.iconButton / 2,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: EdgeInsetsDirectional.only(
+          start: 4,
+          end: endInset,
+        ).resolve(Directionality.of(context)),
         child: Row(mainAxisSize: MainAxisSize.min, children: children),
       ),
     );
@@ -125,6 +148,7 @@ class GlassTextButton extends StatelessWidget {
         height: NotesMetrics.iconButton,
         child: GlassSurface(
           radius: NotesMetrics.iconButton / 2,
+          showEdge: true,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Center(
             widthFactor: 1,
@@ -181,7 +205,9 @@ class _PressScaleState extends State<PressScale> {
 
 /// Icons used across the app, kept in one place so the set stays consistent.
 abstract final class NotesIcons {
-  static const back = CupertinoIcons.chevron_back;
+  static IconData back(BuildContext context) => Directionality.of(context) == TextDirection.rtl
+      ? CupertinoIcons.chevron_right
+      : CupertinoIcons.chevron_back;
   static const more = CupertinoIcons.ellipsis;
   static const compose = CupertinoIcons.square_pencil;
   static const search = CupertinoIcons.search;
@@ -198,7 +224,9 @@ abstract final class NotesIcons {
   static const redo = CupertinoIcons.arrow_uturn_right;
   static const settings = CupertinoIcons.gear;
   static const tag = CupertinoIcons.number;
-  static const chevron = CupertinoIcons.chevron_forward;
+  static IconData forward(BuildContext context) => Directionality.of(context) == TextDirection.rtl
+      ? CupertinoIcons.chevron_left
+      : CupertinoIcons.chevron_forward;
   static const chevronDown = CupertinoIcons.chevron_down;
   static const close = CupertinoIcons.xmark;
   static const move = CupertinoIcons.folder;

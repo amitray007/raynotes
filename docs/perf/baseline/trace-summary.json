@@ -1,0 +1,5557 @@
+{
+  "schema": 1,
+  "traceEventCount": 476481,
+  "scenarios": {
+    "cold_start": {
+      "elapsedMs": 3350.579,
+      "events": [
+        {
+          "event": "v8.callFunction",
+          "totalMs": 4047.906,
+          "count": 1363,
+          "maxMs": 722.905
+        },
+        {
+          "event": "RunTask",
+          "totalMs": 3790.425,
+          "count": 6607,
+          "maxMs": 729.489
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 3510.225,
+          "count": 5280,
+          "maxMs": 729.425
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 3104.75,
+          "count": 1362,
+          "maxMs": 601.332
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 1355.5,
+          "count": 30,
+          "maxMs": 628.712
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 1287.354,
+          "count": 5,
+          "maxMs": 722.939
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 780.293,
+          "count": 1427,
+          "maxMs": 90.425
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 377.357,
+          "count": 238,
+          "maxMs": 224.019
+        },
+        {
+          "event": "BlinkScheduler_PerformMicrotaskCheckpoint",
+          "totalMs": 218.874,
+          "count": 1364,
+          "maxMs": 111.299
+        },
+        {
+          "event": "ImplementationBase::WaitForCmd",
+          "totalMs": 163.246,
+          "count": 128,
+          "maxMs": 7.662
+        },
+        {
+          "event": "CommandBufferHelper::Finish",
+          "totalMs": 163.165,
+          "count": 128,
+          "maxMs": 7.661
+        },
+        {
+          "event": "CommandBufferProxyImpl::WaitForGetOffset",
+          "totalMs": 153.49,
+          "count": 128,
+          "maxMs": 7.653
+        },
+        {
+          "event": "V8.GC_MC_BACKGROUND_MARKING",
+          "totalMs": 105.836,
+          "count": 16,
+          "maxMs": 20.004
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 90.044,
+          "count": 1097,
+          "maxMs": 30.679
+        },
+        {
+          "event": "GLES2Implementation::GetShaderiv",
+          "totalMs": 79.926,
+          "count": 44,
+          "maxMs": 6.226
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 78.811,
+          "count": 912,
+          "maxMs": 13.956
+        },
+        {
+          "event": "ImplementationBase::GetBucketContents",
+          "totalMs": 64.743,
+          "count": 70,
+          "maxMs": 7.665
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 64.354,
+          "count": 334,
+          "maxMs": 5.955
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 64.327,
+          "count": 204,
+          "maxMs": 5.957
+        },
+        {
+          "event": "Receive mojo reply",
+          "totalMs": 61.978,
+          "count": 201,
+          "maxMs": 30.261
+        },
+        {
+          "event": "ANGLEPlatformImpl::RunWorkerTask",
+          "totalMs": 61.963,
+          "count": 22,
+          "maxMs": 10.046
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 59.497,
+          "count": 183,
+          "maxMs": 5.944
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 59.33,
+          "count": 183,
+          "maxMs": 5.944
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 58.651,
+          "count": 183,
+          "maxMs": 5.939
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 53.27,
+          "count": 169,
+          "maxMs": 5.945
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 38.342,
+          "count": 970,
+          "maxMs": 0.895
+        },
+        {
+          "event": "MajorGC",
+          "totalMs": 33.376,
+          "count": 1,
+          "maxMs": 33.376
+        },
+        {
+          "event": "V8.GCFinalizeMC",
+          "totalMs": 33.315,
+          "count": 1,
+          "maxMs": 33.315
+        },
+        {
+          "event": "V8.GC_MARK_COMPACTOR",
+          "totalMs": 33.246,
+          "count": 1,
+          "maxMs": 33.246
+        },
+        {
+          "event": "GLES2Implementation::GetProgramiv",
+          "totalMs": 28.199,
+          "count": 89,
+          "maxMs": 7.687
+        },
+        {
+          "event": "GLES2::GetString",
+          "totalMs": 25.805,
+          "count": 25,
+          "maxMs": 2.125
+        },
+        {
+          "event": "V8.GC_MC_EVACUATE",
+          "totalMs": 20.976,
+          "count": 2,
+          "maxMs": 20.973
+        },
+        {
+          "event": "MinorGC",
+          "totalMs": 17.818,
+          "count": 3,
+          "maxMs": 7.029
+        },
+        {
+          "event": "V8.GCScavenger",
+          "totalMs": 17.69,
+          "count": 3,
+          "maxMs": 6.986
+        },
+        {
+          "event": "V8.GC_SCAVENGER",
+          "totalMs": 17.458,
+          "count": 3,
+          "maxMs": 6.977
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE",
+          "totalMs": 17.395,
+          "count": 3,
+          "maxMs": 6.959
+        },
+        {
+          "event": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "totalMs": 15.783,
+          "count": 10,
+          "maxMs": 3.73
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 14.651,
+          "count": 181,
+          "maxMs": 1.169
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 14.345,
+          "count": 175,
+          "maxMs": 1.163
+        },
+        {
+          "event": "GLES2Implementation::GetRequestableExtensionsCHROMIUM()",
+          "totalMs": 14.09,
+          "count": 25,
+          "maxMs": 5.735
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "(anonymous)",
+          "line": 86181,
+          "totalMs": 97.809,
+          "count": 227
+        },
+        {
+          "functionName": "build$0",
+          "line": 214725,
+          "totalMs": 43.441,
+          "count": 84
+        },
+        {
+          "functionName": "build$1",
+          "line": 287223,
+          "totalMs": 41.845,
+          "count": 93
+        },
+        {
+          "functionName": "createIntlSegmenter",
+          "line": 1951,
+          "totalMs": 33.239,
+          "count": 75
+        },
+        {
+          "functionName": "call$1",
+          "line": 112663,
+          "totalMs": 30.262,
+          "count": 72
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 28.766,
+          "count": 69
+        },
+        {
+          "functionName": "call$0",
+          "line": 313174,
+          "totalMs": 28.439,
+          "count": 43
+        },
+        {
+          "functionName": "performLayout$0",
+          "line": 193425,
+          "totalMs": 24.715,
+          "count": 47
+        },
+        {
+          "functionName": "$eq",
+          "line": 171464,
+          "totalMs": 23.795,
+          "count": 54
+        },
+        {
+          "functionName": "mount$2",
+          "line": 206761,
+          "totalMs": 22.441,
+          "count": 58
+        },
+        {
+          "functionName": "_Universe_evalInEnvironment",
+          "line": 10994,
+          "totalMs": 21.587,
+          "count": 35
+        },
+        {
+          "functionName": "$index",
+          "line": 109250,
+          "totalMs": 18.705,
+          "count": 27
+        },
+        {
+          "functionName": "layout$2$parentUsesSize",
+          "line": 184507,
+          "totalMs": 17.429,
+          "count": 36
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113368,
+          "totalMs": 17.174,
+          "count": 24
+        },
+        {
+          "functionName": "holder.<computed>",
+          "line": 113,
+          "totalMs": 15.739,
+          "count": 33
+        },
+        {
+          "functionName": "$eq$",
+          "line": 606,
+          "totalMs": 15.618,
+          "count": 22
+        },
+        {
+          "functionName": "createRenderObject$1",
+          "line": 205166,
+          "totalMs": 15.568,
+          "count": 33
+        },
+        {
+          "functionName": "inflateWidget$2",
+          "line": 214300,
+          "totalMs": 14.966,
+          "count": 24
+        },
+        {
+          "functionName": "createState$0",
+          "line": 231489,
+          "totalMs": 14.651,
+          "count": 20
+        },
+        {
+          "functionName": "createElement$0",
+          "line": 213772,
+          "totalMs": 13.963,
+          "count": 23
+        },
+        {
+          "functionName": "computePhysicalSize$0",
+          "line": 103015,
+          "totalMs": 13.844,
+          "count": 28
+        },
+        {
+          "functionName": "moveNext$0",
+          "line": 108096,
+          "totalMs": 13.325,
+          "count": 35
+        },
+        {
+          "functionName": "_encodedEntryFromCursor$1",
+          "line": 245308,
+          "totalMs": 12.161,
+          "count": 43
+        },
+        {
+          "functionName": "paint$2",
+          "line": 190540,
+          "totalMs": 11.825,
+          "count": 30
+        },
+        {
+          "functionName": "call$2",
+          "line": 198519,
+          "totalMs": 11.716,
+          "count": 21
+        },
+        {
+          "functionName": "initState$0",
+          "line": 212368,
+          "totalMs": 10.949,
+          "count": 29
+        },
+        {
+          "functionName": "Closure_fromTearOff",
+          "line": 9231,
+          "totalMs": 10.841,
+          "count": 17
+        },
+        {
+          "functionName": "InheritedLiquidGlass_of",
+          "line": 65414,
+          "totalMs": 10.383,
+          "count": 23
+        },
+        {
+          "functionName": "getTone$1",
+          "line": 278145,
+          "totalMs": 10.355,
+          "count": 20
+        },
+        {
+          "functionName": "IDBDartifyExtension_dartifyValueStrict",
+          "line": 58289,
+          "totalMs": 9.483,
+          "count": 24
+        }
+      ]
+    },
+    "folders_list_push_pop": {
+      "elapsedMs": 17092.646,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 19527.341,
+          "count": 8717,
+          "maxMs": 1868.361
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 19354.481,
+          "count": 8509,
+          "maxMs": 1868.31
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 18473.112,
+          "count": 344,
+          "maxMs": 1867.762
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 16663.664,
+          "count": 344,
+          "maxMs": 1782.877
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 15807.016,
+          "count": 55,
+          "maxMs": 1867.794
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 2262.475,
+          "count": 3196,
+          "maxMs": 31.826
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 2120.234,
+          "count": 651,
+          "maxMs": 128.336
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 876.441,
+          "count": 74,
+          "maxMs": 79.023
+        },
+        {
+          "event": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "totalMs": 674.899,
+          "count": 73,
+          "maxMs": 20.16
+        },
+        {
+          "event": "MinorGC",
+          "totalMs": 372.932,
+          "count": 22,
+          "maxMs": 30.096
+        },
+        {
+          "event": "V8.GCScavenger",
+          "totalMs": 363.497,
+          "count": 22,
+          "maxMs": 30.017
+        },
+        {
+          "event": "V8.GC_SCAVENGER",
+          "totalMs": 356.278,
+          "count": 22,
+          "maxMs": 28.707
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE",
+          "totalMs": 350.714,
+          "count": 22,
+          "maxMs": 28.654
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "totalMs": 262.297,
+          "count": 22,
+          "maxMs": 20.528
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "totalMs": 230.871,
+          "count": 25,
+          "maxMs": 19.081
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 176.996,
+          "count": 3090,
+          "maxMs": 2.753
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 161.65,
+          "count": 540,
+          "maxMs": 12.53
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 157.056,
+          "count": 536,
+          "maxMs": 12.522
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 136.632,
+          "count": 507,
+          "maxMs": 12.498
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 136.244,
+          "count": 507,
+          "maxMs": 12.498
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 133.252,
+          "count": 506,
+          "maxMs": 12.491
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 129.564,
+          "count": 3252,
+          "maxMs": 2.719
+        },
+        {
+          "event": "V8.GC_MC_BACKGROUND_MARKING",
+          "totalMs": 121.957,
+          "count": 17,
+          "maxMs": 30.227
+        },
+        {
+          "event": "BlinkScheduler_PerformMicrotaskCheckpoint",
+          "totalMs": 99.64,
+          "count": 476,
+          "maxMs": 26.075
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 89.868,
+          "count": 346,
+          "maxMs": 4.13
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 64.896,
+          "count": 2824,
+          "maxMs": 2.695
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 59.468,
+          "count": 54,
+          "maxMs": 3.831
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 47.314,
+          "count": 161,
+          "maxMs": 12.501
+        },
+        {
+          "event": "ANGLEPlatformImpl::RunWorkerTask",
+          "totalMs": 44.149,
+          "count": 10,
+          "maxMs": 8.385
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 43.685,
+          "count": 397,
+          "maxMs": 1.506
+        },
+        {
+          "event": "ImplementationBase::WaitForCmd",
+          "totalMs": 43.328,
+          "count": 27,
+          "maxMs": 7.52
+        },
+        {
+          "event": "CommandBufferHelper::Finish",
+          "totalMs": 43.301,
+          "count": 27,
+          "maxMs": 7.519
+        },
+        {
+          "event": "CommandBufferProxyImpl::WaitForGetOffset",
+          "totalMs": 40.855,
+          "count": 27,
+          "maxMs": 7.499
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 40.027,
+          "count": 696,
+          "maxMs": 5.027
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 37.13,
+          "count": 350,
+          "maxMs": 1.491
+        },
+        {
+          "event": "Commit",
+          "totalMs": 33.387,
+          "count": 55,
+          "maxMs": 5.656
+        },
+        {
+          "event": "V8.GC_SCAVENGER_FREE_REMEMBERED_SET",
+          "totalMs": 31.021,
+          "count": 22,
+          "maxMs": 3.731
+        },
+        {
+          "event": "V8.GC_BACKGROUND_UNPARK",
+          "totalMs": 29.793,
+          "count": 1,
+          "maxMs": 29.793
+        },
+        {
+          "event": "MajorGC",
+          "totalMs": 28.015,
+          "count": 1,
+          "maxMs": 28.015
+        },
+        {
+          "event": "V8.GCFinalizeMC",
+          "totalMs": 27.984,
+          "count": 1,
+          "maxMs": 27.984
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "visitChildren$1",
+          "line": 214700,
+          "totalMs": 511.854,
+          "count": 1070
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113139,
+          "totalMs": 467.455,
+          "count": 964
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 410.348,
+          "count": 891
+        },
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 404.977,
+          "count": 2568
+        },
+        {
+          "functionName": "updateChild$3",
+          "line": 214076,
+          "totalMs": 343.942,
+          "count": 729
+        },
+        {
+          "functionName": "update$1",
+          "line": 215063,
+          "totalMs": 334.004,
+          "count": 695
+        },
+        {
+          "functionName": "call$1",
+          "line": 287536,
+          "totalMs": 282.339,
+          "count": 563
+        },
+        {
+          "functionName": "build$1",
+          "line": 215119,
+          "totalMs": 259.248,
+          "count": 505
+        },
+        {
+          "functionName": "rebuild$1$force",
+          "line": 214556,
+          "totalMs": 194.71,
+          "count": 393
+        },
+        {
+          "functionName": "performRebuild$0",
+          "line": 214742,
+          "totalMs": 183.786,
+          "count": 469
+        },
+        {
+          "functionName": "getInterceptor$",
+          "line": 370,
+          "totalMs": 178.335,
+          "count": 390
+        },
+        {
+          "functionName": "_Universe_evalInEnvironment",
+          "line": 10994,
+          "totalMs": 171.634,
+          "count": 349
+        },
+        {
+          "functionName": "$index",
+          "line": 109250,
+          "totalMs": 168.215,
+          "count": 380
+        },
+        {
+          "functionName": "$eq$",
+          "line": 606,
+          "totalMs": 162.379,
+          "count": 350
+        },
+        {
+          "functionName": "mount$2",
+          "line": 214894,
+          "totalMs": 151.398,
+          "count": 323
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 83910,
+          "totalMs": 148.874,
+          "count": 309
+        },
+        {
+          "functionName": "detach$0",
+          "line": 183012,
+          "totalMs": 146.599,
+          "count": 288
+        },
+        {
+          "functionName": "dispose$0",
+          "line": 184385,
+          "totalMs": 138.902,
+          "count": 291
+        },
+        {
+          "functionName": "internalSet$2",
+          "line": 109291,
+          "totalMs": 138.756,
+          "count": 290
+        },
+        {
+          "functionName": "_generalAsCheckImplementation",
+          "line": 10697,
+          "totalMs": 131.441,
+          "count": 296
+        },
+        {
+          "functionName": "visitPicture$1",
+          "line": 90983,
+          "totalMs": 121.313,
+          "count": 230
+        },
+        {
+          "functionName": "performLayout$0",
+          "line": 188910,
+          "totalMs": 120.003,
+          "count": 277
+        },
+        {
+          "functionName": "_set$2",
+          "line": 112776,
+          "totalMs": 118.144,
+          "count": 280
+        },
+        {
+          "functionName": "removeListener$1",
+          "line": 277806,
+          "totalMs": 115.065,
+          "count": 245
+        },
+        {
+          "functionName": "_instanceTypeFromConstructor",
+          "line": 10493,
+          "totalMs": 106.478,
+          "count": 214
+        },
+        {
+          "functionName": "_findBucketIndex$2",
+          "line": 112909,
+          "totalMs": 105.549,
+          "count": 216
+        },
+        {
+          "functionName": "toMatrix64",
+          "line": 4517,
+          "totalMs": 100.476,
+          "count": 194
+        },
+        {
+          "functionName": "paint$2",
+          "line": 188820,
+          "totalMs": 99.699,
+          "count": 197
+        },
+        {
+          "functionName": "_setArrayType",
+          "line": 10450,
+          "totalMs": 97.384,
+          "count": 188
+        },
+        {
+          "functionName": "compareTo$1",
+          "line": 106944,
+          "totalMs": 97.261,
+          "count": 203
+        }
+      ]
+    },
+    "note_list_fling": {
+      "elapsedMs": 1556.992,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 2528.809,
+          "count": 1366,
+          "maxMs": 134.895
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 2519.214,
+          "count": 1344,
+          "maxMs": 133.507
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 1836.481,
+          "count": 63,
+          "maxMs": 130.174
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 1456.098,
+          "count": 62,
+          "maxMs": 107.42
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 1439.222,
+          "count": 18,
+          "maxMs": 130.217
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 935.875,
+          "count": 203,
+          "maxMs": 71.919
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 158.349,
+          "count": 121,
+          "maxMs": 10.402
+        },
+        {
+          "event": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "totalMs": 65.786,
+          "count": 10,
+          "maxMs": 10.37
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 46.76,
+          "count": 167,
+          "maxMs": 4.567
+        },
+        {
+          "event": "MinorGC",
+          "totalMs": 46.565,
+          "count": 3,
+          "maxMs": 16.944
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 46.398,
+          "count": 187,
+          "maxMs": 4.566
+        },
+        {
+          "event": "V8.GCScavenger",
+          "totalMs": 46.238,
+          "count": 3,
+          "maxMs": 16.899
+        },
+        {
+          "event": "V8.GC_SCAVENGER",
+          "totalMs": 46.201,
+          "count": 3,
+          "maxMs": 16.888
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE",
+          "totalMs": 44.763,
+          "count": 3,
+          "maxMs": 16.873
+        },
+        {
+          "event": "ImplementationBase::WaitForCmd",
+          "totalMs": 33.184,
+          "count": 21,
+          "maxMs": 11.908
+        },
+        {
+          "event": "CommandBufferHelper::Finish",
+          "totalMs": 33.169,
+          "count": 21,
+          "maxMs": 11.906
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 33.091,
+          "count": 167,
+          "maxMs": 3.204
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 32.945,
+          "count": 167,
+          "maxMs": 3.202
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 32.44,
+          "count": 167,
+          "maxMs": 3.198
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 31.198,
+          "count": 8,
+          "maxMs": 15.293
+        },
+        {
+          "event": "CommandBufferProxyImpl::WaitForGetOffset",
+          "totalMs": 30.611,
+          "count": 21,
+          "maxMs": 11.884
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "totalMs": 28.818,
+          "count": 3,
+          "maxMs": 10.451
+        },
+        {
+          "event": "GLES2Implementation::GetShaderiv",
+          "totalMs": 28.2,
+          "count": 14,
+          "maxMs": 11.911
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 27.358,
+          "count": 117,
+          "maxMs": 3.204
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 21.434,
+          "count": 400,
+          "maxMs": 0.782
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "totalMs": 20.347,
+          "count": 3,
+          "maxMs": 10.301
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 19.476,
+          "count": 18,
+          "maxMs": 3.848
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 17.183,
+          "count": 462,
+          "maxMs": 0.754
+        },
+        {
+          "event": "ANGLEPlatformImpl::RunWorkerTask",
+          "totalMs": 14.883,
+          "count": 7,
+          "maxMs": 3.557
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 13.666,
+          "count": 216,
+          "maxMs": 5.342
+        },
+        {
+          "event": "V8.GC_BACKGROUND_YOUNG_ARRAY_BUFFER_SWEEP",
+          "totalMs": 11.553,
+          "count": 3,
+          "maxMs": 7.693
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 11.458,
+          "count": 402,
+          "maxMs": 0.747
+        },
+        {
+          "event": "GLContextEGL::MakeCurrent",
+          "totalMs": 11.039,
+          "count": 72,
+          "maxMs": 4.485
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 9.555,
+          "count": 132,
+          "maxMs": 1.282
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_ROOTS",
+          "totalMs": 8.348,
+          "count": 3,
+          "maxMs": 8.243
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 8.027,
+          "count": 18,
+          "maxMs": 2.474
+        },
+        {
+          "event": "GLES2Implementation::GetProgramiv",
+          "totalMs": 6.503,
+          "count": 19,
+          "maxMs": 1.868
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 6.242,
+          "count": 117,
+          "maxMs": 1.14
+        },
+        {
+          "event": "V8.GC_SCAVENGER_FREE_REMEMBERED_SET",
+          "totalMs": 6.044,
+          "count": 3,
+          "maxMs": 4.041
+        },
+        {
+          "event": "ImplementationBase::GetBucketContents",
+          "totalMs": 6,
+          "count": 7,
+          "maxMs": 1.434
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 115.601,
+          "count": 761
+        },
+        {
+          "functionName": "paint$2",
+          "line": 194070,
+          "totalMs": 59.614,
+          "count": 100
+        },
+        {
+          "functionName": "_paintWithContext$2",
+          "line": 184675,
+          "totalMs": 47.613,
+          "count": 85
+        },
+        {
+          "functionName": "visitPicture$1",
+          "line": 90983,
+          "totalMs": 31.805,
+          "count": 71
+        },
+        {
+          "functionName": "toMatrix64",
+          "line": 4517,
+          "totalMs": 27.883,
+          "count": 53
+        },
+        {
+          "functionName": "defaultPaint$2",
+          "line": 179532,
+          "totalMs": 26.273,
+          "count": 47
+        },
+        {
+          "functionName": "visitTransform$1",
+          "line": 91008,
+          "totalMs": 16.725,
+          "count": 37
+        },
+        {
+          "functionName": "attach$3$detach",
+          "line": 91510,
+          "totalMs": 16.38,
+          "count": 15
+        },
+        {
+          "functionName": "transform$1",
+          "line": 91457,
+          "totalMs": 14.584,
+          "count": 30
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 287653,
+          "totalMs": 14.138,
+          "count": 31
+        },
+        {
+          "functionName": "get$needsPainting",
+          "line": 90608,
+          "totalMs": 13.146,
+          "count": 21
+        },
+        {
+          "functionName": "accept$1$1",
+          "line": 90682,
+          "totalMs": 13.139,
+          "count": 7
+        },
+        {
+          "functionName": "paintChild$2",
+          "line": 183794,
+          "totalMs": 11.35,
+          "count": 24
+        },
+        {
+          "functionName": "detach$0",
+          "line": 183012,
+          "totalMs": 10.744,
+          "count": 23
+        },
+        {
+          "functionName": "updateSubtreeNeedsAddToScene$0",
+          "line": 182982,
+          "totalMs": 10.631,
+          "count": 25
+        },
+        {
+          "functionName": "_startRecording$0",
+          "line": 183832,
+          "totalMs": 10.46,
+          "count": 8
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 8.363,
+          "count": 19
+        },
+        {
+          "functionName": "$add",
+          "line": 122304,
+          "totalMs": 7.931,
+          "count": 16
+        },
+        {
+          "functionName": "prerollChildren$1",
+          "line": 90879,
+          "totalMs": 7.812,
+          "count": 8
+        },
+        {
+          "functionName": "dispose$0",
+          "line": 86652,
+          "totalMs": 7.1,
+          "count": 17
+        },
+        {
+          "functionName": "transformRectWithMatrix",
+          "line": 4192,
+          "totalMs": 7.048,
+          "count": 13
+        },
+        {
+          "functionName": "addToScene$1",
+          "line": 183143,
+          "totalMs": 6.813,
+          "count": 14
+        },
+        {
+          "functionName": "toSkPaint$1$defaultBlurTileMode",
+          "line": 86527,
+          "totalMs": 6.763,
+          "count": 17
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113368,
+          "totalMs": 6.598,
+          "count": 3
+        },
+        {
+          "functionName": "$eq",
+          "line": 122319,
+          "totalMs": 6.469,
+          "count": 11
+        },
+        {
+          "functionName": "visitClipRRect$1",
+          "line": 90911,
+          "totalMs": 6.239,
+          "count": 15
+        },
+        {
+          "functionName": "getInterceptor$",
+          "line": 370,
+          "totalMs": 6.225,
+          "count": 8
+        },
+        {
+          "functionName": "append$1",
+          "line": 183022,
+          "totalMs": 5.876,
+          "count": 12
+        },
+        {
+          "functionName": "attach$1",
+          "line": 190574,
+          "totalMs": 5.76,
+          "count": 7
+        },
+        {
+          "functionName": "get$alwaysNeedsCompositing",
+          "line": 189003,
+          "totalMs": 5.604,
+          "count": 7
+        }
+      ]
+    },
+    "note_list_more": {
+      "elapsedMs": 1963.901,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 2798.804,
+          "count": 2850,
+          "maxMs": 233.727
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 2787.924,
+          "count": 2649,
+          "maxMs": 233.68
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 2223.644,
+          "count": 56,
+          "maxMs": 229.865
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 1717.687,
+          "count": 56,
+          "maxMs": 161.682
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 1369.472,
+          "count": 15,
+          "maxMs": 229.9
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 929.993,
+          "count": 214,
+          "maxMs": 172.441
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 372.37,
+          "count": 9,
+          "maxMs": 68.966
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 204.67,
+          "count": 3491,
+          "maxMs": 9.591
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 66.805,
+          "count": 220,
+          "maxMs": 9.269
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 66.799,
+          "count": 182,
+          "maxMs": 9.271
+        },
+        {
+          "event": "ImplementationBase::WaitForCmd",
+          "totalMs": 64.695,
+          "count": 42,
+          "maxMs": 5.868
+        },
+        {
+          "event": "CommandBufferHelper::Finish",
+          "totalMs": 64.362,
+          "count": 42,
+          "maxMs": 5.867
+        },
+        {
+          "event": "CommandBufferProxyImpl::WaitForGetOffset",
+          "totalMs": 61.226,
+          "count": 42,
+          "maxMs": 5.843
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 59.818,
+          "count": 175,
+          "maxMs": 9.256
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 59.644,
+          "count": 175,
+          "maxMs": 9.255
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 58.856,
+          "count": 174,
+          "maxMs": 9.245
+        },
+        {
+          "event": "ANGLEPlatformImpl::RunWorkerTask",
+          "totalMs": 58.089,
+          "count": 14,
+          "maxMs": 8.752
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 55.714,
+          "count": 137,
+          "maxMs": 9.257
+        },
+        {
+          "event": "GLES2Implementation::GetShaderiv",
+          "totalMs": 50.764,
+          "count": 28,
+          "maxMs": 5.87
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 27.439,
+          "count": 479,
+          "maxMs": 0.968
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 20.624,
+          "count": 560,
+          "maxMs": 0.959
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 17.239,
+          "count": 147,
+          "maxMs": 2.516
+        },
+        {
+          "event": "V8.DeoptimizeCode",
+          "totalMs": 16.505,
+          "count": 296,
+          "maxMs": 2.82
+        },
+        {
+          "event": "GLES2Implementation::GetProgramiv",
+          "totalMs": 14.576,
+          "count": 59,
+          "maxMs": 1.472
+        },
+        {
+          "event": "ImplementationBase::GetBucketContents",
+          "totalMs": 14.063,
+          "count": 14,
+          "maxMs": 1.467
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 13.906,
+          "count": 134,
+          "maxMs": 2.513
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 13.499,
+          "count": 458,
+          "maxMs": 0.952
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 11.456,
+          "count": 12,
+          "maxMs": 2.364
+        },
+        {
+          "event": "MinorGC",
+          "totalMs": 10.93,
+          "count": 1,
+          "maxMs": 10.93
+        },
+        {
+          "event": "Commit",
+          "totalMs": 10.873,
+          "count": 15,
+          "maxMs": 5.813
+        },
+        {
+          "event": "V8.GCScavenger",
+          "totalMs": 9.971,
+          "count": 1,
+          "maxMs": 9.971
+        },
+        {
+          "event": "V8.GC_SCAVENGER",
+          "totalMs": 9.955,
+          "count": 1,
+          "maxMs": 9.955
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE",
+          "totalMs": 9.932,
+          "count": 1,
+          "maxMs": 9.932
+        },
+        {
+          "event": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "totalMs": 9.681,
+          "count": 3,
+          "maxMs": 3.528
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 5.678,
+          "count": 15,
+          "maxMs": 1.222
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 4.871,
+          "count": 193,
+          "maxMs": 1.097
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 4.348,
+          "count": 40,
+          "maxMs": 0.834
+        },
+        {
+          "event": "GpuChannelMessageFilter::FlushDeferredRequests",
+          "totalMs": 4.166,
+          "count": 149,
+          "maxMs": 0.946
+        },
+        {
+          "event": "GLContextEGL::MakeCurrent",
+          "totalMs": 4.053,
+          "count": 62,
+          "maxMs": 1.468
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "totalMs": 3.836,
+          "count": 1,
+          "maxMs": 3.836
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "visitChildren$1",
+          "line": 214700,
+          "totalMs": 170.015,
+          "count": 344
+        },
+        {
+          "functionName": "call$1",
+          "line": 287536,
+          "totalMs": 125.242,
+          "count": 253
+        },
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 94.113,
+          "count": 681
+        },
+        {
+          "functionName": "visitPicture$1",
+          "line": 90983,
+          "totalMs": 42.978,
+          "count": 70
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 287653,
+          "totalMs": 34.786,
+          "count": 43
+        },
+        {
+          "functionName": "visitTransform$1",
+          "line": 91119,
+          "totalMs": 28.006,
+          "count": 43
+        },
+        {
+          "functionName": "toMatrix64",
+          "line": 4517,
+          "totalMs": 23.701,
+          "count": 48
+        },
+        {
+          "functionName": "get$needsPainting",
+          "line": 90608,
+          "totalMs": 19.346,
+          "count": 25
+        },
+        {
+          "functionName": "InheritedLiquidGlass_of",
+          "line": 65414,
+          "totalMs": 18.38,
+          "count": 26
+        },
+        {
+          "functionName": "visitClipRRect$1",
+          "line": 90911,
+          "totalMs": 14.203,
+          "count": 10
+        },
+        {
+          "functionName": "contains$1",
+          "line": 113111,
+          "totalMs": 14.071,
+          "count": 22
+        },
+        {
+          "functionName": "detach$0",
+          "line": 183012,
+          "totalMs": 13.875,
+          "count": 28
+        },
+        {
+          "functionName": "transform$1",
+          "line": 91457,
+          "totalMs": 13.16,
+          "count": 28
+        },
+        {
+          "functionName": "build$1",
+          "line": 276401,
+          "totalMs": 11.822,
+          "count": 22
+        },
+        {
+          "functionName": "updateChild$3",
+          "line": 214076,
+          "totalMs": 10.467,
+          "count": 63
+        },
+        {
+          "functionName": "mount$2",
+          "line": 214894,
+          "totalMs": 10.325,
+          "count": 10
+        },
+        {
+          "functionName": "layout$2$parentUsesSize",
+          "line": 184507,
+          "totalMs": 9.155,
+          "count": 10
+        },
+        {
+          "functionName": "get$_backendPathBuilder",
+          "line": 95911,
+          "totalMs": 8.111,
+          "count": 7
+        },
+        {
+          "functionName": "_paintWithContext$2",
+          "line": 184675,
+          "totalMs": 7.94,
+          "count": 102
+        },
+        {
+          "functionName": "attach$1",
+          "line": 183003,
+          "totalMs": 6.803,
+          "count": 21
+        },
+        {
+          "functionName": "get$isRepaintBoundary",
+          "line": 190138,
+          "totalMs": 6.761,
+          "count": 7
+        },
+        {
+          "functionName": "dispose$0",
+          "line": 189267,
+          "totalMs": 6.755,
+          "count": 11
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113368,
+          "totalMs": 6.528,
+          "count": 13
+        },
+        {
+          "functionName": "get$widget",
+          "line": 214032,
+          "totalMs": 6.409,
+          "count": 13
+        },
+        {
+          "functionName": "updateSubtreeNeedsAddToScene$0",
+          "line": 182982,
+          "totalMs": 6.353,
+          "count": 12
+        },
+        {
+          "functionName": "prerollChildren$1",
+          "line": 90879,
+          "totalMs": 5.983,
+          "count": 11
+        },
+        {
+          "functionName": "transformRectWithMatrix",
+          "line": 4192,
+          "totalMs": 5.88,
+          "count": 11
+        },
+        {
+          "functionName": "_buildMorphingOverlay$1",
+          "line": 275105,
+          "totalMs": 5.541,
+          "count": 12
+        },
+        {
+          "functionName": "paint$2",
+          "line": 188820,
+          "totalMs": 5.538,
+          "count": 16
+        },
+        {
+          "functionName": "_LinkedHashSet__newHashTable",
+          "line": 12955,
+          "totalMs": 5.406,
+          "count": 2
+        }
+      ]
+    },
+    "note_context_menu": {
+      "elapsedMs": 2151.868,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 2827.044,
+          "count": 1595,
+          "maxMs": 270.969
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 2812.227,
+          "count": 1552,
+          "maxMs": 270.928
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 2406.338,
+          "count": 59,
+          "maxMs": 270.502
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 1772.819,
+          "count": 59,
+          "maxMs": 247.598
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 1436.758,
+          "count": 13,
+          "maxMs": 270.536
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 931.292,
+          "count": 219,
+          "maxMs": 169.202
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 355.041,
+          "count": 14,
+          "maxMs": 50.774
+        },
+        {
+          "event": "ImplementationBase::WaitForCmd",
+          "totalMs": 185.533,
+          "count": 60,
+          "maxMs": 68.981
+        },
+        {
+          "event": "CommandBufferHelper::Finish",
+          "totalMs": 185.449,
+          "count": 60,
+          "maxMs": 68.979
+        },
+        {
+          "event": "CommandBufferProxyImpl::WaitForGetOffset",
+          "totalMs": 181.29,
+          "count": 58,
+          "maxMs": 68.908
+        },
+        {
+          "event": "GLES2Implementation::GetShaderiv",
+          "totalMs": 159.93,
+          "count": 40,
+          "maxMs": 68.985
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 135.981,
+          "count": 207,
+          "maxMs": 4.397
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 60.759,
+          "count": 251,
+          "maxMs": 2.963
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 60.743,
+          "count": 192,
+          "maxMs": 2.963
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 52.823,
+          "count": 191,
+          "maxMs": 2.037
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 52.707,
+          "count": 191,
+          "maxMs": 2.037
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 51.975,
+          "count": 191,
+          "maxMs": 2.034
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 48.743,
+          "count": 161,
+          "maxMs": 2.039
+        },
+        {
+          "event": "ANGLEPlatformImpl::RunWorkerTask",
+          "totalMs": 45.103,
+          "count": 20,
+          "maxMs": 3.292
+        },
+        {
+          "event": "GLES2Implementation::GetProgramiv",
+          "totalMs": 26.01,
+          "count": 71,
+          "maxMs": 6.498
+        },
+        {
+          "event": "ImplementationBase::GetBucketContents",
+          "totalMs": 25.822,
+          "count": 20,
+          "maxMs": 6.494
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 20.995,
+          "count": 531,
+          "maxMs": 0.502
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 19.72,
+          "count": 604,
+          "maxMs": 1.833
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 17.018,
+          "count": 171,
+          "maxMs": 2.134
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 14.337,
+          "count": 159,
+          "maxMs": 2.134
+        },
+        {
+          "event": "MinorGC",
+          "totalMs": 13.116,
+          "count": 1,
+          "maxMs": 13.116
+        },
+        {
+          "event": "V8.GCScavenger",
+          "totalMs": 13.072,
+          "count": 1,
+          "maxMs": 13.072
+        },
+        {
+          "event": "V8.GC_SCAVENGER",
+          "totalMs": 13.055,
+          "count": 1,
+          "maxMs": 13.055
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE",
+          "totalMs": 13.029,
+          "count": 1,
+          "maxMs": 13.029
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 12.055,
+          "count": 13,
+          "maxMs": 3.332
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 8.994,
+          "count": 497,
+          "maxMs": 0.313
+        },
+        {
+          "event": "Layerize",
+          "totalMs": 6.902,
+          "count": 13,
+          "maxMs": 6.016
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 6.664,
+          "count": 13,
+          "maxMs": 2.815
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SWEEP_ARRAY_BUFFERS",
+          "totalMs": 5.921,
+          "count": 1,
+          "maxMs": 5.921
+        },
+        {
+          "event": "V8.DeoptimizeCode",
+          "totalMs": 5.893,
+          "count": 49,
+          "maxMs": 1.124
+        },
+        {
+          "event": "GLContextEGL::MakeCurrent",
+          "totalMs": 5.212,
+          "count": 52,
+          "maxMs": 2.747
+        },
+        {
+          "event": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "totalMs": 4.621,
+          "count": 2,
+          "maxMs": 2.675
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 4.32,
+          "count": 31,
+          "maxMs": 0.698
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 4.069,
+          "count": 159,
+          "maxMs": 1.279
+        },
+        {
+          "event": "V8.GC_BACKGROUND_YOUNG_ARRAY_BUFFER_SWEEP",
+          "totalMs": 3.421,
+          "count": 1,
+          "maxMs": 3.421
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "visitChildren$1",
+          "line": 214700,
+          "totalMs": 146.481,
+          "count": 289
+        },
+        {
+          "functionName": "call$1",
+          "line": 287536,
+          "totalMs": 123.286,
+          "count": 218
+        },
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 98.149,
+          "count": 546
+        },
+        {
+          "functionName": "visitPicture$1",
+          "line": 90983,
+          "totalMs": 34.488,
+          "count": 66
+        },
+        {
+          "functionName": "toMatrix64",
+          "line": 4517,
+          "totalMs": 15.186,
+          "count": 33
+        },
+        {
+          "functionName": "paint$2",
+          "line": 194070,
+          "totalMs": 14.84,
+          "count": 38
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 287784,
+          "totalMs": 14.202,
+          "count": 23
+        },
+        {
+          "functionName": "contains$1",
+          "line": 113111,
+          "totalMs": 11.863,
+          "count": 20
+        },
+        {
+          "functionName": "get$widget",
+          "line": 214032,
+          "totalMs": 11.394,
+          "count": 27
+        },
+        {
+          "functionName": "visitTransform$1",
+          "line": 91119,
+          "totalMs": 10.746,
+          "count": 24
+        },
+        {
+          "functionName": "transform$1",
+          "line": 91457,
+          "totalMs": 10.12,
+          "count": 23
+        },
+        {
+          "functionName": "prerollChildren$1",
+          "line": 90879,
+          "totalMs": 9.336,
+          "count": 10
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 8.876,
+          "count": 23
+        },
+        {
+          "functionName": "updateChild$3",
+          "line": 214076,
+          "totalMs": 8.419,
+          "count": 14
+        },
+        {
+          "functionName": "transformRectWithMatrix",
+          "line": 4192,
+          "totalMs": 8.332,
+          "count": 12
+        },
+        {
+          "functionName": "moveNext$0",
+          "line": 108096,
+          "totalMs": 8.224,
+          "count": 16
+        },
+        {
+          "functionName": "get$needsPainting",
+          "line": 90608,
+          "totalMs": 7.66,
+          "count": 15
+        },
+        {
+          "functionName": "_updateActionListeners$0",
+          "line": 203024,
+          "totalMs": 7.348,
+          "count": 2
+        },
+        {
+          "functionName": "toSkPaint$0",
+          "line": 86593,
+          "totalMs": 7.261,
+          "count": 3
+        },
+        {
+          "functionName": "call$0",
+          "line": 110508,
+          "totalMs": 7.206,
+          "count": 10
+        },
+        {
+          "functionName": "paintChild$2",
+          "line": 183794,
+          "totalMs": 7.113,
+          "count": 14
+        },
+        {
+          "functionName": "build$0",
+          "line": 214734,
+          "totalMs": 6.921,
+          "count": 15
+        },
+        {
+          "functionName": "update$1",
+          "line": 214901,
+          "totalMs": 6.818,
+          "count": 14
+        },
+        {
+          "functionName": "build$1",
+          "line": 270541,
+          "totalMs": 6.777,
+          "count": 15
+        },
+        {
+          "functionName": "adoptChild$1",
+          "line": 184405,
+          "totalMs": 6.48,
+          "count": 4
+        },
+        {
+          "functionName": "_paintWithContext$2",
+          "line": 184675,
+          "totalMs": 6.258,
+          "count": 11
+        },
+        {
+          "functionName": "layout$2$parentUsesSize",
+          "line": 184507,
+          "totalMs": 6.212,
+          "count": 10
+        },
+        {
+          "functionName": "compositeFrame$0",
+          "line": 193732,
+          "totalMs": 6.105,
+          "count": 5
+        },
+        {
+          "functionName": "updateSubtreeNeedsAddToScene$0",
+          "line": 182823,
+          "totalMs": 5.947,
+          "count": 13
+        },
+        {
+          "functionName": "attach$1",
+          "line": 190574,
+          "totalMs": 5.904,
+          "count": 8
+        }
+      ]
+    },
+    "open_long_note": {
+      "elapsedMs": 1180.824,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 1251.613,
+          "count": 512,
+          "maxMs": 437.323
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 1242.347,
+          "count": 496,
+          "maxMs": 436.65
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 1003.411,
+          "count": 32,
+          "maxMs": 432.928
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 897.651,
+          "count": 32,
+          "maxMs": 400.077
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 689.114,
+          "count": 4,
+          "maxMs": 432.964
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 308.738,
+          "count": 46,
+          "maxMs": 227.606
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 215.349,
+          "count": 7,
+          "maxMs": 90.423
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 42.797,
+          "count": 221,
+          "maxMs": 4.448
+        },
+        {
+          "event": "V8.DeoptimizeCode",
+          "totalMs": 10.465,
+          "count": 82,
+          "maxMs": 1.258
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 6.34,
+          "count": 38,
+          "maxMs": 0.671
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 6.339,
+          "count": 162,
+          "maxMs": 0.339
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 6.051,
+          "count": 35,
+          "maxMs": 0.669
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 5.584,
+          "count": 27,
+          "maxMs": 1.705
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 5.323,
+          "count": 167,
+          "maxMs": 0.261
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 5.312,
+          "count": 35,
+          "maxMs": 0.663
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 5.271,
+          "count": 35,
+          "maxMs": 0.663
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 5.147,
+          "count": 35,
+          "maxMs": 0.66
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 4.38,
+          "count": 23,
+          "maxMs": 1.702
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 3.986,
+          "count": 23,
+          "maxMs": 0.664
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 3.123,
+          "count": 152,
+          "maxMs": 0.225
+        },
+        {
+          "event": "Commit",
+          "totalMs": 3.091,
+          "count": 4,
+          "maxMs": 1.882
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 2.314,
+          "count": 96,
+          "maxMs": 1.062
+        },
+        {
+          "event": "BlinkScheduler_PerformMicrotaskCheckpoint",
+          "totalMs": 2.091,
+          "count": 42,
+          "maxMs": 1.141
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 1.355,
+          "count": 12,
+          "maxMs": 0.343
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 1.161,
+          "count": 4,
+          "maxMs": 0.89
+        },
+        {
+          "event": "Decode Image",
+          "totalMs": 1.033,
+          "count": 2,
+          "maxMs": 0.56
+        },
+        {
+          "event": "RasterImplementation::RasterCHROMIUM",
+          "totalMs": 0.49,
+          "count": 2,
+          "maxMs": 0.308
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 0.484,
+          "count": 3,
+          "maxMs": 0.18
+        },
+        {
+          "event": "GLContextEGL::MakeCurrent",
+          "totalMs": 0.421,
+          "count": 16,
+          "maxMs": 0.072
+        },
+        {
+          "event": "GpuChannelMessageFilter::FlushDeferredRequests",
+          "totalMs": 0.272,
+          "count": 27,
+          "maxMs": 0.041
+        },
+        {
+          "event": "Scheduler::ScheduleTask",
+          "totalMs": 0.161,
+          "count": 28,
+          "maxMs": 0.029
+        },
+        {
+          "event": "RasterDecoderImpl::DoEndRasterCHROMIUM",
+          "totalMs": 0.154,
+          "count": 2,
+          "maxMs": 0.096
+        },
+        {
+          "event": "Receive mojo reply",
+          "totalMs": 0.152,
+          "count": 18,
+          "maxMs": 0.027
+        },
+        {
+          "event": "RasterDecoderImpl::DoEndRasterCHROMIUM::Flush",
+          "totalMs": 0.14,
+          "count": 2,
+          "maxMs": 0.087
+        },
+        {
+          "event": "SharedImageStub::OnCreateSharedImage",
+          "totalMs": 0.127,
+          "count": 2,
+          "maxMs": 0.108
+        },
+        {
+          "event": "CommandBuffer::OrderingBarrier",
+          "totalMs": 0.082,
+          "count": 50,
+          "maxMs": 0.008
+        },
+        {
+          "event": "RasterDecoderImpl::DoRasterCHROMIUM",
+          "totalMs": 0.06,
+          "count": 2,
+          "maxMs": 0.037
+        },
+        {
+          "event": "RasterDecoderImpl::DoBeginRasterCHROMIUM",
+          "totalMs": 0.057,
+          "count": 2,
+          "maxMs": 0.043
+        },
+        {
+          "event": "RasterDecoderImpl::DoRasterCHROMIUM::Deserializing",
+          "totalMs": 0.046,
+          "count": 2,
+          "maxMs": 0.034
+        },
+        {
+          "event": "CommandBufferProxyImpl::OrderingBarrier",
+          "totalMs": 0.043,
+          "count": 26,
+          "maxMs": 0.004
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "visitChildren$1",
+          "line": 214700,
+          "totalMs": 113.164,
+          "count": 245
+        },
+        {
+          "functionName": "call$1",
+          "line": 287536,
+          "totalMs": 73.118,
+          "count": 146
+        },
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 69.511,
+          "count": 341
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 287653,
+          "totalMs": 21.006,
+          "count": 36
+        },
+        {
+          "functionName": "build$0",
+          "line": 214734,
+          "totalMs": 19.107,
+          "count": 34
+        },
+        {
+          "functionName": "build$1",
+          "line": 272345,
+          "totalMs": 18.745,
+          "count": 56
+        },
+        {
+          "functionName": "contains$1",
+          "line": 113111,
+          "totalMs": 11.907,
+          "count": 25
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 8.542,
+          "count": 9
+        },
+        {
+          "functionName": "holder.<computed>",
+          "line": 113,
+          "totalMs": 8.246,
+          "count": 21
+        },
+        {
+          "functionName": "mount$2",
+          "line": 214664,
+          "totalMs": 6.977,
+          "count": 19
+        },
+        {
+          "functionName": "customAlphabet",
+          "line": 83671,
+          "totalMs": 6.907,
+          "count": 2
+        },
+        {
+          "functionName": "call$0",
+          "line": 287556,
+          "totalMs": 6.444,
+          "count": 21
+        },
+        {
+          "functionName": "attach$1",
+          "line": 183003,
+          "totalMs": 6.437,
+          "count": 14
+        },
+        {
+          "functionName": "paint$2",
+          "line": 189663,
+          "totalMs": 6.271,
+          "count": 12
+        },
+        {
+          "functionName": "initState$0",
+          "line": 131084,
+          "totalMs": 5.976,
+          "count": 12
+        },
+        {
+          "functionName": "layout$2$parentUsesSize",
+          "line": 184507,
+          "totalMs": 5.886,
+          "count": 16
+        },
+        {
+          "functionName": "inflateWidget$2",
+          "line": 214300,
+          "totalMs": 5.34,
+          "count": 11
+        },
+        {
+          "functionName": "get$iterator$ax",
+          "line": 551,
+          "totalMs": 5.325,
+          "count": 1
+        },
+        {
+          "functionName": "_buildResizableImage$1",
+          "line": 127611,
+          "totalMs": 5.116,
+          "count": 12
+        },
+        {
+          "functionName": "get$widget",
+          "line": 214032,
+          "totalMs": 4.942,
+          "count": 18
+        },
+        {
+          "functionName": "$eq$",
+          "line": 606,
+          "totalMs": 4.819,
+          "count": 5
+        },
+        {
+          "functionName": "InheritedLiquidGlass_of",
+          "line": 65414,
+          "totalMs": 4.602,
+          "count": 7
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113139,
+          "totalMs": 4.559,
+          "count": 16
+        },
+        {
+          "functionName": "createElement$0",
+          "line": 287014,
+          "totalMs": 4.438,
+          "count": 7
+        },
+        {
+          "functionName": "get$isEmpty",
+          "line": 122408,
+          "totalMs": 4.095,
+          "count": 7
+        },
+        {
+          "functionName": "toMatrix64",
+          "line": 4517,
+          "totalMs": 3.955,
+          "count": 8
+        },
+        {
+          "functionName": "$index",
+          "line": 301513,
+          "totalMs": 3.923,
+          "count": 12
+        },
+        {
+          "functionName": "visitPicture$1",
+          "line": 90983,
+          "totalMs": 3.89,
+          "count": 11
+        },
+        {
+          "functionName": "update$1",
+          "line": 214901,
+          "totalMs": 3.589,
+          "count": 11
+        },
+        {
+          "functionName": "updateChild$3",
+          "line": 214076,
+          "totalMs": 3.582,
+          "count": 7
+        }
+      ]
+    },
+    "type_long_note": {
+      "elapsedMs": 25492.139,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 33232.611,
+          "count": 21533,
+          "maxMs": 608.909
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 33026.337,
+          "count": 21039,
+          "maxMs": 608.087
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 27850.771,
+          "count": 2454,
+          "maxMs": 601.364
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 22541.317,
+          "count": 2451,
+          "maxMs": 583.267
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 22171.27,
+          "count": 203,
+          "maxMs": 602.067
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 7062.811,
+          "count": 2161,
+          "maxMs": 56.051
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 1414.922,
+          "count": 2927,
+          "maxMs": 142.464
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 493.717,
+          "count": 819,
+          "maxMs": 143.111
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 437.834,
+          "count": 1752,
+          "maxMs": 4.22
+        },
+        {
+          "event": "Layout",
+          "totalMs": 432.502,
+          "count": 201,
+          "maxMs": 11.777
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 429.215,
+          "count": 1750,
+          "maxMs": 4.218
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 353.149,
+          "count": 6382,
+          "maxMs": 3.166
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 345.254,
+          "count": 1744,
+          "maxMs": 3.177
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 343.049,
+          "count": 1744,
+          "maxMs": 3.176
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 330.521,
+          "count": 1742,
+          "maxMs": 3.174
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 313.785,
+          "count": 6919,
+          "maxMs": 17.764
+        },
+        {
+          "event": "EventDispatch",
+          "totalMs": 300.939,
+          "count": 406,
+          "maxMs": 7.741
+        },
+        {
+          "event": "Commit",
+          "totalMs": 259.823,
+          "count": 203,
+          "maxMs": 5.818
+        },
+        {
+          "event": "Paint",
+          "totalMs": 234.663,
+          "count": 398,
+          "maxMs": 5.469
+        },
+        {
+          "event": "UpdateLayoutTree",
+          "totalMs": 230.756,
+          "count": 203,
+          "maxMs": 5.428
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 225.163,
+          "count": 946,
+          "maxMs": 3.031
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 213.798,
+          "count": 6523,
+          "maxMs": 17.743
+        },
+        {
+          "event": "V8.GC_MC_BACKGROUND_MARKING",
+          "totalMs": 174.427,
+          "count": 13,
+          "maxMs": 59.186
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 172.739,
+          "count": 203,
+          "maxMs": 5.701
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 123.27,
+          "count": 2653,
+          "maxMs": 5.028
+        },
+        {
+          "event": "WidgetBase::WillBeginMainFrame",
+          "totalMs": 107.242,
+          "count": 203,
+          "maxMs": 5.417
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 95.571,
+          "count": 180,
+          "maxMs": 4.073
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 87.143,
+          "count": 584,
+          "maxMs": 3.178
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 86.869,
+          "count": 1359,
+          "maxMs": 1.365
+        },
+        {
+          "event": "Layerize",
+          "totalMs": 84.489,
+          "count": 203,
+          "maxMs": 5.219
+        },
+        {
+          "event": "MinorGC",
+          "totalMs": 84.316,
+          "count": 9,
+          "maxMs": 12.815
+        },
+        {
+          "event": "V8.GCScavenger",
+          "totalMs": 83.03,
+          "count": 9,
+          "maxMs": 12.768
+        },
+        {
+          "event": "V8.GC_SCAVENGER",
+          "totalMs": 81.476,
+          "count": 9,
+          "maxMs": 12.753
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE",
+          "totalMs": 79.975,
+          "count": 9,
+          "maxMs": 12.717
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 73.53,
+          "count": 1348,
+          "maxMs": 1.361
+        },
+        {
+          "event": "GLContextEGL::MakeCurrent",
+          "totalMs": 54.224,
+          "count": 835,
+          "maxMs": 3.42
+        },
+        {
+          "event": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "totalMs": 53.611,
+          "count": 29,
+          "maxMs": 6.438
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "totalMs": 46.931,
+          "count": 9,
+          "maxMs": 7.857
+        },
+        {
+          "event": "CommandBufferProxyImpl::OrderingBarrier",
+          "totalMs": 42.671,
+          "count": 1313,
+          "maxMs": 14.426
+        },
+        {
+          "event": "MajorGC",
+          "totalMs": 36.39,
+          "count": 1,
+          "maxMs": 36.39
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 1730.747,
+          "count": 9941
+        },
+        {
+          "functionName": "updateChild$3",
+          "line": 214076,
+          "totalMs": 767.197,
+          "count": 1595
+        },
+        {
+          "functionName": "InheritedLiquidGlass_of",
+          "line": 65414,
+          "totalMs": 596.818,
+          "count": 1070
+        },
+        {
+          "functionName": "update$1",
+          "line": 214798,
+          "totalMs": 503.393,
+          "count": 937
+        },
+        {
+          "functionName": "build$1",
+          "line": 294220,
+          "totalMs": 466.792,
+          "count": 893
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 408.843,
+          "count": 835
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113139,
+          "totalMs": 334.903,
+          "count": 692
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 287784,
+          "totalMs": 308.878,
+          "count": 670
+        },
+        {
+          "functionName": "build$0",
+          "line": 214734,
+          "totalMs": 288.627,
+          "count": 507
+        },
+        {
+          "functionName": "$eq",
+          "line": 106362,
+          "totalMs": 250.894,
+          "count": 508
+        },
+        {
+          "functionName": "_instanceTypeFromConstructor",
+          "line": 10493,
+          "totalMs": 245.503,
+          "count": 499
+        },
+        {
+          "functionName": "performRebuild$0",
+          "line": 214671,
+          "totalMs": 224.057,
+          "count": 461
+        },
+        {
+          "functionName": "call$1",
+          "line": 287536,
+          "totalMs": 214.619,
+          "count": 472
+        },
+        {
+          "functionName": "$eq$",
+          "line": 606,
+          "totalMs": 193.621,
+          "count": 384
+        },
+        {
+          "functionName": "getInterceptor$",
+          "line": 370,
+          "totalMs": 185.455,
+          "count": 366
+        },
+        {
+          "functionName": "get$widget",
+          "line": 214032,
+          "totalMs": 182.64,
+          "count": 370
+        },
+        {
+          "functionName": "applyToDomElement$1",
+          "line": 101593,
+          "totalMs": 180.19,
+          "count": 399
+        },
+        {
+          "functionName": "_Universe_evalInEnvironment",
+          "line": 10994,
+          "totalMs": 178.788,
+          "count": 417
+        },
+        {
+          "functionName": "paint$2",
+          "line": 188820,
+          "totalMs": 150.899,
+          "count": 317
+        },
+        {
+          "functionName": "rebuild$1$force",
+          "line": 214556,
+          "totalMs": 145.622,
+          "count": 301
+        },
+        {
+          "functionName": "_buildResizableImage$1",
+          "line": 127611,
+          "totalMs": 145.496,
+          "count": 295
+        },
+        {
+          "functionName": "_generalAsCheckImplementation",
+          "line": 10697,
+          "totalMs": 144.28,
+          "count": 292
+        },
+        {
+          "functionName": "_instanceType",
+          "line": 10489,
+          "totalMs": 131.377,
+          "count": 282
+        },
+        {
+          "functionName": "$index",
+          "line": 110174,
+          "totalMs": 129.451,
+          "count": 337
+        },
+        {
+          "functionName": "get$renderObject",
+          "line": 214042,
+          "totalMs": 125.022,
+          "count": 273
+        },
+        {
+          "functionName": "InheritedLiquidGlass_hasExplicitSettingsOf",
+          "line": 65397,
+          "totalMs": 124.769,
+          "count": 210
+        },
+        {
+          "functionName": "internalSet$2",
+          "line": 109291,
+          "totalMs": 123.1,
+          "count": 247
+        },
+        {
+          "functionName": "dependOnInheritedElement$2$aspect",
+          "line": 214415,
+          "totalMs": 114.254,
+          "count": 216
+        },
+        {
+          "functionName": "_set$2",
+          "line": 112776,
+          "totalMs": 114.072,
+          "count": 221
+        },
+        {
+          "functionName": "moveNext$0",
+          "line": 108128,
+          "totalMs": 111.315,
+          "count": 252
+        }
+      ]
+    },
+    "editor_more": {
+      "elapsedMs": 1883.56,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 2134.452,
+          "count": 1159,
+          "maxMs": 129.635
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 2121.053,
+          "count": 1146,
+          "maxMs": 129.593
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 1780.131,
+          "count": 61,
+          "maxMs": 125.844
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 1383.179,
+          "count": 61,
+          "maxMs": 84.158
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 881.848,
+          "count": 14,
+          "maxMs": 125.886
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 600.003,
+          "count": 154,
+          "maxMs": 70.226
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 522.958,
+          "count": 15,
+          "maxMs": 67.407
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 112.105,
+          "count": 121,
+          "maxMs": 10.168
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 45.016,
+          "count": 126,
+          "maxMs": 4.024
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 44.635,
+          "count": 138,
+          "maxMs": 4.022
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 39.819,
+          "count": 126,
+          "maxMs": 4.015
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 39.717,
+          "count": 126,
+          "maxMs": 4.014
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 39.18,
+          "count": 126,
+          "maxMs": 4.01
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 35.673,
+          "count": 88,
+          "maxMs": 4.016
+        },
+        {
+          "event": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "totalMs": 29.941,
+          "count": 3,
+          "maxMs": 10.16
+        },
+        {
+          "event": "ANGLEPlatformImpl::RunWorkerTask",
+          "totalMs": 23.271,
+          "count": 4,
+          "maxMs": 7.13
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 19.678,
+          "count": 359,
+          "maxMs": 0.64
+        },
+        {
+          "event": "ImplementationBase::WaitForCmd",
+          "totalMs": 18.15,
+          "count": 12,
+          "maxMs": 2.72
+        },
+        {
+          "event": "CommandBufferHelper::Finish",
+          "totalMs": 18.138,
+          "count": 12,
+          "maxMs": 2.719
+        },
+        {
+          "event": "CommandBufferProxyImpl::WaitForGetOffset",
+          "totalMs": 17.928,
+          "count": 12,
+          "maxMs": 2.712
+        },
+        {
+          "event": "MinorGC",
+          "totalMs": 17.843,
+          "count": 1,
+          "maxMs": 17.843
+        },
+        {
+          "event": "V8.GCScavenger",
+          "totalMs": 17.798,
+          "count": 1,
+          "maxMs": 17.798
+        },
+        {
+          "event": "V8.GC_SCAVENGER",
+          "totalMs": 17.781,
+          "count": 1,
+          "maxMs": 17.781
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE",
+          "totalMs": 17.753,
+          "count": 1,
+          "maxMs": 17.753
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 16.813,
+          "count": 404,
+          "maxMs": 0.82
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "totalMs": 12.154,
+          "count": 1,
+          "maxMs": 12.154
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "totalMs": 12.092,
+          "count": 1,
+          "maxMs": 12.092
+        },
+        {
+          "event": "GLES2Implementation::GetShaderiv",
+          "totalMs": 11.76,
+          "count": 8,
+          "maxMs": 2.217
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 10.074,
+          "count": 355,
+          "maxMs": 0.57
+        },
+        {
+          "event": "Commit",
+          "totalMs": 9.545,
+          "count": 14,
+          "maxMs": 3.611
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 7.508,
+          "count": 14,
+          "maxMs": 1.571
+        },
+        {
+          "event": "GLES2Implementation::GetProgramiv",
+          "totalMs": 6.805,
+          "count": 26,
+          "maxMs": 2.735
+        },
+        {
+          "event": "ImplementationBase::GetBucketContents",
+          "totalMs": 6.433,
+          "count": 4,
+          "maxMs": 2.722
+        },
+        {
+          "event": "V8.DeoptimizeCode",
+          "totalMs": 5.828,
+          "count": 36,
+          "maxMs": 1.324
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 5.276,
+          "count": 14,
+          "maxMs": 1.329
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 4.757,
+          "count": 103,
+          "maxMs": 1.021
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 4.289,
+          "count": 38,
+          "maxMs": 0.679
+        },
+        {
+          "event": "Layerize",
+          "totalMs": 3.799,
+          "count": 14,
+          "maxMs": 3.773
+        },
+        {
+          "event": "WidgetBase::WillBeginMainFrame",
+          "totalMs": 3.711,
+          "count": 14,
+          "maxMs": 1.077
+        },
+        {
+          "event": "V8.GC_BACKGROUND_YOUNG_ARRAY_BUFFER_SWEEP",
+          "totalMs": 3.511,
+          "count": 1,
+          "maxMs": 3.511
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "visitChildren$1",
+          "line": 214700,
+          "totalMs": 237.146,
+          "count": 453
+        },
+        {
+          "functionName": "call$1",
+          "line": 287536,
+          "totalMs": 189.799,
+          "count": 386
+        },
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 117.448,
+          "count": 678
+        },
+        {
+          "functionName": "contains$1",
+          "line": 113111,
+          "totalMs": 20.104,
+          "count": 33
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 287784,
+          "totalMs": 17.408,
+          "count": 30
+        },
+        {
+          "functionName": "get$widget",
+          "line": 214032,
+          "totalMs": 11.102,
+          "count": 16
+        },
+        {
+          "functionName": "_Universe_evalInEnvironment",
+          "line": 10994,
+          "totalMs": 9.021,
+          "count": 14
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 8.332,
+          "count": 26
+        },
+        {
+          "functionName": "getInterceptor$",
+          "line": 370,
+          "totalMs": 7.305,
+          "count": 7
+        },
+        {
+          "functionName": "build$1",
+          "line": 297985,
+          "totalMs": 7.194,
+          "count": 16
+        },
+        {
+          "functionName": "visitTransform$1",
+          "line": 91008,
+          "totalMs": 7.163,
+          "count": 7
+        },
+        {
+          "functionName": "_computeElements$0",
+          "line": 113195,
+          "totalMs": 6.476,
+          "count": 7
+        },
+        {
+          "functionName": "performLayout$0",
+          "line": 188799,
+          "totalMs": 5.647,
+          "count": 9
+        },
+        {
+          "functionName": "_allKeys$1",
+          "line": 222052,
+          "totalMs": 5.182,
+          "count": 2
+        },
+        {
+          "functionName": "build$0",
+          "line": 214734,
+          "totalMs": 4.983,
+          "count": 7
+        },
+        {
+          "functionName": "paint$2",
+          "line": 189501,
+          "totalMs": 4.973,
+          "count": 17
+        },
+        {
+          "functionName": "createState$0",
+          "line": 203074,
+          "totalMs": 4.665,
+          "count": 1
+        },
+        {
+          "functionName": "forEachTween$1",
+          "line": 216456,
+          "totalMs": 4.503,
+          "count": 2
+        },
+        {
+          "functionName": "dispose$0",
+          "line": 90615,
+          "totalMs": 4.442,
+          "count": 9
+        },
+        {
+          "functionName": "visitPicture$1",
+          "line": 90983,
+          "totalMs": 4.304,
+          "count": 8
+        },
+        {
+          "functionName": "paintChild$2",
+          "line": 183794,
+          "totalMs": 4.184,
+          "count": 8
+        },
+        {
+          "functionName": "get$isAnimating",
+          "line": 144890,
+          "totalMs": 4.077,
+          "count": 1
+        },
+        {
+          "functionName": "_paintWithContext$2",
+          "line": 184675,
+          "totalMs": 4.009,
+          "count": 26
+        },
+        {
+          "functionName": "Primitives_objectHashCode",
+          "line": 8687,
+          "totalMs": 3.715,
+          "count": 3
+        },
+        {
+          "functionName": "$eq",
+          "line": 123392,
+          "totalMs": 3.538,
+          "count": 10
+        },
+        {
+          "functionName": "$eq$",
+          "line": 606,
+          "totalMs": 3.536,
+          "count": 4
+        },
+        {
+          "functionName": "detach$0",
+          "line": 183012,
+          "totalMs": 3.489,
+          "count": 8
+        },
+        {
+          "functionName": "attach$1",
+          "line": 184435,
+          "totalMs": 3.488,
+          "count": 14
+        },
+        {
+          "functionName": "mount$2",
+          "line": 214664,
+          "totalMs": 3.438,
+          "count": 7
+        },
+        {
+          "functionName": "sort$1",
+          "line": 106745,
+          "totalMs": 3.192,
+          "count": 4
+        }
+      ]
+    },
+    "editor_share": {
+      "elapsedMs": 1718.63,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 1934.391,
+          "count": 1046,
+          "maxMs": 145.229
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 1921.336,
+          "count": 1029,
+          "maxMs": 145.174
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 1759.046,
+          "count": 46,
+          "maxMs": 144.594
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 1358.103,
+          "count": 46,
+          "maxMs": 96.849
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 1024.284,
+          "count": 12,
+          "maxMs": 144.638
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 438.16,
+          "count": 135,
+          "maxMs": 46.708
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 350.551,
+          "count": 8,
+          "maxMs": 64.625
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 33.817,
+          "count": 111,
+          "maxMs": 2.162
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 32.988,
+          "count": 113,
+          "maxMs": 2.159
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 31.255,
+          "count": 79,
+          "maxMs": 3.481
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 27.48,
+          "count": 110,
+          "maxMs": 2.142
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 27.338,
+          "count": 110,
+          "maxMs": 2.141
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 26.736,
+          "count": 110,
+          "maxMs": 2.134
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 26.57,
+          "count": 332,
+          "maxMs": 1.206
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 22.944,
+          "count": 78,
+          "maxMs": 2.143
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 19.717,
+          "count": 369,
+          "maxMs": 0.744
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 17.934,
+          "count": 91,
+          "maxMs": 1.355
+        },
+        {
+          "event": "Commit",
+          "totalMs": 16.592,
+          "count": 12,
+          "maxMs": 11.865
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 15.869,
+          "count": 79,
+          "maxMs": 1.288
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 11.605,
+          "count": 338,
+          "maxMs": 0.714
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 11.587,
+          "count": 12,
+          "maxMs": 2.319
+        },
+        {
+          "event": "ImplementationBase::WaitForCmd",
+          "totalMs": 5.799,
+          "count": 3,
+          "maxMs": 3.022
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 5.499,
+          "count": 157,
+          "maxMs": 1.323
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 4.654,
+          "count": 32,
+          "maxMs": 0.827
+        },
+        {
+          "event": "CommandBufferHelper::Finish",
+          "totalMs": 4.562,
+          "count": 3,
+          "maxMs": 1.788
+        },
+        {
+          "event": "CommandBufferProxyImpl::WaitForGetOffset",
+          "totalMs": 4.492,
+          "count": 3,
+          "maxMs": 1.754
+        },
+        {
+          "event": "GLES2Implementation::GetShaderiv",
+          "totalMs": 4.412,
+          "count": 2,
+          "maxMs": 3.03
+        },
+        {
+          "event": "CommandBuffer::OrderingBarrier",
+          "totalMs": 3.69,
+          "count": 178,
+          "maxMs": 1.115
+        },
+        {
+          "event": "WidgetBase::WillBeginMainFrame",
+          "totalMs": 3.659,
+          "count": 12,
+          "maxMs": 1.367
+        },
+        {
+          "event": "ANGLEPlatformImpl::RunWorkerTask",
+          "totalMs": 3.425,
+          "count": 1,
+          "maxMs": 3.425
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 3.037,
+          "count": 12,
+          "maxMs": 0.872
+        },
+        {
+          "event": "GLContextEGL::MakeCurrent",
+          "totalMs": 2.76,
+          "count": 50,
+          "maxMs": 0.389
+        },
+        {
+          "event": "CommandBufferProxyImpl::OrderingBarrier",
+          "totalMs": 2.03,
+          "count": 67,
+          "maxMs": 1.011
+        },
+        {
+          "event": "GpuChannelMessageFilter::FlushDeferredRequests",
+          "totalMs": 1.513,
+          "count": 90,
+          "maxMs": 0.078
+        },
+        {
+          "event": "Scheduler::ScheduleTask",
+          "totalMs": 1.493,
+          "count": 106,
+          "maxMs": 0.65
+        },
+        {
+          "event": "GLES2Implementation::GetProgramiv",
+          "totalMs": 1.423,
+          "count": 6,
+          "maxMs": 1.418
+        },
+        {
+          "event": "ImplementationBase::GetBucketContents",
+          "totalMs": 1.402,
+          "count": 1,
+          "maxMs": 1.402
+        },
+        {
+          "event": "Receive mojo reply",
+          "totalMs": 0.358,
+          "count": 33,
+          "maxMs": 0.027
+        },
+        {
+          "event": "GLES2DecoderPassthroughImpl::DoLinkProgram",
+          "totalMs": 0.219,
+          "count": 1,
+          "maxMs": 0.219
+        },
+        {
+          "event": "BlinkScheduler_PerformMicrotaskCheckpoint",
+          "totalMs": 0.196,
+          "count": 74,
+          "maxMs": 0.014
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "visitChildren$1",
+          "line": 214974,
+          "totalMs": 161.823,
+          "count": 322
+        },
+        {
+          "functionName": "call$1",
+          "line": 287536,
+          "totalMs": 127.262,
+          "count": 265
+        },
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 109.123,
+          "count": 611
+        },
+        {
+          "functionName": "get$widget",
+          "line": 214032,
+          "totalMs": 20.861,
+          "count": 36
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 13.059,
+          "count": 27
+        },
+        {
+          "functionName": "contains$1",
+          "line": 113111,
+          "totalMs": 12.785,
+          "count": 28
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 11918,
+          "totalMs": 12.735,
+          "count": 27
+        },
+        {
+          "functionName": "paint$2",
+          "line": 269961,
+          "totalMs": 12.698,
+          "count": 28
+        },
+        {
+          "functionName": "mount$2",
+          "line": 214894,
+          "totalMs": 12.407,
+          "count": 18
+        },
+        {
+          "functionName": "_Universe_evalInEnvironment",
+          "line": 10994,
+          "totalMs": 10.041,
+          "count": 15
+        },
+        {
+          "functionName": "getInterceptor$",
+          "line": 370,
+          "totalMs": 7.774,
+          "count": 7
+        },
+        {
+          "functionName": "get$browserDevicePixelRatio",
+          "line": 88640,
+          "totalMs": 6.96,
+          "count": 10
+        },
+        {
+          "functionName": "update$1",
+          "line": 221009,
+          "totalMs": 6.621,
+          "count": 13
+        },
+        {
+          "functionName": "CkCanvas_CkCanvas",
+          "line": 968,
+          "totalMs": 6.582,
+          "count": 1
+        },
+        {
+          "functionName": "updateChild$3",
+          "line": 214076,
+          "totalMs": 6.399,
+          "count": 16
+        },
+        {
+          "functionName": "_Future__propagateToListeners",
+          "line": 12137,
+          "totalMs": 6.291,
+          "count": 3
+        },
+        {
+          "functionName": "build$1",
+          "line": 215119,
+          "totalMs": 5.97,
+          "count": 12
+        },
+        {
+          "functionName": "_paintWithContext$2",
+          "line": 184675,
+          "totalMs": 5.194,
+          "count": 7
+        },
+        {
+          "functionName": "_updateSystemChrome$0",
+          "line": 193759,
+          "totalMs": 5.148,
+          "count": 2
+        },
+        {
+          "functionName": "_updateInheritance$0",
+          "line": 214445,
+          "totalMs": 4.891,
+          "count": 3
+        },
+        {
+          "functionName": "$eq",
+          "line": 122972,
+          "totalMs": 4.867,
+          "count": 9
+        },
+        {
+          "functionName": "performLayout$0",
+          "line": 179682,
+          "totalMs": 4.715,
+          "count": 14
+        },
+        {
+          "functionName": "_setArrayType",
+          "line": 10450,
+          "totalMs": 4.711,
+          "count": 5
+        },
+        {
+          "functionName": "internalSet$2",
+          "line": 109291,
+          "totalMs": 4.603,
+          "count": 6
+        },
+        {
+          "functionName": "build$0",
+          "line": 214725,
+          "totalMs": 4.552,
+          "count": 8
+        },
+        {
+          "functionName": "dependOnInheritedElement$2$aspect",
+          "line": 214777,
+          "totalMs": 4.332,
+          "count": 5
+        },
+        {
+          "functionName": "Matrix4_Matrix4$diagonal3Values",
+          "line": 78450,
+          "totalMs": 4.241,
+          "count": 10
+        },
+        {
+          "functionName": "markNeedsCompositingBitsUpdate$0",
+          "line": 184569,
+          "totalMs": 3.987,
+          "count": 6
+        },
+        {
+          "functionName": "updateSubtreeNeedsAddToScene$0",
+          "line": 182982,
+          "totalMs": 3.786,
+          "count": 4
+        },
+        {
+          "functionName": "_instanceType",
+          "line": 10489,
+          "totalMs": 3.432,
+          "count": 3
+        }
+      ]
+    },
+    "search_typing": {
+      "elapsedMs": 5649.031,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 6267.648,
+          "count": 3457,
+          "maxMs": 840.258
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 6229.642,
+          "count": 3402,
+          "maxMs": 837.696
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 5719.276,
+          "count": 221,
+          "maxMs": 826.639
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 5320.65,
+          "count": 221,
+          "maxMs": 815.622
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 5108.575,
+          "count": 34,
+          "maxMs": 826.702
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 655.352,
+          "count": 388,
+          "maxMs": 77.314
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 431.305,
+          "count": 288,
+          "maxMs": 33.496
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 261.936,
+          "count": 63,
+          "maxMs": 64.353
+        },
+        {
+          "event": "V8.GC_MC_BACKGROUND_MARKING",
+          "totalMs": 225.997,
+          "count": 14,
+          "maxMs": 75.322
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 95.312,
+          "count": 1056,
+          "maxMs": 2.341
+        },
+        {
+          "event": "V8.GC_SCAVENGER_BACKGROUND_SCAVENGE_PARALLEL",
+          "totalMs": 88.221,
+          "count": 11,
+          "maxMs": 14.902
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 63.283,
+          "count": 1153,
+          "maxMs": 1.129
+        },
+        {
+          "event": "MajorGC",
+          "totalMs": 60.69,
+          "count": 1,
+          "maxMs": 60.69
+        },
+        {
+          "event": "V8.GCFinalizeMC",
+          "totalMs": 60.641,
+          "count": 1,
+          "maxMs": 60.641
+        },
+        {
+          "event": "V8.GC_MARK_COMPACTOR",
+          "totalMs": 60.617,
+          "count": 1,
+          "maxMs": 60.617
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 57.362,
+          "count": 216,
+          "maxMs": 5.117
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 56.162,
+          "count": 215,
+          "maxMs": 5.116
+        },
+        {
+          "event": "WidgetBase::WillBeginMainFrame",
+          "totalMs": 55.487,
+          "count": 34,
+          "maxMs": 5.121
+        },
+        {
+          "event": "MinorGC",
+          "totalMs": 51.886,
+          "count": 3,
+          "maxMs": 23.85
+        },
+        {
+          "event": "V8.GCScavenger",
+          "totalMs": 49.612,
+          "count": 3,
+          "maxMs": 23.238
+        },
+        {
+          "event": "V8.GC_SCAVENGER",
+          "totalMs": 46.414,
+          "count": 3,
+          "maxMs": 23.218
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE",
+          "totalMs": 46.324,
+          "count": 3,
+          "maxMs": 23.188
+        },
+        {
+          "event": "Commit",
+          "totalMs": 40.937,
+          "count": 34,
+          "maxMs": 6.005
+        },
+        {
+          "event": "V8.GC_MC_EVACUATE",
+          "totalMs": 40.404,
+          "count": 2,
+          "maxMs": 40.4
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 39.371,
+          "count": 212,
+          "maxMs": 5.021
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 39.123,
+          "count": 212,
+          "maxMs": 5.02
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 37.874,
+          "count": 212,
+          "maxMs": 5.017
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 33.941,
+          "count": 1075,
+          "maxMs": 1.124
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL_PHASE",
+          "totalMs": 32.224,
+          "count": 3,
+          "maxMs": 15.206
+        },
+        {
+          "event": "V8.GC_SCAVENGER_SCAVENGE_PARALLEL",
+          "totalMs": 30.11,
+          "count": 3,
+          "maxMs": 14.906
+        },
+        {
+          "event": "V8.GC_MC_BACKGROUND_SWEEPING",
+          "totalMs": 27.72,
+          "count": 35,
+          "maxMs": 10.03
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 26.557,
+          "count": 102,
+          "maxMs": 5.022
+        },
+        {
+          "event": "V8.GC_MC_EVACUATE_UPDATE_POINTERS",
+          "totalMs": 25.965,
+          "count": 1,
+          "maxMs": 25.965
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 24.558,
+          "count": 29,
+          "maxMs": 3.21
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 21.409,
+          "count": 161,
+          "maxMs": 1.776
+        },
+        {
+          "event": "V8.GC_MC_BACKGROUND_EVACUATE_COPY",
+          "totalMs": 21.037,
+          "count": 3,
+          "maxMs": 7.254
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 21.005,
+          "count": 159,
+          "maxMs": 1.765
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 19.246,
+          "count": 34,
+          "maxMs": 1.94
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 18.279,
+          "count": 462,
+          "maxMs": 1.279
+        },
+        {
+          "event": "Layout",
+          "totalMs": 16.94,
+          "count": 14,
+          "maxMs": 2.259
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "updateChild$3",
+          "line": 214076,
+          "totalMs": 331.64,
+          "count": 693
+        },
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 303.244,
+          "count": 1825
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113139,
+          "totalMs": 285.974,
+          "count": 580
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 214.511,
+          "count": 430
+        },
+        {
+          "functionName": "update$1",
+          "line": 214798,
+          "totalMs": 198.996,
+          "count": 408
+        },
+        {
+          "functionName": "$index",
+          "line": 109250,
+          "totalMs": 121.229,
+          "count": 286
+        },
+        {
+          "functionName": "getInterceptor$",
+          "line": 370,
+          "totalMs": 116.982,
+          "count": 261
+        },
+        {
+          "functionName": "_generalAsCheckImplementation",
+          "line": 10697,
+          "totalMs": 102.06,
+          "count": 199
+        },
+        {
+          "functionName": "build$1",
+          "line": 235461,
+          "totalMs": 98.537,
+          "count": 207
+        },
+        {
+          "functionName": "_set$2",
+          "line": 112776,
+          "totalMs": 94.327,
+          "count": 235
+        },
+        {
+          "functionName": "compareTo$1",
+          "line": 178280,
+          "totalMs": 89.652,
+          "count": 169
+        },
+        {
+          "functionName": "call$1",
+          "line": 288546,
+          "totalMs": 85.069,
+          "count": 160
+        },
+        {
+          "functionName": "dependOnInheritedElement$2$aspect",
+          "line": 214415,
+          "totalMs": 81.597,
+          "count": 169
+        },
+        {
+          "functionName": "_Universe_evalInEnvironment",
+          "line": 10994,
+          "totalMs": 79.806,
+          "count": 138
+        },
+        {
+          "functionName": "$eq$",
+          "line": 606,
+          "totalMs": 60.299,
+          "count": 154
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 93474,
+          "totalMs": 54.544,
+          "count": 106
+        },
+        {
+          "functionName": "rebuild$1$force",
+          "line": 214556,
+          "totalMs": 54.473,
+          "count": 106
+        },
+        {
+          "functionName": "_instanceTypeFromConstructor",
+          "line": 10493,
+          "totalMs": 51.145,
+          "count": 100
+        },
+        {
+          "functionName": "$eq",
+          "line": 200793,
+          "totalMs": 48.151,
+          "count": 116
+        },
+        {
+          "functionName": "contains$1",
+          "line": 113111,
+          "totalMs": 46.82,
+          "count": 85
+        },
+        {
+          "functionName": "performRebuild$0",
+          "line": 214671,
+          "totalMs": 46.153,
+          "count": 92
+        },
+        {
+          "functionName": "updateChildren$3$forgottenChildren",
+          "line": 214114,
+          "totalMs": 45.12,
+          "count": 93
+        },
+        {
+          "functionName": "_collection$_getBucket$2",
+          "line": 112906,
+          "totalMs": 43.265,
+          "count": 83
+        },
+        {
+          "functionName": "updateRenderObject$2",
+          "line": 216932,
+          "totalMs": 43.131,
+          "count": 94
+        },
+        {
+          "functionName": "get$renderObject",
+          "line": 214865,
+          "totalMs": 38.678,
+          "count": 79
+        },
+        {
+          "functionName": "internalSet$2",
+          "line": 109291,
+          "totalMs": 38.029,
+          "count": 95
+        },
+        {
+          "functionName": "$get$3",
+          "line": 153090,
+          "totalMs": 35.818,
+          "count": 84
+        },
+        {
+          "functionName": "Primitives_objectHashCode",
+          "line": 8687,
+          "totalMs": 35.698,
+          "count": 65
+        },
+        {
+          "functionName": "_setArrayType",
+          "line": 10450,
+          "totalMs": 33.619,
+          "count": 77
+        },
+        {
+          "functionName": "get$widget",
+          "line": 214032,
+          "totalMs": 32.865,
+          "count": 93
+        }
+      ]
+    },
+    "settings_popup": {
+      "elapsedMs": 1827.68,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 1783.638,
+          "count": 944,
+          "maxMs": 119.172
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 1763.465,
+          "count": 935,
+          "maxMs": 117.768
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 1626.305,
+          "count": 45,
+          "maxMs": 112.198
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 1346.593,
+          "count": 45,
+          "maxMs": 85.681
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 866.583,
+          "count": 11,
+          "maxMs": 112.252
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 501.781,
+          "count": 9,
+          "maxMs": 93.365
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 270.377,
+          "count": 114,
+          "maxMs": 31.725
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 31.796,
+          "count": 314,
+          "maxMs": 0.892
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 29.72,
+          "count": 92,
+          "maxMs": 3.869
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 28.626,
+          "count": 89,
+          "maxMs": 3.867
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 27.656,
+          "count": 336,
+          "maxMs": 3.047
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 19.956,
+          "count": 89,
+          "maxMs": 1.93
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 19.882,
+          "count": 89,
+          "maxMs": 1.928
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 19.303,
+          "count": 89,
+          "maxMs": 1.92
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 18.899,
+          "count": 41,
+          "maxMs": 2.563
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 15.425,
+          "count": 59,
+          "maxMs": 1.93
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 14.642,
+          "count": 313,
+          "maxMs": 2.654
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 13.077,
+          "count": 142,
+          "maxMs": 1.363
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 10.04,
+          "count": 11,
+          "maxMs": 1.973
+        },
+        {
+          "event": "Commit",
+          "totalMs": 8.71,
+          "count": 11,
+          "maxMs": 2.3
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 8.595,
+          "count": 71,
+          "maxMs": 1.323
+        },
+        {
+          "event": "WidgetBase::WillBeginMainFrame",
+          "totalMs": 7.932,
+          "count": 11,
+          "maxMs": 1.472
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 7.582,
+          "count": 60,
+          "maxMs": 1.321
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 4.707,
+          "count": 30,
+          "maxMs": 0.62
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 4.364,
+          "count": 11,
+          "maxMs": 1.226
+        },
+        {
+          "event": "GLContextEGL::MakeCurrent",
+          "totalMs": 2.996,
+          "count": 50,
+          "maxMs": 0.228
+        },
+        {
+          "event": "GpuChannelMessageFilter::FlushDeferredRequests",
+          "totalMs": 1.825,
+          "count": 70,
+          "maxMs": 0.46
+        },
+        {
+          "event": "Receive mojo reply",
+          "totalMs": 1.2,
+          "count": 27,
+          "maxMs": 0.749
+        },
+        {
+          "event": "BlinkScheduler_PerformMicrotaskCheckpoint",
+          "totalMs": 1.031,
+          "count": 74,
+          "maxMs": 0.636
+        },
+        {
+          "event": "Scheduler::ScheduleTask",
+          "totalMs": 0.864,
+          "count": 87,
+          "maxMs": 0.058
+        },
+        {
+          "event": "SharedImageStub::OnDestroySharedImage",
+          "totalMs": 0.525,
+          "count": 3,
+          "maxMs": 0.25
+        },
+        {
+          "event": "CommandBuffer::OrderingBarrier",
+          "totalMs": 0.521,
+          "count": 151,
+          "maxMs": 0.19
+        },
+        {
+          "event": "Scheduler::FinishTask",
+          "totalMs": 0.18,
+          "count": 54,
+          "maxMs": 0.066
+        },
+        {
+          "event": "CommandBufferProxyImpl::OrderingBarrier",
+          "totalMs": 0.157,
+          "count": 64,
+          "maxMs": 0.01
+        },
+        {
+          "event": "CommandBuffer::FlushComplete",
+          "totalMs": 0.107,
+          "count": 65,
+          "maxMs": 0.043
+        },
+        {
+          "event": "HitTest",
+          "totalMs": 0.098,
+          "count": 2,
+          "maxMs": 0.093
+        },
+        {
+          "event": "SyncToken::Release",
+          "totalMs": 0.077,
+          "count": 4,
+          "maxMs": 0.036
+        },
+        {
+          "event": "GpuChannel::Flush",
+          "totalMs": 0.067,
+          "count": 40,
+          "maxMs": 0.011
+        },
+        {
+          "event": "Layerize",
+          "totalMs": 0.053,
+          "count": 11,
+          "maxMs": 0.012
+        },
+        {
+          "event": "Scheduler::SequenceUnblocked",
+          "totalMs": 0.037,
+          "count": 4,
+          "maxMs": 0.03
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "visitChildren$1",
+          "line": 214974,
+          "totalMs": 230.416,
+          "count": 470
+        },
+        {
+          "functionName": "call$1",
+          "line": 287536,
+          "totalMs": 190.111,
+          "count": 399
+        },
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 115.188,
+          "count": 577
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 287784,
+          "totalMs": 28.487,
+          "count": 50
+        },
+        {
+          "functionName": "contains$1",
+          "line": 113111,
+          "totalMs": 21.374,
+          "count": 45
+        },
+        {
+          "functionName": "InheritedLiquidGlass_of",
+          "line": 65414,
+          "totalMs": 16.171,
+          "count": 26
+        },
+        {
+          "functionName": "get$widget",
+          "line": 214032,
+          "totalMs": 15.454,
+          "count": 36
+        },
+        {
+          "functionName": "paint$2",
+          "line": 188820,
+          "totalMs": 15.078,
+          "count": 27
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 14.21,
+          "count": 24
+        },
+        {
+          "functionName": "build$1",
+          "line": 298066,
+          "totalMs": 12.058,
+          "count": 18
+        },
+        {
+          "functionName": "performLayout$0",
+          "line": 188799,
+          "totalMs": 8.536,
+          "count": 10
+        },
+        {
+          "functionName": "_Universe_evalInEnvironment",
+          "line": 10994,
+          "totalMs": 8.389,
+          "count": 18
+        },
+        {
+          "functionName": "update$1",
+          "line": 214901,
+          "totalMs": 6.388,
+          "count": 14
+        },
+        {
+          "functionName": "Matrix4_Matrix4$diagonal3Values",
+          "line": 78450,
+          "totalMs": 6.199,
+          "count": 10
+        },
+        {
+          "functionName": "computePhysicalSize$0",
+          "line": 103015,
+          "totalMs": 6.022,
+          "count": 9
+        },
+        {
+          "functionName": "_InactiveElements__unmount",
+          "line": 50178,
+          "totalMs": 5.636,
+          "count": 5
+        },
+        {
+          "functionName": "mount$2",
+          "line": 214224,
+          "totalMs": 5.627,
+          "count": 8
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113368,
+          "totalMs": 5.591,
+          "count": 10
+        },
+        {
+          "functionName": "_instanceTypeFromConstructor",
+          "line": 10493,
+          "totalMs": 5.478,
+          "count": 10
+        },
+        {
+          "functionName": "updateSubtreeNeedsAddToScene$0",
+          "line": 182982,
+          "totalMs": 5.189,
+          "count": 5
+        },
+        {
+          "functionName": "_decrementEventCount",
+          "line": 16150,
+          "totalMs": 5.116,
+          "count": 1
+        },
+        {
+          "functionName": "detach$0",
+          "line": 190581,
+          "totalMs": 5.03,
+          "count": 8
+        },
+        {
+          "functionName": "moveNext$0",
+          "line": 109529,
+          "totalMs": 5.016,
+          "count": 6
+        },
+        {
+          "functionName": "inflateWidget$2",
+          "line": 214300,
+          "totalMs": 4.969,
+          "count": 7
+        },
+        {
+          "functionName": "Primitives_objectHashCode",
+          "line": 8687,
+          "totalMs": 4.39,
+          "count": 9
+        },
+        {
+          "functionName": "_instanceType",
+          "line": 10489,
+          "totalMs": 4.379,
+          "count": 8
+        },
+        {
+          "functionName": "builder$2",
+          "line": 236206,
+          "totalMs": 4.13,
+          "count": 4
+        },
+        {
+          "functionName": "forEach$1$ax",
+          "line": 757,
+          "totalMs": 3.639,
+          "count": 1
+        },
+        {
+          "functionName": "addToScene$1",
+          "line": 183143,
+          "totalMs": 3.576,
+          "count": 10
+        },
+        {
+          "functionName": "internalSet$2",
+          "line": 109291,
+          "totalMs": 3.389,
+          "count": 4
+        }
+      ]
+    },
+    "glass_dialog": {
+      "elapsedMs": 1969.523,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 2430.512,
+          "count": 1304,
+          "maxMs": 357.933
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 2412.344,
+          "count": 1284,
+          "maxMs": 357.86
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 2079.761,
+          "count": 98,
+          "maxMs": 348.295
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 1621.869,
+          "count": 94,
+          "maxMs": 283.207
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 1113.757,
+          "count": 16,
+          "maxMs": 348.375
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 606.959,
+          "count": 167,
+          "maxMs": 55.706
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 529.1,
+          "count": 26,
+          "maxMs": 83.794
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 36.124,
+          "count": 135,
+          "maxMs": 1.606
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 35.474,
+          "count": 136,
+          "maxMs": 1.604
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 33.432,
+          "count": 397,
+          "maxMs": 1.653
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 28.311,
+          "count": 133,
+          "maxMs": 1.164
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 28.217,
+          "count": 133,
+          "maxMs": 1.163
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 28.061,
+          "count": 88,
+          "maxMs": 3.367
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 27.774,
+          "count": 441,
+          "maxMs": 1.643
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 27.547,
+          "count": 133,
+          "maxMs": 1.16
+        },
+        {
+          "event": "Commit",
+          "totalMs": 23.153,
+          "count": 16,
+          "maxMs": 5.014
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 21.645,
+          "count": 87,
+          "maxMs": 1.09
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 19.877,
+          "count": 104,
+          "maxMs": 2.794
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 19.511,
+          "count": 88,
+          "maxMs": 2.777
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 17.896,
+          "count": 408,
+          "maxMs": 1.635
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 15.068,
+          "count": 205,
+          "maxMs": 5.033
+        },
+        {
+          "event": "WidgetBase::WillBeginMainFrame",
+          "totalMs": 13.677,
+          "count": 16,
+          "maxMs": 5.942
+        },
+        {
+          "event": "UpdateLayoutTree",
+          "totalMs": 11.821,
+          "count": 8,
+          "maxMs": 3.525
+        },
+        {
+          "event": "V8.DeoptimizeCode",
+          "totalMs": 11.131,
+          "count": 30,
+          "maxMs": 1.394
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 9.686,
+          "count": 14,
+          "maxMs": 2.354
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 6.86,
+          "count": 46,
+          "maxMs": 1.165
+        },
+        {
+          "event": "Layout",
+          "totalMs": 6.16,
+          "count": 2,
+          "maxMs": 5.002
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 5.287,
+          "count": 16,
+          "maxMs": 1.587
+        },
+        {
+          "event": "ImplementationBase::WaitForCmd",
+          "totalMs": 4.344,
+          "count": 3,
+          "maxMs": 2.073
+        },
+        {
+          "event": "CommandBufferHelper::Finish",
+          "totalMs": 4.34,
+          "count": 3,
+          "maxMs": 2.072
+        },
+        {
+          "event": "CommandBufferProxyImpl::WaitForGetOffset",
+          "totalMs": 4.302,
+          "count": 3,
+          "maxMs": 2.061
+        },
+        {
+          "event": "GLContextEGL::MakeCurrent",
+          "totalMs": 4.191,
+          "count": 64,
+          "maxMs": 0.623
+        },
+        {
+          "event": "GpuChannelMessageFilter::FlushDeferredRequests",
+          "totalMs": 4.006,
+          "count": 106,
+          "maxMs": 1.631
+        },
+        {
+          "event": "GLES2Implementation::GetShaderiv",
+          "totalMs": 3.399,
+          "count": 2,
+          "maxMs": 2.078
+        },
+        {
+          "event": "ANGLEPlatformImpl::RunWorkerTask",
+          "totalMs": 3.299,
+          "count": 1,
+          "maxMs": 3.299
+        },
+        {
+          "event": "Paint",
+          "totalMs": 2.542,
+          "count": 7,
+          "maxMs": 1.197
+        },
+        {
+          "event": "Scheduler::ScheduleTask",
+          "totalMs": 1.383,
+          "count": 120,
+          "maxMs": 0.572
+        },
+        {
+          "event": "Layerize",
+          "totalMs": 1.239,
+          "count": 16,
+          "maxMs": 1.01
+        },
+        {
+          "event": "CommandBuffer::OrderingBarrier",
+          "totalMs": 1.224,
+          "count": 202,
+          "maxMs": 0.676
+        },
+        {
+          "event": "CommandBufferProxyImpl::OrderingBarrier",
+          "totalMs": 1.133,
+          "count": 89,
+          "maxMs": 0.726
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "visitChildren$1",
+          "line": 214974,
+          "totalMs": 219.174,
+          "count": 423
+        },
+        {
+          "functionName": "call$1",
+          "line": 287723,
+          "totalMs": 183.318,
+          "count": 362
+        },
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 122.353,
+          "count": 753
+        },
+        {
+          "functionName": "contains$1",
+          "line": 113111,
+          "totalMs": 35.316,
+          "count": 50
+        },
+        {
+          "functionName": "build$1",
+          "line": 236136,
+          "totalMs": 23.975,
+          "count": 49
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 11918,
+          "totalMs": 20.259,
+          "count": 61
+        },
+        {
+          "functionName": "placeElement$0",
+          "line": 101641,
+          "totalMs": 16.346,
+          "count": 35
+        },
+        {
+          "functionName": "_Universe_evalInEnvironment",
+          "line": 10994,
+          "totalMs": 12.428,
+          "count": 31
+        },
+        {
+          "functionName": "build$0",
+          "line": 214734,
+          "totalMs": 11.595,
+          "count": 30
+        },
+        {
+          "functionName": "getInterceptor$",
+          "line": 370,
+          "totalMs": 10.113,
+          "count": 9
+        },
+        {
+          "functionName": "call$0",
+          "line": 156234,
+          "totalMs": 9.384,
+          "count": 14
+        },
+        {
+          "functionName": "get$browserDevicePixelRatio",
+          "line": 88640,
+          "totalMs": 9.335,
+          "count": 9
+        },
+        {
+          "functionName": "get$widget",
+          "line": 214032,
+          "totalMs": 9.126,
+          "count": 23
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113368,
+          "totalMs": 8.552,
+          "count": 21
+        },
+        {
+          "functionName": "get$hashCode$",
+          "line": 539,
+          "totalMs": 7.745,
+          "count": 16
+        },
+        {
+          "functionName": "getTransformTo$1",
+          "line": 184702,
+          "totalMs": 7.404,
+          "count": 13
+        },
+        {
+          "functionName": "Primitives_objectHashCode",
+          "line": 8687,
+          "totalMs": 7.303,
+          "count": 12
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 6.916,
+          "count": 17
+        },
+        {
+          "functionName": "dispose$0",
+          "line": 177771,
+          "totalMs": 6.328,
+          "count": 17
+        },
+        {
+          "functionName": "updateChild$3",
+          "line": 214076,
+          "totalMs": 5.815,
+          "count": 14
+        },
+        {
+          "functionName": "setState$1",
+          "line": 213790,
+          "totalMs": 5.136,
+          "count": 1
+        },
+        {
+          "functionName": "layout$2$parentUsesSize",
+          "line": 184507,
+          "totalMs": 5.098,
+          "count": 13
+        },
+        {
+          "functionName": "paint$2",
+          "line": 188820,
+          "totalMs": 5.03,
+          "count": 15
+        },
+        {
+          "functionName": "_instanceType",
+          "line": 10489,
+          "totalMs": 4.923,
+          "count": 7
+        },
+        {
+          "functionName": "SemanticsProperties",
+          "line": 45182,
+          "totalMs": 4.685,
+          "count": 7
+        },
+        {
+          "functionName": "computePhysicalSize$0",
+          "line": 103015,
+          "totalMs": 4.643,
+          "count": 8
+        },
+        {
+          "functionName": "applyToDomElement$1",
+          "line": 102681,
+          "totalMs": 4.338,
+          "count": 7
+        },
+        {
+          "functionName": "handleEvent$2",
+          "line": 179479,
+          "totalMs": 4.268,
+          "count": 2
+        },
+        {
+          "functionName": "performRebuild$0",
+          "line": 214671,
+          "totalMs": 4.154,
+          "count": 9
+        },
+        {
+          "functionName": "performLayout$0",
+          "line": 150240,
+          "totalMs": 3.896,
+          "count": 13
+        }
+      ]
+    },
+    "settings_scroll": {
+      "elapsedMs": 1223.273,
+      "events": [
+        {
+          "event": "RunTask",
+          "totalMs": 2102.966,
+          "count": 1376,
+          "maxMs": 65.525
+        },
+        {
+          "event": "ThreadControllerImpl::RunTask",
+          "totalMs": 2081.246,
+          "count": 1353,
+          "maxMs": 65.465
+        },
+        {
+          "event": "v8.callFunction",
+          "totalMs": 1460.658,
+          "count": 90,
+          "maxMs": 60.962
+        },
+        {
+          "event": "FireAnimationFrame",
+          "totalMs": 1021.313,
+          "count": 27,
+          "maxMs": 61
+        },
+        {
+          "event": "FunctionCall",
+          "totalMs": 1004.018,
+          "count": 89,
+          "maxMs": 34.829
+        },
+        {
+          "event": "Scheduler::RunTask",
+          "totalMs": 792.051,
+          "count": 249,
+          "maxMs": 44.117
+        },
+        {
+          "event": "ThreadPool_RunTask",
+          "totalMs": 56.222,
+          "count": 127,
+          "maxMs": 6.119
+        },
+        {
+          "event": "Commit",
+          "totalMs": 52.198,
+          "count": 27,
+          "maxMs": 8.544
+        },
+        {
+          "event": "GpuChannel::ExecuteDeferredRequest",
+          "totalMs": 52.038,
+          "count": 196,
+          "maxMs": 2.61
+        },
+        {
+          "event": "GPUTask",
+          "totalMs": 51.049,
+          "count": 199,
+          "maxMs": 2.604
+        },
+        {
+          "event": "EpollEvent",
+          "totalMs": 37.938,
+          "count": 384,
+          "maxMs": 1.035
+        },
+        {
+          "event": "CommandBuffer::Flush",
+          "totalMs": 35.88,
+          "count": 196,
+          "maxMs": 1.637
+        },
+        {
+          "event": "CommandBufferStub::OnAsyncFlush",
+          "totalMs": 35.673,
+          "count": 196,
+          "maxMs": 1.637
+        },
+        {
+          "event": "CommandBufferService:PutChanged",
+          "totalMs": 34.604,
+          "count": 196,
+          "maxMs": 1.629
+        },
+        {
+          "event": "SimpleWatcher::OnHandleReady",
+          "totalMs": 31.993,
+          "count": 442,
+          "maxMs": 0.901
+        },
+        {
+          "event": "CommandBufferHelper::Flush",
+          "totalMs": 28.897,
+          "count": 146,
+          "maxMs": 2.886
+        },
+        {
+          "event": "WebGL",
+          "totalMs": 24.297,
+          "count": 121,
+          "maxMs": 1.639
+        },
+        {
+          "event": "CommandBufferProxyImpl::Flush",
+          "totalMs": 22.784,
+          "count": 122,
+          "maxMs": 2.877
+        },
+        {
+          "event": "GpuChannelHost::VerifyFlush",
+          "totalMs": 22.289,
+          "count": 25,
+          "maxMs": 3.463
+        },
+        {
+          "event": "TimerFire",
+          "totalMs": 18.127,
+          "count": 8,
+          "maxMs": 4.779
+        },
+        {
+          "event": "Receive mojo message",
+          "totalMs": 16.769,
+          "count": 403,
+          "maxMs": 0.733
+        },
+        {
+          "event": "UserTiming::Measure",
+          "totalMs": 15.512,
+          "count": 323,
+          "maxMs": 1.373
+        },
+        {
+          "event": "PrePaint",
+          "totalMs": 14.52,
+          "count": 27,
+          "maxMs": 1.9
+        },
+        {
+          "event": "RendererMainThread",
+          "totalMs": 11.876,
+          "count": 75,
+          "maxMs": 1.339
+        },
+        {
+          "event": "GLContextEGL::MakeCurrent",
+          "totalMs": 10.69,
+          "count": 108,
+          "maxMs": 2.533
+        },
+        {
+          "event": "ImplementationBase::WaitForCmd",
+          "totalMs": 6.353,
+          "count": 3,
+          "maxMs": 3.5
+        },
+        {
+          "event": "CommandBufferHelper::Finish",
+          "totalMs": 6.348,
+          "count": 3,
+          "maxMs": 3.498
+        },
+        {
+          "event": "BlinkScheduler_PerformMicrotaskCheckpoint",
+          "totalMs": 5.862,
+          "count": 97,
+          "maxMs": 5.026
+        },
+        {
+          "event": "WidgetBase::WillBeginMainFrame",
+          "totalMs": 5.613,
+          "count": 27,
+          "maxMs": 1.047
+        },
+        {
+          "event": "CommandBufferProxyImpl::WaitForGetOffset",
+          "totalMs": 5.142,
+          "count": 3,
+          "maxMs": 2.355
+        },
+        {
+          "event": "GLES2Implementation::GetShaderiv",
+          "totalMs": 4.324,
+          "count": 2,
+          "maxMs": 3.509
+        },
+        {
+          "event": "Receive mojo reply",
+          "totalMs": 3.882,
+          "count": 39,
+          "maxMs": 0.781
+        },
+        {
+          "event": "GpuChannelMessageFilter::FlushDeferredRequests",
+          "totalMs": 3.5,
+          "count": 155,
+          "maxMs": 0.382
+        },
+        {
+          "event": "ANGLEPlatformImpl::RunWorkerTask",
+          "totalMs": 3.375,
+          "count": 1,
+          "maxMs": 3.375
+        },
+        {
+          "event": "CommandBuffer::OrderingBarrier",
+          "totalMs": 2.452,
+          "count": 313,
+          "maxMs": 0.982
+        },
+        {
+          "event": "GLES2Implementation::GetProgramiv",
+          "totalMs": 2.063,
+          "count": 5,
+          "maxMs": 2.059
+        },
+        {
+          "event": "ImplementationBase::GetBucketContents",
+          "totalMs": 2.047,
+          "count": 1,
+          "maxMs": 2.047
+        },
+        {
+          "event": "Scheduler::ScheduleTask",
+          "totalMs": 1.765,
+          "count": 185,
+          "maxMs": 0.287
+        },
+        {
+          "event": "WidgetBase::DidCommitAndDrawCompositorFrame",
+          "totalMs": 1.147,
+          "count": 18,
+          "maxMs": 1.127
+        },
+        {
+          "event": "CommandBufferProxyImpl::OrderingBarrier",
+          "totalMs": 1.011,
+          "count": 150,
+          "maxMs": 0.684
+        }
+      ],
+      "dartJsLeafSamples": [
+        {
+          "functionName": "_reportTaskEvent",
+          "line": 16163,
+          "totalMs": 185.182,
+          "count": 1093
+        },
+        {
+          "functionName": "visitChildren$1",
+          "line": 214700,
+          "totalMs": 28.066,
+          "count": 62
+        },
+        {
+          "functionName": "call$1",
+          "line": 287767,
+          "totalMs": 27.929,
+          "count": 67
+        },
+        {
+          "functionName": "(anonymous)",
+          "line": 287784,
+          "totalMs": 22.721,
+          "count": 59
+        },
+        {
+          "functionName": "_paintWithContext$2",
+          "line": 184675,
+          "totalMs": 17.621,
+          "count": 29
+        },
+        {
+          "functionName": "_Universe_evalInEnvironment",
+          "line": 10994,
+          "totalMs": 9.452,
+          "count": 20
+        },
+        {
+          "functionName": "paint$2",
+          "line": 182381,
+          "totalMs": 9.288,
+          "count": 16
+        },
+        {
+          "functionName": "drawParagraph$2",
+          "line": 85961,
+          "totalMs": 7.119,
+          "count": 5
+        },
+        {
+          "functionName": "_collection$_add$1",
+          "line": 113368,
+          "totalMs": 7.022,
+          "count": 6
+        },
+        {
+          "functionName": "call$0",
+          "line": 90834,
+          "totalMs": 6.48,
+          "count": 5
+        },
+        {
+          "functionName": "createOptimizedComposition",
+          "line": 1537,
+          "totalMs": 6.381,
+          "count": 4
+        },
+        {
+          "functionName": "defaultPaint$2",
+          "line": 179532,
+          "totalMs": 6.329,
+          "count": 13
+        },
+        {
+          "functionName": "x$1",
+          "line": 227153,
+          "totalMs": 5.697,
+          "count": 5
+        },
+        {
+          "functionName": "compositeFrame$0",
+          "line": 193732,
+          "totalMs": 5.518,
+          "count": 13
+        },
+        {
+          "functionName": "updateAllDevices$0",
+          "line": 183710,
+          "totalMs": 5.068,
+          "count": 1
+        },
+        {
+          "functionName": "performRebuild$0",
+          "line": 214742,
+          "totalMs": 5.038,
+          "count": 1
+        },
+        {
+          "functionName": "$get$3",
+          "line": 153179,
+          "totalMs": 5.024,
+          "count": 2
+        },
+        {
+          "functionName": "_reverseListeners$1",
+          "line": 111226,
+          "totalMs": 4.934,
+          "count": 1
+        },
+        {
+          "functionName": "visitPicture$1",
+          "line": 90983,
+          "totalMs": 4.541,
+          "count": 7
+        },
+        {
+          "functionName": "_isLogicalHtmlCanvasSizeCurrent$0",
+          "line": 88514,
+          "totalMs": 4.38,
+          "count": 4
+        },
+        {
+          "functionName": "update$1",
+          "line": 215063,
+          "totalMs": 4.206,
+          "count": 7
+        },
+        {
+          "functionName": "shift$1",
+          "line": 122545,
+          "totalMs": 4.16,
+          "count": 3
+        },
+        {
+          "functionName": "_isTestViaProperty",
+          "line": 10652,
+          "totalMs": 4.006,
+          "count": 12
+        },
+        {
+          "functionName": "FrameTimingRecorder__nowMicros",
+          "line": 2091,
+          "totalMs": 3.856,
+          "count": 5
+        },
+        {
+          "functionName": "visitTransform$1",
+          "line": 91119,
+          "totalMs": 3.805,
+          "count": 6
+        },
+        {
+          "functionName": "contains$1",
+          "line": 113111,
+          "totalMs": 3.58,
+          "count": 6
+        },
+        {
+          "functionName": "clear$0",
+          "line": 106549,
+          "totalMs": 3.505,
+          "count": 6
+        },
+        {
+          "functionName": "ReversedListIterable",
+          "line": 8600,
+          "totalMs": 3.49,
+          "count": 2
+        },
+        {
+          "functionName": "get$browserDevicePixelRatio",
+          "line": 88640,
+          "totalMs": 3.376,
+          "count": 8
+        },
+        {
+          "functionName": "moveNext$0",
+          "line": 106927,
+          "totalMs": 3.369,
+          "count": 7
+        }
+      ]
+    }
+  }
+}

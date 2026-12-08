@@ -10,7 +10,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
@@ -20,7 +20,7 @@ jobs:
         run: |
           version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
           test "v$version" = "$GITHUB_REF_NAME" || { echo "pubspec.yaml has $version, tag is $GITHUB_REF_NAME"; exit 1; }
-      - name: Build the signed APK
+      - name: Build the signed APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.RAYNOTES_KEYSTORE_BASE64 }}
           RAYNOTES_KEYSTORE_PASSWORD: ${{ secrets.RAYNOTES_KEYSTORE_PASSWORD }}
@@ -28,16 +28,32 @@ jobs:
         run: |
           export RAYNOTES_KEYSTORE="$RUNNER_TEMP/raynotes.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RAYNOTES_KEYSTORE"
+          verify_apk() {
+            local apk=$1
+            shift
+            unzip -tq "$apk" assets/flutter_assets/AssetManifest.bin
+            for abi in "$@"; do
+              unzip -tq "$apk" "lib/$abi/libapp.so" "lib/$abi/libflutter.so"
+            done
+          }
           flutter build apk --release
+          verify_apk build/app/outputs/flutter-apk/app-release.apk arm64-v8a armeabi-v7a x86_64
           cp build/app/outputs/flutter-apk/app-release.apk "raynotes-$GITHUB_REF_NAME.apk"
+          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+          for abi in arm64-v8a armeabi-v7a; do
+            verify_apk "build/app/outputs/flutter-apk/app-$abi-release.apk" "$abi"
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "raynotes-$GITHUB_REF_NAME-$abi.apk"
+          done
       - name: Build the web app
         run: |
           flutter build web --release
-          (cd build/web && zip -qr "$GITHUB_WORKSPACE/raynotes-web-$GITHUB_REF_NAME.zip" .)
+          cd build/web
+          # The dart2js build uses CanvasKit on every browser.
+          zip -qr "$GITHUB_WORKSPACE/raynotes-web-$GITHUB_REF_NAME.zip" . -x 'canvaskit/skwasm*' 'canvaskit/wimp*'
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum raynotes-*.apk raynotes-web-*.zip > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --generate-notes \
-            "raynotes-$GITHUB_REF_NAME.apk" "raynotes-web-$GITHUB_REF_NAME.zip" SHA256SUMS.txt
+            raynotes-*.apk "raynotes-web-$GITHUB_REF_NAME.zip" SHA256SUMS.txt

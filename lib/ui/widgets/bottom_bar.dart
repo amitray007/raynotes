@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import 'glass.dart';
 
@@ -19,18 +20,29 @@ class SearchComposeBar extends StatelessWidget {
         Expanded(
           child: Semantics(
             button: true,
-            label: 'Search',
+            label: context.l10n.search,
+            container: true,
+            excludeSemantics: true,
+            onTap: onSearch,
             child: PressScale(
               onPressed: onSearch,
               child: SizedBox(
                 height: NotesMetrics.barHeight,
                 child: GlassSurface(
+                  showEdge: true,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Row(
                     children: [
                       Icon(NotesIcons.search, size: 20, color: colors.secondaryLabel),
                       const SizedBox(width: 8),
-                      Text('Search', style: NotesText.body.copyWith(color: colors.secondaryLabel)),
+                      Flexible(
+                        child: Text(
+                          context.l10n.search,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: NotesText.body.copyWith(color: colors.secondaryLabel),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -42,8 +54,9 @@ class SearchComposeBar extends StatelessWidget {
           const SizedBox(width: 12),
           GlassIconButton(
             icon: NotesIcons.compose,
-            label: 'New Note',
+            label: context.l10n.newNote,
             size: NotesMetrics.barHeight,
+            showEdge: true,
             onPressed: onCompose,
           ),
         ],

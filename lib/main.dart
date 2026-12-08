@@ -1,24 +1,128 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
 import 'package:cryptography_flutter/cryptography_flutter.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'app.dart';
+import 'bench/benchmark.dart';
 import 'data/database.dart';
 import 'data/demo_seed.dart';
+import 'data/local_backups.dart' deferred as backups;
 import 'data/note_lock.dart';
+import 'data/preferences.dart';
 import 'data/store.dart';
+import 'platform/attachment_open.dart';
+import 'l10n/strings.dart';
 import 'sync/sync_engine.dart';
+import 'ui/onboarding/welcome.dart' deferred as onboarding;
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  await LiquidGlassWidgets.initialize();
+  if (benchEnabled) {
+    await runBench(initialize: _initialize, launch: _launch);
+    return;
+  }
+  await _initialize();
   final store = await NotesStore.open(await openNotesDatabase());
-  await seedDemoNotes(store);
+  await _launch(store);
+}
+
+Future<void> _initialize() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    // Keep decoded, off-screen photos from filling the default 100 MiB cache.
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 32 * 1024 * 1024;
+  }
+  unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+}
+
+Future<void> _launch(NotesStore store) async {
+  final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  final (initial, language) = await (
+    store.startupPreferences(readAppLock: true),
+    store.readLanguageName(),
+  ).wait;
+  if (benchEnabled) markStartup('preferences_ready');
   final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
-  runApp(RaynotesApp(store: store, sync: sync, locker: NoteLocker()));
-  sync.start();
+  runApp(
+    RaynotesApp(
+      store: store,
+      sync: sync,
+      locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
+      initialDisplay: initial.display,
+      initialLanguageName: language,
+      initialAppLock: initial.appLock,
+      androidEntries: android,
+    ),
+  );
+  if (benchEnabled) markStartup('run_app');
+  unawaited(
+    afterFirstFrame(() async {
+      if (benchEnabled) markStartup('post_framework_frame');
+      await _waitForFirstPaint();
+      await Future.wait([
+        _whenIdle('warm shaders', () => LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true)),
+        if (android) _whenIdle('clean attachment cache', attachmentOpens.clearStale),
+        if (!benchEnabled && !demoMode) _whenIdle('open Welcome', () => _showWelcome(store, sync)),
+        if (!benchEnabled && !demoMode && android)
+          _whenIdle('start local backups', () => _startLocalBackups(store)),
+        _whenIdle('start sync', () async {
+          if (!benchEnabled && demoMode) await seedDemoNotes(store);
+          await sync.start();
+        }),
+      ]);
+    }),
+  );
+}
+
+Future<void> _waitForFirstPaint() async {
+  final binding = WidgetsBinding.instance;
+  // CanvasKit can buffer timing feedback until another frame arrives.
+  // Wait for localization to allow painting before requesting an extra frame.
+  final retry = kIsWeb && !benchEnabled && !binding.firstFrameRasterized
+      ? Timer.periodic(const Duration(milliseconds: 150), (_) {
+          if (binding.sendFramesToEngine && !binding.firstFrameRasterized) {
+            binding.scheduleFrame();
+          }
+        })
+      : null;
+  try {
+    await binding.waitUntilFirstFrameRasterized;
+  } finally {
+    retry?.cancel();
+  }
+}
+
+Future<void> _whenIdle(String operation, Future<void> Function() start) =>
+    SchedulerBinding.instance.scheduleTask(() async {
+      try {
+        await start();
+      } catch (error) {
+        debugPrint('Couldn’t $operation: ${error.runtimeType}');
+      }
+    }, Priority.idle);
+
+Future<void> _showWelcome(NotesStore store, SyncEngine sync) async {
+  if (!await store.welcomeNeeded()) return;
+  await onboarding.loadLibrary();
+  final navigator = raynotesNavigator;
+  if (navigator == null) return;
+  await onboarding.showWelcome(navigator, store, onSeeded: sync.noteLocalChange);
+}
+
+Future<void> _startLocalBackups(NotesStore store) async {
+  await backups.loadLibrary();
+  backups.localBackups(store).startAutomatic();
+}
+
+/// Queues work after the first framework frame, even if the page remains idle.
+@visibleForTesting
+Future<void> afterFirstFrame(Future<void> Function() start) async {
+  await WidgetsBinding.instance.endOfFrame;
+  await Future<void>(start);
 }

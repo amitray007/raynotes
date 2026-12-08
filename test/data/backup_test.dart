@@ -1,11 +1,17 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/backup.dart';
 import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
+import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
+import 'package:raynotes/data/sync_record.dart';
+import 'package:sembast/sembast_io.dart' show databaseFactoryIo;
 import 'package:sembast/sembast_memory.dart';
 
 Future<NotesStore> open(String name, int Function() now) async =>
@@ -32,6 +38,8 @@ Map<String, Object?> photoDocument(String base64) => {
 };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   var now = 1000;
   int clock() => now;
 
@@ -48,8 +56,12 @@ void main() {
     );
     final photo = await source.createNote(document: photoDocument('QUJDREVGR0g='));
     final locked = await source.createNote(document: noteDocumentFromLines(['Secret', 'Body']));
-    const envelope = {'v': 1, 'salt': 'c2FsdA==', 'data': 'c2VhbGVk'};
-    await source.saveLocked(locked.id, envelope, 'Secret');
+    final locker = NoteLocker(iterations: 1);
+    final destinationLocker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    addTearDown(destinationLocker.dispose);
+    await locker.configurePassword(source, 'backup password');
+    await locker.lockNote(source, locked);
     final trashed = await source.createNote(document: noteDocumentFromLines(['Old']));
     await source.trashNote(trashed.id);
     await source.setSort(NoteSort.title);
@@ -59,16 +71,25 @@ void main() {
     expect(jsonDecode(text)['settings'], {'pref.sort': 'title'});
 
     final target = await open('target.db', clock);
-    final changed = await restoreBackup(target, text);
+    await destinationLocker.configurePassword(target, 'current password');
+    final changed = await restoreBackup(
+      target,
+      text,
+      locker: destinationLocker,
+      requestBackupPassword: (_) async => 'backup password',
+    );
     expect(changed, greaterThan(0));
 
-    for (final note in [plain, photo, locked, trashed]) {
+    for (final note in [plain, photo, trashed]) {
       final restored = (await target.note(note.id))!;
       final original = (await source.note(note.id))!;
       expect(restored.toJson(), original.toJson());
     }
-    expect((await target.note(locked.id))!.lock, envelope);
-    expect((await target.note(locked.id))!.plainText, 'Secret');
+    final sealed = (await target.note(locked.id))!;
+    expect(sealed.plainText, 'Secret');
+    expect(await locker.unlock(sealed.lock!, 'backup password'), isNull);
+    final key = (await destinationLocker.keyFor(sealed.lock!))!;
+    expect(await destinationLocker.open(sealed.lock!, key), locked.document);
     expect(firstImage((await target.note(photo.id))!.document), 'QUJDREVGR0g=');
     expect((await target.folder(folder.id))!.name, 'Work');
     expect(await target.sort(), NoteSort.title);
@@ -92,6 +113,455 @@ void main() {
     final newer = await createBackup(store, now: DateTime(2026, 12, 8));
     await restoreBackup(other, newer);
     expect((await other.note(note.id))!.title, 'Newer');
+  });
+
+  test(
+    'a copy restores a purged note under the current password and keeps the tombstone',
+    () async {
+      final store = await open('copies', clock);
+      final locker = NoteLocker(iterations: 1);
+      addTearDown(locker.dispose);
+      await locker.configurePassword(store, 'old');
+      final note = await store.createNote(document: noteDocumentFromLines(['Private', 'Message']));
+      await locker.lockNote(store, note);
+      final text = await createBackup(store, now: DateTime(2026, 12, 7));
+      await store.purgeNote(note.id);
+      expect(await locker.changePassword(store, 'old', 'current'), PasswordChange.changed);
+      expect(await restoreBackup(store, text), 0);
+
+      expect(
+        await restoreBackup(
+          store,
+          text,
+          locker: locker,
+          asNew: true,
+          requestBackupPassword: (_) async => throw StateError('The current password has history'),
+        ),
+        2,
+      );
+      final copy = (await store.allNotes()).single;
+      expect(copy.id, isNot(note.id));
+      expect((await store.note(note.id))!.purged, isTrue);
+      expect(copy.plainText, 'Private');
+      expect(await locker.unlock(copy.lock!, 'old'), isNull);
+      expect(await locker.open(copy.lock!, (await locker.keyFor(copy.lock!))!), note.document);
+    },
+  );
+
+  test(
+    'export waits for an in-flight transaction and includes its folder, note and prefs together',
+    () async {
+      final db = await newDatabaseFactoryMemory().openDatabase('backup-snapshot');
+      addTearDown(db.close);
+      final store = await NotesStore.open(db);
+      final note = await store.createNote();
+      final ready = Completer<void>();
+      final release = Completer<void>();
+      const folder = Folder(id: 'work', name: 'Work', createdAt: 1, updatedAt: 1);
+      final write = db.transaction((txn) async {
+        await stringMapStoreFactory.store('folders').record(folder.id).put(txn, folder.toJson());
+        ready.complete();
+        await release.future;
+        await stringMapStoreFactory
+            .store('notes')
+            .record(note.id)
+            .put(txn, note.copyWith(folderId: folder.id).toJson());
+        await StoreRef<String, Object?>('meta').record('pref.sort').put(txn, 'title');
+      });
+      await ready.future;
+      final backup = createBackup(store, now: DateTime(2026, 12, 7));
+      await Future<void>.delayed(Duration.zero);
+      release.complete();
+      await write;
+      final snapshot = jsonDecode(await backup) as Map;
+      expect((snapshot['folders'] as List).any((folder) => folder['id'] == 'work'), isTrue);
+      expect((snapshot['notes'] as List).single['folderId'], 'work');
+      expect(snapshot['settings'], {'pref.sort': 'title'});
+    },
+  );
+
+  test('recovery-only restore uses retired passwords and keeps rows quarantined', () async {
+    final source = await open('quarantined-source', clock);
+    final target = await open('quarantined-target', clock);
+    final locker = NoteLocker(iterations: 1);
+    final destination = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    addTearDown(destination.dispose);
+    await locker.configurePassword(source, 'retired');
+    final note = await source.createNote(document: noteDocumentFromLines(['Private', 'Only copy']));
+    final locked = (await locker.lockNote(source, note))!.note;
+    final rejected = (await source.pendingChanges()).singleWhere((r) => r.key.id == note.id);
+    await source.applyRemote([], rejectedLocks: [rejected]);
+    expect(await locker.changePassword(source, 'retired', 'archive'), PasswordChange.changed);
+    expect(await source.allNotes(), isEmpty);
+    expect((await backupSize(source)).notes, 1);
+
+    final text = await createBackup(source, now: DateTime.utc(2026, 12, 8));
+    expect(text, isNot(contains('Only copy')));
+    await expectLater(restoreBackup(target, text), throwsFormatException);
+    await destination.configurePassword(target, 'destination');
+    expect(
+      await restoreBackup(
+        target,
+        text,
+        locker: destination,
+        requestBackupPassword: (_) async => 'archive',
+      ),
+      1,
+    );
+    expect(await restoreBackup(target, text), 0);
+    expect(await target.allNotes(), isEmpty);
+    final recovery = (await target.lockRecoveries()).single;
+    expect(
+      recovery.note.lock![lockRevisionKey],
+      passwordRevision(await target.notePasswordState()),
+    );
+    expect(recovery.note.lock, isNot(locked.lock));
+    expect(await destination.recoverLockedNote(target, recovery, null), isTrue);
+    expect(await target.lockRecoveries(), isEmpty);
+    final restored = (await target.allNotes()).single;
+    expect(restored.id, isNot(note.id));
+    expect(
+      await destination.open(restored.lock!, (await destination.keyFor(restored.lock!))!),
+      note.document,
+    );
+  });
+
+  test('re-exported recoveries merge once even after resealing', () async {
+    final source = await open('original-recovery', clock);
+    final middle = await open('reexport-source', clock);
+    final originalLocker = NoteLocker(iterations: 1);
+    final middleLocker = NoteLocker(iterations: 1);
+    addTearDown(originalLocker.dispose);
+    addTearDown(middleLocker.dispose);
+    await originalLocker.configurePassword(source, 'original');
+    await middleLocker.configurePassword(middle, 'middle');
+    final document = noteDocumentFromLines(['Draft', 'Recover me']);
+    final note = await source.createNote(document: document);
+    await originalLocker.lockNote(source, note);
+    final rejected = (await source.pendingChanges()).singleWhere((r) => r.key.id == note.id);
+    await source.applyRemote([], rejectedLocks: [rejected]);
+    final now = DateTime.utc(2026, 12, 8);
+
+    // Simulate the original v3 archive, which did not include recoveryId.
+    final old = jsonDecode(await createBackup(source, now: now)) as Map;
+    (old['recoveries'] as List).single.remove('recoveryId');
+    final original = jsonEncode(old);
+    expect(
+      await restoreBackup(
+        middle,
+        original,
+        locker: middleLocker,
+        requestBackupPassword: (_) async => 'original',
+      ),
+      1,
+    );
+    final reexported = await createBackup(middle, now: now);
+    final newRecovery = (jsonDecode(reexported)['recoveries'] as List).single as Map;
+    expect(newRecovery['lock']['mac'], isNot((old['recoveries'] as List).single['lock']['mac']));
+
+    for (final reversed in [false, true]) {
+      final target = await open('merge-recovery-$reversed', clock);
+      final targetLocker = NoteLocker(iterations: 1);
+      addTearDown(targetLocker.dispose);
+      await targetLocker.configurePassword(target, 'target');
+      expect(
+        await restoreBackup(
+          target,
+          reversed ? reexported : original,
+          locker: targetLocker,
+          requestBackupPassword: (_) async => reversed ? 'middle' : 'original',
+        ),
+        1,
+      );
+      expect(await restoreBackup(target, reversed ? original : reexported), 0);
+      final recovery = (await target.lockRecoveries()).single;
+      expect(await targetLocker.recoverLockedNote(target, recovery, null), isTrue);
+      final saved = (await target.allNotes()).single;
+      expect(
+        await targetLocker.open(saved.lock!, (await targetLocker.keyFor(saved.lock!))!),
+        document,
+      );
+    }
+  });
+
+  test('a foreign backup envelope remains quarantined for its original password', () async {
+    final source = await open('archive-account', clock);
+    final foreignStore = await open('foreign-account', clock);
+    final target = await open('restore-account', clock);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    await locker.configurePassword(foreignStore, 'foreign');
+    final note = await foreignStore.createNote(document: noteDocumentFromLines(['Foreign']));
+    final locked = (await locker.lockNote(foreignStore, note))!.note;
+    final rejected = (await foreignStore.pendingChanges()).singleWhere((r) => r.key.id == note.id);
+    await locker.configurePassword(source, 'archive');
+    await source.applyRemote([], rejectedLocks: [rejected]);
+    final text = await createBackup(source, now: DateTime.utc(2026, 12, 8));
+
+    await locker.configurePassword(target, 'destination');
+    expect(
+      await restoreBackup(
+        target,
+        text,
+        locker: locker,
+        requestBackupPassword: (_) async => 'archive',
+      ),
+      1,
+    );
+    final recovery = (await target.lockRecoveries()).single;
+    expect(await target.allNotes(), isEmpty);
+    expect(recovery.note.lock, locked.lock);
+    expect(await locker.recoverLockedNote(target, recovery, 'foreign'), isTrue);
+  });
+
+  test('legacy locked plaintext is redacted in exports and scrubbed on open', () async {
+    final dir = await Directory.systemTemp.createTemp('raynotes-upgrade-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/notes.db';
+    var db = await databaseFactoryIo.openDatabase(path);
+    addTearDown(() => db.close());
+    final store = await NotesStore.open(db);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    await locker.configurePassword(store, 'notes');
+    final note = await store.createNote(document: noteDocumentFromLines(['Public title', 'Body']));
+    final locked = (await locker.lockNote(store, note))!.note;
+    final overwritten = locked.copyWith(
+      document: noteDocumentFromLines(['Leaked title', 'Leaked body']),
+      title: 'Leaked title',
+      preview: 'Leaked preview',
+      plainText: 'Leaked body',
+      tags: ['leakedtag'],
+    );
+    // Emulate a pre-upgrade database write while the original envelope is still present.
+    await stringMapStoreFactory.store('notes').record(note.id).put(db, overwritten.toJson());
+    await StoreRef<String, Object?>('meta').record('migration.scrubLockedBody').delete(db);
+    final backup = await createBackup(store, now: DateTime.utc(2026, 12, 8));
+    expect(backup, isNot(contains('Leaked')));
+    expect(backup, isNot(contains('leakedtag')));
+    expect(jsonDecode(backup)['notes'].single['lock'], locked.lock);
+    await db.close();
+
+    db = await databaseFactoryIo.openDatabase(path);
+    final upgraded = await NotesStore.open(db);
+    final scrubbed = (await upgraded.note(note.id))!;
+    expect(scrubbed.lock, locked.lock);
+    expect(scrubbed.updatedAt, overwritten.updatedAt);
+    expect(scrubbed.plainText, isEmpty);
+    expect(scrubbed.preview, isEmpty);
+    expect(scrubbed.tags, isEmpty);
+    expect(jsonEncode(scrubbed.document), isNot(contains('Leaked')));
+    await db.close();
+    expect(await File(path).readAsString(), isNot(contains('Leaked')));
+    db = await databaseFactoryIo.openDatabase(path);
+  });
+
+  test('portable backup unlocks a retired envelope using the encrypted source history', () async {
+    final source = await open('retired-backup', clock);
+    final target = await open('retired-restore', clock);
+    final writer = NoteLocker(iterations: 1);
+    final reader = NoteLocker(iterations: 1);
+    addTearDown(writer.dispose);
+    addTearDown(reader.dispose);
+    final document = noteDocumentFromLines(['Partial rotation', 'Recovered original text']);
+    await writer.configurePassword(source, 'discarded password');
+    final original = (await writer.lockNote(
+      source,
+      await source.createNote(document: document),
+    ))!.note;
+    await writer.changePassword(source, 'discarded password', 'source current');
+    await source.applyRemote([
+      SyncRecord(
+        key: SyncKey(SyncKind.note, original.id),
+        updatedAt: original.updatedAt + 20,
+        data: original.copyWith(updatedAt: original.updatedAt + 20).toJson(),
+      ),
+    ]);
+    final backup = await createBackup(source, now: DateTime.utc(2026, 12, 8));
+    expect(backup, isNot(contains('discarded password')));
+    expect(backup, isNot(contains('Recovered original text')));
+    await reader.configurePassword(target, 'destination current');
+    var prompts = 0;
+    await restoreBackup(
+      target,
+      backup,
+      locker: reader,
+      requestBackupPassword: (_) async {
+        prompts++;
+        return 'source current';
+      },
+    );
+    final restored = (await target.note(original.id))!;
+    expect(prompts, 1);
+    expect(await reader.open(restored.lock!, (await reader.keyFor(restored.lock!))!), document);
+  });
+
+  test('plaintext local sync copies block an export until they are locked', () async {
+    final store = await open('local-copy-backup', clock);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    final local = await store.createNote(document: noteDocumentFromLines(['Draft', 'Local only']));
+    final copy = local.copyWith(id: 'local-conflict');
+    await store.mergeBackup(folders: [], notes: [copy]);
+    await expectLater(
+      createBackup(store, now: DateTime.utc(2026, 12, 8)),
+      throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', contains('local sync copies')),
+      ),
+    );
+    await locker.configurePassword(store, 'current');
+    final synced = (await locker.syncLockedCopy(store, copy))!;
+    expect(isLocalSyncCopy(synced.id), isFalse);
+    expect((await store.note(copy.id))!.locked, isFalse);
+    final queued = (await store.pendingChanges()).singleWhere((r) => r.key.id == synced.id);
+    expect(queued.data['lock'], synced.lock);
+    expect(jsonEncode(queued.data), isNot(contains('Local only')));
+    final sealed = (await locker.lockNote(store, copy))!.note;
+    final json = jsonDecode(await createBackup(store, now: DateTime.utc(2026, 12, 8)));
+    final exported = (json['notes'] as List).singleWhere((note) => note['id'] == sealed.id);
+    expect(exported['lock'], sealed.lock);
+    expect(exported['plainText'], '');
+    expect(
+      (await store.pendingChanges()).map((record) => record.key.id),
+      isNot(contains(sealed.id)),
+    );
+  });
+
+  test('a draft sealed before the device knows the password can recover after reopening', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('device-draft');
+    addTearDown(db.close);
+    final store = await NotesStore.open(db);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    final base = await store.createNote();
+    final document = noteDocumentFromLines(['Previously clear', 'Local unsaved edit']);
+    final recovery = await locker.quarantineDraft(store, base, document, null);
+    expect(jsonEncode(recovery.note.toJson()), isNot(contains('Local unsaved edit')));
+    expect((await store.pendingChanges()).where((r) => r.data['lock'] != null), isEmpty);
+    const keyName = 'lock.recoveryDraftKey';
+    expect(await store.readMeta<List>(keyName), isNull);
+    const secure = FlutterSecureStorage();
+    final secureKey = (await secure.read(key: keyName))!;
+    expect(base64Decode(secureKey), hasLength(32));
+    var omitted = 0;
+    final text = await createBackup(
+      store,
+      now: DateTime.utc(2026, 12, 8),
+      onOmittedDrafts: (count) {
+        omitted = count;
+      },
+    );
+    expect(omitted, 1);
+    expect(jsonDecode(text)['recoveries'], isEmpty);
+    expect(await locker.deviceDraftAccess(store, recovery), DeviceDraftAccess.available);
+
+    // Move the same key back to its old location to exercise the upgrade path.
+    await store.writeMeta(keyName, base64Decode(secureKey).toList());
+    await secure.delete(key: keyName);
+    final reopened = await NotesStore.open(db);
+    expect(await reopened.readMeta<List>(keyName), isNull);
+    expect(await secure.read(key: keyName), secureKey);
+    final newLocker = NoteLocker(iterations: 1);
+    addTearDown(newLocker.dispose);
+    await newLocker.configurePassword(reopened, 'current');
+    expect(
+      await newLocker.recoverLockedNote(reopened, (await reopened.lockRecoveries()).single, null),
+      isTrue,
+    );
+    final saved = (await reopened.allNotes()).singleWhere((note) => note.id != base.id);
+    expect(await newLocker.open(saved.lock!, (await newLocker.keyFor(saved.lock!))!), document);
+    expect(await reopened.lockRecoveries(), isEmpty);
+  });
+
+  test('device transfer keeps password drafts and allows discarding stranded drafts', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('device-transfer');
+    addTearDown(db.close);
+    final store = await NotesStore.open(db);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    final base = await store.createNote();
+    final lost = await locker.quarantineDraft(store, base, noteDocumentFromLines(['Lost']), null);
+    expect(lost.note.lock![deviceDraftLockKey], isTrue);
+    await locker.configurePassword(store, 'current');
+    final document = noteDocumentFromLines(['Draft that transfers']);
+    final transferable = await locker.quarantineDraft(store, base, document, null);
+    expect(
+      transferable.note.lock![lockRevisionKey],
+      passwordRevision(await store.notePasswordState()),
+    );
+    expect(transferable.note.lock![deviceDraftLockKey], isNull);
+
+    // Android transfers the database and leaves its original Keystore behind.
+    FlutterSecureStorage.setMockInitialValues({});
+    final transferred = await NotesStore.open(db);
+    expect(await locker.deviceDraftAccess(transferred, lost), DeviceDraftAccess.keyMissing);
+    await transferred.deviceDraftKey(create: true);
+    expect(await locker.deviceDraftAccess(transferred, lost), DeviceDraftAccess.keyMissing);
+    expect(await transferred.discardDeviceDraft(transferable), isFalse);
+    expect(await transferred.discardDeviceDraft(lost), isTrue);
+    expect(await transferred.discardDeviceDraft(lost), isFalse);
+
+    final reader = NoteLocker(iterations: 1);
+    addTearDown(reader.dispose);
+    expect(await reader.validatePassword(transferred, password: 'current'), isTrue);
+    expect(await reader.recoverLockedNote(transferred, transferable, null), isTrue);
+    final note = (await transferred.lockedNotes()).single;
+    expect(await reader.open(note.lock!, (await reader.keyFor(note.lock!))!), document);
+  });
+
+  test('draft key migration keeps the old key until secure read-back succeeds', () async {
+    const keyName = 'lock.recoveryDraftKey';
+    final db = await newDatabaseFactoryMemory().openDatabase('draft-key-read-back');
+    addTearDown(db.close);
+    final legacy = List<int>.filled(32, 17);
+    await StoreRef<String, Object?>('meta').record(keyName).put(db, legacy);
+    final storage = _DelayedDraftStorage();
+    final opened = await NotesStore.open(db, draftStorage: storage);
+    expect(await opened.readMeta<List>(keyName), legacy);
+    expect(await opened.deviceDraftKey(), legacy);
+    expect(await opened.readMeta<bool>('migration.compactDraftKey'), isNull);
+
+    storage.readBack = true;
+    expect(await opened.deviceDraftKey(create: true), legacy);
+    expect(await opened.readMeta<List>(keyName), isNull);
+    expect(await storage.read(key: keyName), base64Encode(legacy));
+  });
+
+  test('copy restore remaps the folder tree and leaves all live folder records alone', () async {
+    final store = await open('folder-copies', clock);
+    final parent = await store.createFolder('Live name');
+    final child = await store.createFolder('Live child');
+    final doomed = await store.createFolder('Keep this folder');
+    final note = await store.createNote(
+      folderId: child.id,
+      document: noteDocumentFromLines(['Copy me']),
+    );
+    final before = {for (final folder in await store.allFolders()) folder.id: folder.toJson()};
+    final backup = jsonEncode({
+      'format': 'raynotes-backup',
+      'version': 1,
+      'folders': [
+        (await store.folder(defaultFolderId))!.toJson(),
+        parent.copyWith(name: 'Backup name', updatedAt: parent.updatedAt + 1).toJson(),
+        child.copyWith(parentId: () => parent.id, updatedAt: child.updatedAt + 1).toJson(),
+        doomed.copyWith(removed: true, updatedAt: doomed.updatedAt + 1).toJson(),
+      ],
+      'notes': [note.toJson()],
+    });
+    await restoreBackup(store, backup, asNew: true);
+    for (final entry in before.entries) {
+      expect((await store.folder(entry.key))!.toJson(), entry.value);
+    }
+    final copy = (await store.allNotes()).singleWhere((restored) => restored.id != note.id);
+    final copiedChild = (await store.folder(copy.folderId))!;
+    final copiedParent = (await store.folder(copiedChild.parentId!))!;
+    final root = (await store.folder(copiedParent.parentId!))!;
+    expect(root.name, 'Restored Notes');
+    expect(copiedParent.name, 'Backup name');
+    expect(copiedChild.name, child.name);
+    expect([copiedParent.id, copiedChild.id, root.id], everyElement(isNot(isIn(before.keys))));
+    expect((await store.allFolders()).length, before.length + 3);
   });
 
   test('a file that is not a backup is refused', () async {
@@ -118,4 +588,19 @@ void main() {
     expect(usage.folders, 2);
     expect(usage.noteBytes, greaterThan(0));
   });
+}
+
+class _DelayedDraftStorage extends FlutterSecureStorage {
+  bool readBack = false;
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => readBack ? super.read(key: key) : null;
 }

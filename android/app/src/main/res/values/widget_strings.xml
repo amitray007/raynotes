@@ -1,0 +1,9 @@
+<resources>
+    <string name="quick_note">Quick Note</string>
+    <string name="new_note">New Note</string>
+    <string name="single_note">Note</string>
+    <string name="note_folder">Folder</string>
+    <string name="change_widget">Change selection</string>
+    <string name="choose_note">Choose a note</string>
+    <string name="choose_folder">Choose a folder</string>
+</resources>

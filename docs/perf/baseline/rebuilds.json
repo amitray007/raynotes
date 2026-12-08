@@ -1,0 +1,789 @@
+{
+  "schema": 1,
+  "platform": "web",
+  "mode": "debug",
+  "recordedAt": "2026-12-07T17:19:06.203Z",
+  "machine": {
+    "architecture": "x86_64",
+    "kernel": "6.8.0-117-generic",
+    "cpu": "AMD EPYC",
+    "node": "v24.22.1"
+  },
+  "flutter": {
+    "frameworkVersion": "3.50.2",
+    "channel": "stable",
+    "repositoryUrl": "https://github.com/flutter/flutter.git",
+    "frameworkRevision": "7ba05ddf9b7af365a5d690bd7c42718d74a17a75",
+    "frameworkCommitDate": "2026-12-04 15:16:04 -0800",
+    "engineRevision": "243fd893673d44defeb76ee3f6d310a5f386b419",
+    "engineCommitDate": "2026-12-02 22:13:26.000Z",
+    "engineContentHash": "30b324ad2b91dcbebcffcb12b29235730e06170e",
+    "engineBuildDate": "2026-12-02 23:23:15.264",
+    "dartSdkVersion": "3.14.2",
+    "devToolsVersion": "2.61.0",
+    "flutterVersion": "3.50.2",
+    "flutterRoot": "/home/user/.local/share/mise/installs/flutter/3.50.2"
+  },
+  "settings": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 2,
+    "browser": "Google Chrome 151.0.7922.108 stable",
+    "args": [
+      "--no-sandbox",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--enable-precise-memory-info"
+    ],
+    "mobileEmulation": false
+  },
+  "results": [
+    {
+      "run": 1,
+      "cpuRate": 1,
+      "navigation": {
+        "dartEntryMs": 708.7999999998137,
+        "firstFrameMs": 1577,
+        "interactiveMs": 1580.8999999999069
+      },
+      "scenarios": [
+        {
+          "event": "scenario",
+          "scenario": "cold_start_first_frame",
+          "elapsedMs": 868.301,
+          "frameCount": 1,
+          "buildMs": {
+            "p50": 92.7,
+            "p90": 92.7,
+            "p99": 92.7,
+            "max": 92.7
+          },
+          "rasterMs": {
+            "p50": 158.601,
+            "p90": 158.601,
+            "p99": 158.601,
+            "max": 158.601
+          },
+          "totalMs": {
+            "p50": 257.301,
+            "p90": 257.301,
+            "p99": 257.301,
+            "max": 257.301
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 68181678,
+            "totalJsHeap": 95899298,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "RawGestureDetector": 230,
+            "Text": 157,
+            "GestureDetector": 148,
+            "Container": 140,
+            "Icon": 113,
+            "_SlidableNotificationSender": 76,
+            "Expanded": 62,
+            "AnimatedContainer": 52,
+            "ListRow": 52,
+            "AnimatedOpacity": 51,
+            "ScaleTransition": 51,
+            "AnimatedScale": 48,
+            "PressScale": 48,
+            "SlideTransition": 44,
+            "_TagChip": 42,
+            "_FolderTile": 40,
+            "ActionPaneConfiguration": 38,
+            "GlassContextMenu": 38,
+            "Slidable": 38,
+            "SlidableAutoCloseBarrierBehaviorListener": 38
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "cold_start_interactive",
+          "elapsedMs": 872.2,
+          "frameCount": 3,
+          "buildMs": {
+            "p50": 36.2,
+            "p90": 92.7,
+            "p99": 92.7,
+            "max": 92.7
+          },
+          "rasterMs": {
+            "p50": 4.2,
+            "p90": 158.601,
+            "p99": 158.601,
+            "max": 158.601
+          },
+          "totalMs": {
+            "p50": 41.3,
+            "p90": 257.301,
+            "p99": 257.301,
+            "max": 257.301
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 66.66666666666667,
+          "memoryBytes": {
+            "usedJsHeap": 68381339,
+            "totalJsHeap": 95902911,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "RawGestureDetector": 230,
+            "Text": 157,
+            "GestureDetector": 148,
+            "Container": 140,
+            "Icon": 113,
+            "_SlidableNotificationSender": 76,
+            "Expanded": 62,
+            "AnimatedContainer": 52,
+            "ListRow": 52,
+            "AnimatedOpacity": 51,
+            "ScaleTransition": 51,
+            "AnimatedScale": 48,
+            "PressScale": 48,
+            "SlideTransition": 44,
+            "_TagChip": 42,
+            "_FolderTile": 40,
+            "ActionPaneConfiguration": 38,
+            "GlassContextMenu": 38,
+            "Slidable": 38,
+            "SlidableAutoCloseBarrierBehaviorListener": 38
+          },
+          "seeded": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "folders_list_push_pop",
+          "elapsedMs": 8029.8,
+          "frameCount": 94,
+          "buildMs": {
+            "p50": 11.3,
+            "p90": 106.3,
+            "p99": 515,
+            "max": 515
+          },
+          "rasterMs": {
+            "p50": 3.7,
+            "p90": 8.4,
+            "p99": 39,
+            "max": 39
+          },
+          "totalMs": {
+            "p50": 18.899,
+            "p90": 121.4,
+            "p99": 531.301,
+            "max": 531.301
+          },
+          "over16_7Pct": 60.638297872340424,
+          "over33Pct": 28.72340425531915,
+          "memoryBytes": {
+            "usedJsHeap": 311845778,
+            "totalJsHeap": 370188614,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "RawGestureDetector": 18149,
+            "Text": 13630,
+            "GestureDetector": 9099,
+            "Expanded": 9065,
+            "_SlidableNotificationSender": 9000,
+            "Container": 8975,
+            "SlideTransition": 4802,
+            "Icon": 4604,
+            "AnimatedContainer": 4505,
+            "ActionPaneConfiguration": 4500,
+            "GlassContextMenu": 4500,
+            "NoteRow": 4500,
+            "Slidable": 4500,
+            "SlidableAutoCloseBarrierBehaviorListener": 4500,
+            "SlidableAutoCloseBarrierInteractor": 4500,
+            "SlidableAutoCloseBarrierNotificationSender": 4500,
+            "SlidableAutoCloseBehaviorInteractor": 4500,
+            "SlidableAutoCloseBehaviorListener": 4500,
+            "SlidableAutoCloseInteractor": 4500,
+            "SlidableAutoCloseNotificationSender": 4500
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_fling",
+          "elapsedMs": 1254.199,
+          "frameCount": 22,
+          "buildMs": {
+            "p50": 40,
+            "p90": 52.701,
+            "p99": 70.201,
+            "max": 70.201
+          },
+          "rasterMs": {
+            "p50": 2.5,
+            "p90": 13,
+            "p99": 67.3,
+            "max": 67.3
+          },
+          "totalMs": {
+            "p50": 49.1,
+            "p90": 71.199,
+            "p99": 79.7,
+            "max": 79.7
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 100,
+          "memoryBytes": {
+            "usedJsHeap": 405259482,
+            "totalJsHeap": 458425490,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "Positioned": 41,
+            "ValueListenableBuilder<double>": 21,
+            "_EdgeFade": 21,
+            "_TopEdge": 21,
+            "ProgressiveBlur": 20,
+            "Text": 2,
+            "AnimatedOpacity": 1,
+            "ValueListenableBuilder<bool>": 1,
+            "_InlineTitle": 1
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_list_more",
+          "elapsedMs": 1496.699,
+          "frameCount": 27,
+          "buildMs": {
+            "p50": 9.3,
+            "p90": 23.9,
+            "p99": 27.6,
+            "max": 27.6
+          },
+          "rasterMs": {
+            "p50": 4.201,
+            "p90": 78.4,
+            "p99": 138.6,
+            "max": 138.6
+          },
+          "totalMs": {
+            "p50": 15.8,
+            "p90": 104.4,
+            "p99": 149.6,
+            "max": 149.6
+          },
+          "over16_7Pct": 37.03703703703704,
+          "over33Pct": 25.925925925925927,
+          "memoryBytes": {
+            "usedJsHeap": 444484088,
+            "totalJsHeap": 492598440,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "Positioned": 86,
+            "ListenableBuilder": 71,
+            "_ShapeClip": 44,
+            "Builder": 37,
+            "AnimatedBuilder": 35,
+            "KeyedSubtree": 26,
+            "GlassMaterializeScope": 25,
+            "_FocusInheritedScope": 25,
+            "RawGestureDetector": 24,
+            "LiquidGlassSelfScaleScope": 22,
+            "Actions": 20,
+            "_ActionsScope": 20,
+            "AdaptiveGlass": 18,
+            "_FrostedFallback": 18,
+            "InheritedLiquidGlass": 17,
+            "OverlayPortal": 17,
+            "GestureDetector": 15,
+            "MediaQuery": 15,
+            "GlassDragBuilder": 14,
+            "GlassGlowLayer": 14
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "note_context_menu",
+          "elapsedMs": 1811.5,
+          "frameCount": 26,
+          "buildMs": {
+            "p50": 7.1,
+            "p90": 16.9,
+            "p99": 71.199,
+            "max": 71.199
+          },
+          "rasterMs": {
+            "p50": 3.901,
+            "p90": 101.2,
+            "p99": 175.199,
+            "max": 175.199
+          },
+          "totalMs": {
+            "p50": 15.9,
+            "p90": 115.4,
+            "p99": 185.6,
+            "max": 185.6
+          },
+          "over16_7Pct": 50,
+          "over33Pct": 34.61538461538461,
+          "memoryBytes": {
+            "usedJsHeap": 428155175,
+            "totalJsHeap": 499440551,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "Positioned": 97,
+            "RawGestureDetector": 53,
+            "ListenableBuilder": 48,
+            "GestureDetector": 44,
+            "Container": 29,
+            "_ShapeClip": 28,
+            "AnimatedBuilder": 27,
+            "_FocusInheritedScope": 24,
+            "Focus": 17,
+            "Builder": 15,
+            "TickerMode": 11,
+            "_EffectiveTickerMode": 11,
+            "_OverlayEntryWidget0": 11,
+            "_RenderTheaterMarker": 11,
+            "AdaptiveGlass": 10,
+            "AnimatedContainer": 10,
+            "GlassMaterializeScope": 10,
+            "_FrostedFallback": 10,
+            "GlassContainer": 8,
+            "InheritedGlassSurfaceStyle": 8
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "open_long_note",
+          "elapsedMs": 554.8,
+          "frameCount": 6,
+          "buildMs": {
+            "p50": 12.799,
+            "p90": 77.901,
+            "p99": 77.901,
+            "max": 77.901
+          },
+          "rasterMs": {
+            "p50": 3.6,
+            "p90": 6.7,
+            "p99": 6.7,
+            "max": 6.7
+          },
+          "totalMs": {
+            "p50": 19.7,
+            "p90": 84.8,
+            "p99": 84.8,
+            "max": 84.8
+          },
+          "over16_7Pct": 100,
+          "over33Pct": 16.666666666666668,
+          "memoryBytes": {
+            "usedJsHeap": 434281559,
+            "totalJsHeap": 500879115,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "BlockSelectionArea": 68,
+            "RemoteBlockSelectionsArea": 68,
+            "ValueListenableBuilder<List<RemoteSelection>>": 68,
+            "ValueListenableBuilder<Selection?>": 68,
+            "BlockSelectionContainer": 44,
+            "Container": 31,
+            "ListenableBuilder": 29,
+            "AppFlowyRichText": 24,
+            "SlideTransition": 23,
+            "Positioned": 20,
+            "ParagraphBlockComponentWidget": 15,
+            "RawGestureDetector": 14,
+            "CupertinoPageTransition": 11,
+            "DecoratedBoxTransition": 11,
+            "PositionedDirectional": 11,
+            "_CupertinoBackGestureDetector<void>": 11,
+            "_PageTransitionsThemeTransitions<void>": 11,
+            "GestureDetector": 10,
+            "_FocusInheritedScope": 10,
+            "Builder": 9
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "type_long_note",
+          "elapsedMs": 8218,
+          "frameCount": 204,
+          "buildMs": {
+            "p50": 20.199,
+            "p90": 27.699,
+            "p99": 45.599,
+            "max": 102.8
+          },
+          "rasterMs": {
+            "p50": 3.599,
+            "p90": 5.4,
+            "p99": 7.301,
+            "max": 8.5
+          },
+          "totalMs": {
+            "p50": 25.899,
+            "p90": 33.799,
+            "p99": 53.399,
+            "max": 108.1
+          },
+          "over16_7Pct": 98.52941176470588,
+          "over33Pct": 11.764705882352942,
+          "memoryBytes": {
+            "usedJsHeap": 493378089,
+            "totalJsHeap": 540074865,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "Container": 12161,
+            "BlockSelectionArea": 10930,
+            "ValueListenableBuilder<Selection?>": 10930,
+            "RemoteBlockSelectionsArea": 10929,
+            "ValueListenableBuilder<List<RemoteSelection>>": 10929,
+            "RawGestureDetector": 7921,
+            "KeyedSubtree": 7519,
+            "BlockSelectionContainer": 7420,
+            "GestureDetector": 6640,
+            "AutomaticKeepAlive": 6512,
+            "KeepAlive": 6512,
+            "NotificationListener<KeepAliveNotification>": 6512,
+            "_SelectionKeepAlive": 6512,
+            "Expanded": 4566,
+            "Icon": 4498,
+            "BlockComponentContainer": 4112,
+            "ChangeNotifierProvider<Node>": 4112,
+            "Consumer<Node>": 4112,
+            "RegisteredElementWidget": 4112,
+            "_InheritedProviderScope<Node?>": 4112
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_more",
+          "elapsedMs": 1232.5,
+          "frameCount": 29,
+          "buildMs": {
+            "p50": 5.4,
+            "p90": 21,
+            "p99": 22.2,
+            "max": 22.2
+          },
+          "rasterMs": {
+            "p50": 3,
+            "p90": 27.8,
+            "p99": 127.201,
+            "max": 127.201
+          },
+          "totalMs": {
+            "p50": 9.4,
+            "p90": 34.899,
+            "p99": 133.201,
+            "max": 133.201
+          },
+          "over16_7Pct": 24.137931034482758,
+          "over33Pct": 10.344827586206897,
+          "memoryBytes": {
+            "usedJsHeap": 152914876,
+            "totalJsHeap": 351843276,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "Positioned": 79,
+            "Builder": 50,
+            "ListenableBuilder": 44,
+            "_ShapeClip": 41,
+            "KeyedSubtree": 39,
+            "GlassMaterializeScope": 38,
+            "RawGestureDetector": 33,
+            "InheritedLiquidGlass": 27,
+            "_FocusInheritedScope": 27,
+            "AnimatedBuilder": 26,
+            "OverlayPortal": 26,
+            "MediaQuery": 25,
+            "Actions": 23,
+            "GestureDetector": 23,
+            "_ActionsScope": 23,
+            "ScaleTransition": 19,
+            "Container": 17,
+            "FocusScope": 17,
+            "ValueListenableBuilder<bool>": 16,
+            "GlassBackdropGroup": 15
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "editor_share",
+          "elapsedMs": 1219.2,
+          "frameCount": 35,
+          "buildMs": {
+            "p50": 6,
+            "p90": 10.7,
+            "p99": 17,
+            "max": 17
+          },
+          "rasterMs": {
+            "p50": 3.7,
+            "p90": 6.099,
+            "p99": 44.7,
+            "max": 44.7
+          },
+          "totalMs": {
+            "p50": 11,
+            "p90": 20.5,
+            "p99": 52.6,
+            "max": 52.6
+          },
+          "over16_7Pct": 14.285714285714286,
+          "over33Pct": 5.714285714285714,
+          "memoryBytes": {
+            "usedJsHeap": 141440143,
+            "totalJsHeap": 351745963,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "Positioned": 120,
+            "Builder": 71,
+            "_ShapeClip": 65,
+            "ListenableBuilder": 63,
+            "GlassMaterializeScope": 52,
+            "KeyedSubtree": 52,
+            "InheritedLiquidGlass": 42,
+            "RawGestureDetector": 34,
+            "AnimatedBuilder": 32,
+            "OverlayPortal": 32,
+            "MediaQuery": 31,
+            "_FocusInheritedScope": 29,
+            "Actions": 25,
+            "_ActionsScope": 25,
+            "FocusScope": 24,
+            "AdaptiveGlass": 22,
+            "GlassBackdropGroup": 22,
+            "GlassContainer": 22,
+            "InheritedGlassSurfaceStyle": 22,
+            "OverlayEscapeScope": 22
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "search_typing",
+          "elapsedMs": 1299.3,
+          "frameCount": 43,
+          "buildMs": {
+            "p50": 27.7,
+            "p90": 41,
+            "p99": 148.801,
+            "max": 148.801
+          },
+          "rasterMs": {
+            "p50": 0.601,
+            "p90": 1,
+            "p99": 1.199,
+            "max": 1.199
+          },
+          "totalMs": {
+            "p50": 28.9,
+            "p90": 42.599,
+            "p99": 152.6,
+            "max": 152.6
+          },
+          "over16_7Pct": 60.46511627906977,
+          "over33Pct": 39.53488372093023,
+          "memoryBytes": {
+            "usedJsHeap": 187935109,
+            "totalJsHeap": 352497293,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "Text": 15053,
+            "Container": 14989,
+            "RawGestureDetector": 7619,
+            "Expanded": 7566,
+            "GestureDetector": 7526,
+            "AnimatedContainer": 7500,
+            "NoteRow": 7500,
+            "Image": 125,
+            "_Thumbnail": 125,
+            "MediaQuery": 78,
+            "Actions": 67,
+            "_ActionsScope": 67,
+            "DefaultTextStyle": 65,
+            "Focus": 54,
+            "_FocusInheritedScope": 54,
+            "Builder": 53,
+            "IconTheme": 53,
+            "Scrollable": 40,
+            "_ScrollableScope": 40,
+            "KeyedSubtree": 39
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_popup",
+          "elapsedMs": 1142.3,
+          "frameCount": 46,
+          "buildMs": {
+            "p50": 4.5,
+            "p90": 7,
+            "p99": 11.801,
+            "max": 11.801
+          },
+          "rasterMs": {
+            "p50": 2.099,
+            "p90": 3.9,
+            "p99": 68.4,
+            "max": 68.4
+          },
+          "totalMs": {
+            "p50": 7.5,
+            "p90": 13.199,
+            "p99": 71.5,
+            "max": 71.5
+          },
+          "over16_7Pct": 4.3478260869565215,
+          "over33Pct": 2.1739130434782608,
+          "memoryBytes": {
+            "usedJsHeap": 207483551,
+            "totalJsHeap": 353650455,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "Positioned": 177,
+            "Builder": 104,
+            "_ShapeClip": 95,
+            "ListenableBuilder": 92,
+            "KeyedSubtree": 73,
+            "GlassMaterializeScope": 72,
+            "InheritedLiquidGlass": 61,
+            "RawGestureDetector": 46,
+            "AnimatedBuilder": 44,
+            "OverlayPortal": 44,
+            "MediaQuery": 43,
+            "_FocusInheritedScope": 43,
+            "Actions": 34,
+            "_ActionsScope": 34,
+            "AdaptiveGlass": 32,
+            "GlassContainer": 32,
+            "InheritedGlassSurfaceStyle": 32,
+            "_FrostedFallback": 32,
+            "FocusScope": 31,
+            "GlassBackdropGroup": 31
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "glass_dialog",
+          "elapsedMs": 976.2,
+          "frameCount": 21,
+          "buildMs": {
+            "p50": 3,
+            "p90": 7,
+            "p99": 15.3,
+            "max": 15.3
+          },
+          "rasterMs": {
+            "p50": 3.4,
+            "p90": 4.799,
+            "p99": 36.5,
+            "max": 36.5
+          },
+          "totalMs": {
+            "p50": 7.801,
+            "p90": 12.1,
+            "p99": 39.801,
+            "max": 39.801
+          },
+          "over16_7Pct": 9.523809523809524,
+          "over33Pct": 4.761904761904762,
+          "memoryBytes": {
+            "usedJsHeap": 222405069,
+            "totalJsHeap": 353831805,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "RawGestureDetector": 40,
+            "Builder": 39,
+            "TickerMode": 34,
+            "_EffectiveTickerMode": 34,
+            "_OverlayEntryWidget0": 34,
+            "_RenderTheaterMarker": 34,
+            "_FocusInheritedScope": 33,
+            "ListenableBuilder": 30,
+            "Focus": 22,
+            "ModalBarrier": 21,
+            "_ModalBarrierGestureDetector": 21,
+            "Text": 16,
+            "AnimatedModalBarrier": 15,
+            "GestureDetector": 13,
+            "ScaleTransition": 13,
+            "AnimatedBuilder": 12,
+            "Icon": 11,
+            "Actions": 10,
+            "GlassMaterializeScope": 10,
+            "GlassMenu": 10
+          },
+          "reduceTransparency": false
+        },
+        {
+          "event": "scenario",
+          "scenario": "settings_scroll",
+          "elapsedMs": 936.5,
+          "frameCount": 42,
+          "buildMs": {
+            "p50": 2.5,
+            "p90": 3.9,
+            "p99": 6.9,
+            "max": 6.9
+          },
+          "rasterMs": {
+            "p50": 1.5,
+            "p90": 3.801,
+            "p99": 31.7,
+            "max": 31.7
+          },
+          "totalMs": {
+            "p50": 4.7,
+            "p90": 7.901,
+            "p99": 36.1,
+            "max": 36.1
+          },
+          "over16_7Pct": 2.380952380952381,
+          "over33Pct": 2.380952380952381,
+          "memoryBytes": {
+            "usedJsHeap": 209733924,
+            "totalJsHeap": 353674168,
+            "jsHeapLimit": 4264296448
+          },
+          "topRebuilds": {
+            "Positioned": 81,
+            "ValueListenableBuilder<double>": 41,
+            "_EdgeFade": 41,
+            "_TopEdge": 41,
+            "ProgressiveBlur": 40,
+            "AnimatedOpacity": 1,
+            "Text": 1,
+            "ValueListenableBuilder<bool>": 1,
+            "_InlineTitle": 1
+          },
+          "reduceTransparency": false
+        }
+      ]
+    }
+  ]
+}

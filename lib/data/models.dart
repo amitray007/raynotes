@@ -7,6 +7,10 @@ class Folder {
     required this.createdAt,
     required this.updatedAt,
     this.removed = false,
+    this.deletedAt,
+    this.trashRootId,
+    this.parentId,
+    this.appearance = const FolderAppearance(),
   });
 
   final String id;
@@ -14,13 +18,32 @@ class Folder {
   final int createdAt;
   final int updatedAt;
   final bool removed;
+  final int? deletedAt;
+  final String? trashRootId;
 
-  Folder copyWith({String? name, int? updatedAt, bool? removed}) => Folder(
+  bool get visible => !removed && deletedAt == null;
+  bool get inTrash => !removed && deletedAt != null;
+  final String? parentId;
+  final FolderAppearance appearance;
+
+  Folder copyWith({
+    String? name,
+    int? updatedAt,
+    bool? removed,
+    int? Function()? deletedAt,
+    String? Function()? trashRootId,
+    String? Function()? parentId,
+    FolderAppearance? appearance,
+  }) => Folder(
     id: id,
     name: name ?? this.name,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     removed: removed ?? this.removed,
+    deletedAt: deletedAt == null ? this.deletedAt : deletedAt(),
+    trashRootId: trashRootId == null ? this.trashRootId : trashRootId(),
+    parentId: parentId == null ? this.parentId : parentId(),
+    appearance: appearance ?? this.appearance,
   );
 
   Map<String, Object?> toJson() => {
@@ -29,6 +52,13 @@ class Folder {
     'createdAt': createdAt,
     'updatedAt': updatedAt,
     'removed': removed,
+    if (deletedAt != null) 'deletedAt': deletedAt,
+    if (trashRootId != null) 'trashRootId': trashRootId,
+    if (parentId != null) 'parentId': parentId,
+    if (appearance.icon != null) 'icon': appearance.icon,
+    if (appearance.emoji != null) 'emoji': appearance.emoji,
+    if (appearance.color != null) 'color': appearance.color!.name,
+    if (appearance.background) 'background': true,
   };
 
   factory Folder.fromJson(Map<String, Object?> json) => Folder(
@@ -37,8 +67,37 @@ class Folder {
     createdAt: json['createdAt'] as int,
     updatedAt: json['updatedAt'] as int,
     removed: json['removed'] as bool? ?? false,
+    deletedAt: json['deletedAt'] as int?,
+    trashRootId: json['trashRootId'] as String?,
+    parentId: json['parentId'] is String ? json['parentId'] as String : null,
+    appearance: FolderAppearance(
+      icon: json['icon'] is String ? json['icon'] as String : null,
+      emoji: json['emoji'] is String ? json['emoji'] as String : null,
+      color: FolderColor.values.asNameMap()[json['color']],
+      background: json['background'] == true,
+    ),
   );
 }
+
+enum FolderColor { yellow, orange, red, pink, purple, indigo, blue, cyan }
+
+/// Uses the standard folder glyph and the app accent unless customized.
+class FolderAppearance {
+  const FolderAppearance({this.icon, this.emoji, this.color, this.background = false});
+
+  final String? icon;
+  final String? emoji;
+  final FolderColor? color;
+  final bool background;
+}
+
+/// Compares the key derivation inputs, which stay fixed across edits.
+bool sameNoteLockKey(Map<String, Object?>? a, Map<String, Object?>? b) => a == null || b == null
+    ? a == b
+    : a['v'] == b['v'] &&
+          a['kdf'] == b['kdf'] &&
+          a['salt'] == b['salt'] &&
+          a['iterations'] == b['iterations'];
 
 /// A note. [document] holds the editor document as JSON; the other text fields
 /// are derived from it so lists and search never parse the document.
@@ -56,10 +115,15 @@ class Note {
     required this.editedAt,
     this.pinned = false,
     this.deletedAt,
+    this.trashRootId,
     this.purged = false,
     this.lock,
     this.readOnly = false,
     this.textSize = NoteTextSize.standard,
+    this.font = NoteFont.inter,
+    this.attachmentView = AttachmentView.large,
+    this.mathResults = MathResults.suggest,
+    this.pageBackground = PageBackground.none,
   });
 
   final String id;
@@ -80,6 +144,9 @@ class Note {
   /// Set while the note sits in Recently Deleted.
   final int? deletedAt;
 
+  /// Set only when the note entered trash with a folder.
+  final String? trashRootId;
+
   /// Permanently deleted. Kept only as a sync tombstone, with an empty document.
   final bool purged;
 
@@ -92,6 +159,10 @@ class Note {
 
   /// Note Options: the size of the text in this note.
   final NoteTextSize textSize;
+  final NoteFont font;
+  final AttachmentView attachmentView;
+  final MathResults mathResults;
+  final PageBackground pageBackground;
 
   bool get locked => lock != null;
 
@@ -99,6 +170,8 @@ class Note {
   bool get visible => deletedAt == null && !purged;
 
   Note copyWith({
+    String? id,
+    int? createdAt,
     String? folderId,
     Map<String, Object?>? document,
     String? title,
@@ -109,32 +182,43 @@ class Note {
     int? editedAt,
     bool? pinned,
     int? Function()? deletedAt,
+    String? Function()? trashRootId,
     bool? purged,
     Map<String, Object?>? Function()? lock,
     bool? readOnly,
     NoteTextSize? textSize,
+    NoteFont? font,
+    AttachmentView? attachmentView,
+    MathResults? mathResults,
+    PageBackground? pageBackground,
   }) => Note(
-    id: id,
+    id: id ?? this.id,
     folderId: folderId ?? this.folderId,
     document: document ?? this.document,
     title: title ?? this.title,
     preview: preview ?? this.preview,
     plainText: plainText ?? this.plainText,
     tags: tags ?? this.tags,
-    createdAt: createdAt,
+    createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     editedAt: editedAt ?? this.editedAt,
     pinned: pinned ?? this.pinned,
     deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+    trashRootId: trashRootId == null ? this.trashRootId : trashRootId(),
     purged: purged ?? this.purged,
     lock: lock != null ? lock() : this.lock,
     readOnly: readOnly ?? this.readOnly,
     textSize: textSize ?? this.textSize,
+    font: font ?? this.font,
+    attachmentView: attachmentView ?? this.attachmentView,
+    mathResults: mathResults ?? this.mathResults,
+    pageBackground: pageBackground ?? this.pageBackground,
   );
 
   Map<String, Object?> toJson() => {
     'id': id,
     'folderId': folderId,
+    if (trashRootId != null) 'trashRootId': trashRootId,
     'document': document,
     'title': title,
     'preview': preview,
@@ -149,11 +233,16 @@ class Note {
     if (lock != null) 'lock': lock,
     if (readOnly) 'readOnly': true,
     if (textSize != NoteTextSize.standard) 'textSize': textSize.name,
+    if (font != NoteFont.inter) 'font': font.name,
+    if (attachmentView != AttachmentView.large) 'attachmentView': attachmentView.name,
+    if (mathResults != MathResults.suggest) 'mathResults': mathResults.name,
+    if (pageBackground != PageBackground.none) 'pageBackground': pageBackground.name,
   };
 
   factory Note.fromJson(Map<String, Object?> json) => Note(
     id: json['id'] as String,
     folderId: json['folderId'] as String,
+    trashRootId: json['trashRootId'] as String?,
     document: Map<String, Object?>.from(json['document'] as Map),
     title: json['title'] as String? ?? '',
     preview: json['preview'] as String? ?? '',
@@ -168,6 +257,12 @@ class Note {
     lock: (json['lock'] as Map?)?.cast<String, Object?>(),
     readOnly: json['readOnly'] as bool? ?? false,
     textSize: NoteTextSize.values.asNameMap()[json['textSize']] ?? NoteTextSize.standard,
+    font: NoteFont.values.asNameMap()[json['font']] ?? NoteFont.inter,
+    attachmentView:
+        AttachmentView.values.asNameMap()[json['attachmentView']] ?? AttachmentView.large,
+    mathResults: MathResults.values.asNameMap()[json['mathResults']] ?? MathResults.suggest,
+    pageBackground:
+        PageBackground.values.asNameMap()[json['pageBackground']] ?? PageBackground.none,
   );
 }
 
@@ -181,6 +276,48 @@ enum NoteTextSize {
 
   final String label;
   final double scale;
+}
+
+enum NoteFont {
+  inter('Inter', 'Inter'),
+  serif('Serif', 'serif'),
+  monospace('Monospace', 'monospace');
+
+  const NoteFont(this.label, this.family);
+
+  final String label;
+  final String family;
+}
+
+enum AttachmentView {
+  small('Small'),
+  large('Large');
+
+  const AttachmentView(this.label);
+
+  final String label;
+}
+
+enum PageBackground {
+  none('None'),
+  cream('Cream'),
+  rose('Rose'),
+  sage('Sage'),
+  blue('Blue');
+
+  const PageBackground(this.label);
+
+  final String label;
+}
+
+enum MathResults {
+  insert('Insert Results'),
+  suggest('Suggest Result'),
+  off('Off');
+
+  const MathResults(this.label);
+
+  final String label;
 }
 
 /// How a note list is sorted. Matches the Notes setting "Sort Notes By".

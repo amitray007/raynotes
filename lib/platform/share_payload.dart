@@ -1,0 +1,64 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+/// Uses the same delta attributes and inline photo URL as the note editor.
+List<Map<String, Object?>> shareBlocks(Map<Object?, Object?> payload) {
+  final blocks = <Map<String, Object?>>[];
+  for (final value in (payload['text'] as List? ?? const []).whereType<String>()) {
+    if (value.trim().isEmpty) continue;
+    for (final line in value.split(RegExp(r'\r\n?|\n'))) {
+      blocks.add({
+        'type': 'paragraph',
+        'data': {'delta': _linkedText(line)},
+      });
+    }
+  }
+  for (final bytes in (payload['images'] as List? ?? const []).whereType<Uint8List>()) {
+    if (bytes.isEmpty) continue;
+    blocks.add({
+      'type': 'image',
+      'data': {'url': base64Encode(bytes)},
+    });
+  }
+  if (blocks.isNotEmpty && blocks.last['type'] == 'image') {
+    blocks.add({
+      'type': 'paragraph',
+      'data': {'delta': <Object?>[]},
+    });
+  }
+  return blocks;
+}
+
+final _url = RegExp(r'''https?://[^\s<>"']+''', caseSensitive: false);
+final _endPunctuation = RegExp(r'[.,;:!?]+$');
+
+List<Map<String, Object?>> _linkedText(String line) {
+  final ops = <Map<String, Object?>>[];
+  var start = 0;
+  for (final match in _url.allMatches(line)) {
+    var url = match[0]!.replaceFirst(_endPunctuation, '');
+    if (url.endsWith(')') && '('.allMatches(url).length < ')'.allMatches(url).length) {
+      url = url.substring(0, url.length - 1);
+    }
+    if (Uri.tryParse(url)?.host.isNotEmpty != true) continue;
+    if (start < match.start) ops.add({'insert': line.substring(start, match.start)});
+    ops.add({
+      'insert': url,
+      'attributes': {'href': url},
+    });
+    start = match.start + url.length;
+  }
+  if (start < line.length) ops.add({'insert': line.substring(start)});
+  return ops;
+}
+
+Map<String, Object?> appendShare(Map<String, Object?> document, List<Map<String, Object?>> blocks) {
+  final root = (document['document'] as Map).cast<String, Object?>();
+  return {
+    ...document,
+    'document': {
+      ...root,
+      'children': [...?root['children'] as List?, ...blocks],
+    },
+  };
+}

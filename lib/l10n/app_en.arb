@@ -1,0 +1,2377 @@
+{
+  "@@locale": "en",
+  "menu": "Menu",
+  "@menu": {
+    "description": "Accessibility announcement when an action menu opens."
+  },
+  "appName": "Raynotes",
+  "@appName": {
+    "description": "Product name. Keep the brand as Raynotes."
+  },
+  "unlockRaynotes": "Unlock Raynotes",
+  "@unlockRaynotes": {
+    "description": "Label in app lock."
+  },
+  "incorrectPasscode": "Incorrect passcode.",
+  "@incorrectPasscode": {
+    "description": "Label in app lock."
+  },
+  "enterYourPasscode": "Enter your passcode",
+  "@enterYourPasscode": {
+    "description": "Label in app lock."
+  },
+  "raynotesIsLocked": "Raynotes is Locked",
+  "@raynotesIsLocked": {
+    "description": "Label in app lock."
+  },
+  "unlock": "Unlock",
+  "@unlock": {
+    "description": "Label in app lock."
+  },
+  "exportBackup": "Export Backup",
+  "@exportBackup": {
+    "description": "Label in backup actions."
+  },
+  "backupSaved": "Backup Saved",
+  "@backupSaved": {
+    "description": "Label in backup actions."
+  },
+  "couldntSaveBackup": "Couldn’t Save Backup",
+  "@couldntSaveBackup": {
+    "description": "Label in backup actions."
+  },
+  "couldntOpenFilePicker": "Couldn’t Open File Picker",
+  "@couldntOpenFilePicker": {
+    "description": "Label in backup actions."
+  },
+  "import": "Import",
+  "@import": {
+    "description": "Label in backup actions."
+  },
+  "mergeToKeepTheNewestVersionsOrMessage": "Merge to keep the newest versions, or restore copies to recover older or deleted notes.",
+  "@mergeToKeepTheNewestVersionsOrMessage": {
+    "description": "Message in backup actions."
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "Label in backup actions."
+  },
+  "restoreAsNewNotes": "Restore as New Notes",
+  "@restoreAsNewNotes": {
+    "description": "Label in backup actions."
+  },
+  "merge": "Merge",
+  "@merge": {
+    "description": "Label in backup actions."
+  },
+  "backupPassword": "Backup Password",
+  "@backupPassword": {
+    "description": "Label in backup actions."
+  },
+  "enterTheNotesPasswordFromTheBackupMessage": "Enter the Notes password from the backup, or the password used to lock this note.",
+  "@enterTheNotesPasswordFromTheBackupMessage": {
+    "description": "Message in backup actions."
+  },
+  "password": "Password",
+  "@password": {
+    "description": "Label in backup actions."
+  },
+  "restore": "Restore",
+  "@restore": {
+    "description": "Label in backup actions."
+  },
+  "alreadyUpToDate": "Already Up to Date",
+  "@alreadyUpToDate": {
+    "description": "Label in backup actions."
+  },
+  "backupRestored": "Backup Restored",
+  "@backupRestored": {
+    "description": "Label in backup actions."
+  },
+  "couldntLoadBackup": "Couldn’t Load Backup",
+  "@couldntLoadBackup": {
+    "description": "Label in backup actions."
+  },
+  "couldntRestore": "Couldn’t Restore",
+  "@couldntRestore": {
+    "description": "Label in backup actions."
+  },
+  "couldntRestoreBackup": "Couldn’t Restore Backup",
+  "@couldntRestoreBackup": {
+    "description": "Label in backup actions."
+  },
+  "takePhoto": "Take Photo",
+  "@takePhoto": {
+    "description": "Label in attachments."
+  },
+  "choosePhoto": "Choose Photo",
+  "@choosePhoto": {
+    "description": "Label in attachments."
+  },
+  "scanDocuments": "Scan Documents",
+  "@scanDocuments": {
+    "description": "Label in attachments."
+  },
+  "recordAudio": "Record Audio",
+  "@recordAudio": {
+    "description": "Label in attachments."
+  },
+  "attachFile": "Attach File",
+  "@attachFile": {
+    "description": "Label in attachments."
+  },
+  "photoIsTooLarge": "Photo is too large",
+  "@photoIsTooLarge": {
+    "description": "Label in attachments."
+  },
+  "fileExceeds10Mb": "File exceeds 10 MB",
+  "@fileExceeds10Mb": {
+    "description": "Label in attachments."
+  },
+  "couldntAddAttachment": "Couldn’t add attachment",
+  "@couldntAddAttachment": {
+    "description": "Label in attachments."
+  },
+  "microphonePermissionIsRequired": "Microphone permission is required",
+  "@microphonePermissionIsRequired": {
+    "description": "Label in attachments."
+  },
+  "recordingAudio": "Recording Audio",
+  "@recordingAudio": {
+    "description": "Label in attachments."
+  },
+  "discard": "Discard",
+  "@discard": {
+    "description": "Label in attachments."
+  },
+  "stopAndAttach": "Stop and Attach",
+  "@stopAndAttach": {
+    "description": "Label in attachments."
+  },
+  "download": "Download",
+  "@download": {
+    "description": "Label in attachments."
+  },
+  "open": "Open",
+  "@open": {
+    "description": "Label in attachments."
+  },
+  "share": "Share",
+  "@share": {
+    "description": "Label in attachments."
+  },
+  "removeAttachment": "Remove Attachment",
+  "@removeAttachment": {
+    "description": "Label in attachments."
+  },
+  "noAppCanOpenThisFile": "No app can open this file",
+  "@noAppCanOpenThisFile": {
+    "description": "Message in attachments."
+  },
+  "couldntOpenAttachment": "Couldn’t open attachment",
+  "@couldntOpenAttachment": {
+    "description": "Label in attachments."
+  },
+  "expandSection": "Expand Section",
+  "@expandSection": {
+    "description": "Label in collapsible."
+  },
+  "collapseSection": "Collapse Section",
+  "@collapseSection": {
+    "description": "Label in collapsible."
+  },
+  "title": "Title",
+  "@title": {
+    "description": "Label in editor style."
+  },
+  "checklistItem": "Checklist item",
+  "@checklistItem": {
+    "description": "Label in editor style."
+  },
+  "format": "Format",
+  "@format": {
+    "description": "Label in editor toolbar."
+  },
+  "removeChecklistStyle": "Remove Checklist Style",
+  "@removeChecklistStyle": {
+    "description": "Label in editor toolbar."
+  },
+  "uncheckAll": "Uncheck All",
+  "@uncheckAll": {
+    "description": "Label in editor toolbar."
+  },
+  "moveCheckedToBottom": "Move Checked to Bottom",
+  "@moveCheckedToBottom": {
+    "description": "Label in editor toolbar."
+  },
+  "checklist": "Checklist",
+  "@checklist": {
+    "description": "Label in editor toolbar."
+  },
+  "table": "Table",
+  "@table": {
+    "description": "Label in editor toolbar."
+  },
+  "attach": "Attach",
+  "@attach": {
+    "description": "Label in editor toolbar."
+  },
+  "hideKeyboard": "Hide Keyboard",
+  "@hideKeyboard": {
+    "description": "Label in editor toolbar."
+  },
+  "highlight": "Highlight",
+  "@highlight": {
+    "description": "Label in editor toolbar."
+  },
+  "textColor": "Text Color",
+  "@textColor": {
+    "description": "Label in editor toolbar."
+  },
+  "link": "Link",
+  "@link": {
+    "description": "Label in editor toolbar."
+  },
+  "decreaseIndent": "Decrease Indent",
+  "@decreaseIndent": {
+    "description": "Label in editor toolbar."
+  },
+  "increaseIndent": "Increase Indent",
+  "@increaseIndent": {
+    "description": "Label in editor toolbar."
+  },
+  "listStyle": "List Style",
+  "@listStyle": {
+    "description": "Label in editor toolbar."
+  },
+  "newNote": "New Note",
+  "@newNote": {
+    "description": "Label in editor toolbar."
+  },
+  "tableActions": "Table Actions",
+  "@tableActions": {
+    "description": "Label in editor toolbar."
+  },
+  "addRowAbove": "Add Row Above",
+  "@addRowAbove": {
+    "description": "Label in editor toolbar."
+  },
+  "addRowBelow": "Add Row Below",
+  "@addRowBelow": {
+    "description": "Label in editor toolbar."
+  },
+  "addColumnLeft": "Add Column Left",
+  "@addColumnLeft": {
+    "description": "Label in editor toolbar."
+  },
+  "addColumnRight": "Add Column Right",
+  "@addColumnRight": {
+    "description": "Label in editor toolbar."
+  },
+  "deleteRow": "Delete Row",
+  "@deleteRow": {
+    "description": "Label in editor toolbar."
+  },
+  "deleteColumn": "Delete Column",
+  "@deleteColumn": {
+    "description": "Label in editor toolbar."
+  },
+  "deleteTable": "Delete Table",
+  "@deleteTable": {
+    "description": "Label in editor toolbar."
+  },
+  "noResults": "No results",
+  "@noResults": {
+    "description": "Label in find in note."
+  },
+  "closeFind": "Close Find",
+  "@closeFind": {
+    "description": "Label in find in note."
+  },
+  "previousMatch": "Previous Match",
+  "@previousMatch": {
+    "description": "Label in find in note."
+  },
+  "nextMatch": "Next Match",
+  "@nextMatch": {
+    "description": "Label in find in note."
+  },
+  "matchCase": "Match Case",
+  "@matchCase": {
+    "description": "Label in find in note."
+  },
+  "wholeWords": "Whole Words",
+  "@wholeWords": {
+    "description": "Label in find in note."
+  },
+  "hideReplace": "Hide Replace",
+  "@hideReplace": {
+    "description": "Label in find in note."
+  },
+  "replace": "Replace",
+  "@replace": {
+    "description": "Label in find in note."
+  },
+  "findOptions": "Find Options",
+  "@findOptions": {
+    "description": "Label in find in note."
+  },
+  "findInNote": "Find in Note",
+  "@findInNote": {
+    "description": "Label in find in note."
+  },
+  "replaceWith": "Replace With",
+  "@replaceWith": {
+    "description": "Label in find in note."
+  },
+  "all": "All",
+  "@all": {
+    "description": "Label in find in note."
+  },
+  "replaceAll": "Replace All",
+  "@replaceAll": {
+    "description": "Label in find in note."
+  },
+  "deletedNote": "Deleted Note",
+  "@deletedNote": {
+    "description": "Label in links."
+  },
+  "editLink": "Edit Link",
+  "@editLink": {
+    "description": "Label in links."
+  },
+  "addLink": "Add Link",
+  "@addLink": {
+    "description": "Label in links."
+  },
+  "done": "Done",
+  "@done": {
+    "description": "Label in links."
+  },
+  "linkTo": "Link To",
+  "@linkTo": {
+    "description": "Label in links."
+  },
+  "urlOrNoteTitle": "URL or note title",
+  "@urlOrNoteTitle": {
+    "description": "Label in links."
+  },
+  "name": "Name",
+  "@name": {
+    "description": "Label in links."
+  },
+  "optional": "Optional",
+  "@optional": {
+    "description": "Label in links."
+  },
+  "removeLink": "Remove Link",
+  "@removeLink": {
+    "description": "Label in links."
+  },
+  "insertMathResult": "Insert result {result}",
+  "@insertMathResult": {
+    "description": "Message shown in math results.",
+    "placeholders": {
+      "result": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentUnavailable": "Attachment unavailable",
+  "@attachmentUnavailable": {
+    "description": "Label in media block."
+  },
+  "recoveredNoteSaved": "Recovered Note Saved",
+  "@recoveredNoteSaved": {
+    "description": "Label in note editor screen."
+  },
+  "couldntSaveRecoveryDraft": "Couldn’t save recovery draft",
+  "@couldntSaveRecoveryDraft": {
+    "description": "Label in note editor screen."
+  },
+  "recoveryDraftSaved": "Recovery Draft Saved",
+  "@recoveryDraftSaved": {
+    "description": "Label in note editor screen."
+  },
+  "couldntSaveNote": "Couldn’t save note",
+  "@couldntSaveNote": {
+    "description": "Label in note editor screen."
+  },
+  "loadingNote": "Loading note",
+  "@loadingNote": {
+    "description": "Label in note editor screen."
+  },
+  "couldntUpdateChecklist": "Couldn’t update checklist",
+  "@couldntUpdateChecklist": {
+    "description": "Label in note editor screen."
+  },
+  "couldntChangeNoteLockTryAgain": "Couldn’t change note lock. Try again.",
+  "@couldntChangeNoteLockTryAgain": {
+    "description": "Message in note editor screen."
+  },
+  "noteLocked": "Note Locked",
+  "@noteLocked": {
+    "description": "Label in note editor screen."
+  },
+  "couldntChangeNoteLock": "Couldn’t change note lock",
+  "@couldntChangeNoteLock": {
+    "description": "Label in note editor screen."
+  },
+  "moveNote": "Move Note",
+  "@moveNote": {
+    "description": "Label in note editor screen."
+  },
+  "summarize": "Summarize",
+  "@summarize": {
+    "description": "Label in note editor screen."
+  },
+  "noteOptions": "Note Options",
+  "@noteOptions": {
+    "description": "Label in note editor screen."
+  },
+  "duplicate": "Duplicate",
+  "@duplicate": {
+    "description": "Label in note editor screen."
+  },
+  "attachmentView": "Attachment View",
+  "@attachmentView": {
+    "description": "Label in note editor screen."
+  },
+  "mathResults": "Math Results",
+  "@mathResults": {
+    "description": "Label in note editor screen."
+  },
+  "delete": "Delete",
+  "@delete": {
+    "description": "Label in note editor screen."
+  },
+  "scan": "Scan",
+  "@scan": {
+    "description": "Label in note editor screen."
+  },
+  "unpin": "Unpin",
+  "@unpin": {
+    "description": "Label in note editor screen."
+  },
+  "pin": "Pin",
+  "@pin": {
+    "description": "Label in note editor screen."
+  },
+  "lock": "Lock",
+  "@lock": {
+    "description": "Label in note editor screen."
+  },
+  "shareAs": "Share As",
+  "@shareAs": {
+    "description": "Label in note editor screen."
+  },
+  "text": "Text",
+  "@text": {
+    "description": "Label in note editor screen."
+  },
+  "markdown": "Markdown",
+  "@markdown": {
+    "description": "Label in note editor screen."
+  },
+  "pdf": "PDF",
+  "@pdf": {
+    "description": "Label in note editor screen."
+  },
+  "copyAsMarkdown": "Copy as Markdown",
+  "@copyAsMarkdown": {
+    "description": "Label in note editor screen."
+  },
+  "more": "More",
+  "@more": {
+    "description": "Label in note editor screen."
+  },
+  "back": "Back",
+  "@back": {
+    "description": "Label in note editor screen."
+  },
+  "readOnly": "Read Only",
+  "@readOnly": {
+    "description": "Label in note editor screen."
+  },
+  "noteIsLocked": "This note is locked.",
+  "@noteIsLocked": {
+    "description": "Label in note editor screen."
+  },
+  "viewNote": "View Note",
+  "@viewNote": {
+    "description": "Label in note editor screen."
+  },
+  "pageCover": "Page Cover",
+  "@pageCover": {
+    "description": "Label in note options."
+  },
+  "pageBackground": "Page Background",
+  "@pageBackground": {
+    "description": "Label in note options."
+  },
+  "photo": "Photo…",
+  "@photo": {
+    "description": "Label in note options."
+  },
+  "fontAndSize": "Font & Size",
+  "@fontAndSize": {
+    "description": "Label in note options."
+  },
+  "removeCover": "Remove Cover",
+  "@removeCover": {
+    "description": "Label in note options."
+  },
+  "chooseFromNote": "Choose from Note",
+  "@chooseFromNote": {
+    "description": "Label in note options."
+  },
+  "chooseFromGallery": "Choose from Gallery",
+  "@chooseFromGallery": {
+    "description": "Label in note options."
+  },
+  "imageLink": "Image Link",
+  "@imageLink": {
+    "description": "Label in note options."
+  },
+  "webpagePreviewImage": "Webpage Preview Image",
+  "@webpagePreviewImage": {
+    "description": "Label in note options."
+  },
+  "webpage": "Webpage",
+  "@webpage": {
+    "description": "Label in note options."
+  },
+  "useImage": "Use Image",
+  "@useImage": {
+    "description": "Label in note options."
+  },
+  "couldntLoadPhoto": "Couldn’t Load Photo",
+  "@couldntLoadPhoto": {
+    "description": "Label in note options."
+  },
+  "chooseAPhoto": "Choose a Photo",
+  "@chooseAPhoto": {
+    "description": "Label in note options."
+  },
+  "photoNumber": "Photo {number}",
+  "@photoNumber": {
+    "description": "Message shown in note options.",
+    "placeholders": {
+      "number": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "words": "Words",
+  "@words": {
+    "description": "Label in note options."
+  },
+  "characters": "Characters",
+  "@characters": {
+    "description": "Label in note options."
+  },
+  "readingTimeMin": "Reading time (min)",
+  "@readingTimeMin": {
+    "description": "Label in note options."
+  },
+  "openTasks": "Open tasks",
+  "@openTasks": {
+    "description": "Label in note options."
+  },
+  "completedTasks": "Completed tasks",
+  "@completedTasks": {
+    "description": "Label in note options."
+  },
+  "noteOverview": "Note Overview",
+  "@noteOverview": {
+    "description": "Label in note options."
+  },
+  "summary": "Summary",
+  "@summary": {
+    "description": "Label in note options."
+  },
+  "shareOverview": "Share Overview",
+  "@shareOverview": {
+    "description": "Label in note options."
+  },
+  "overviewCopied": "Overview Copied",
+  "@overviewCopied": {
+    "description": "Label in note options."
+  },
+  "blur": "Blur",
+  "@blur": {
+    "description": "Label in note options."
+  },
+  "darkness": "Darkness",
+  "@darkness": {
+    "description": "Label in note options."
+  },
+  "rowActions": "Row Actions",
+  "@rowActions": {
+    "description": "Label in table tools."
+  },
+  "columnActions": "Column Actions",
+  "@columnActions": {
+    "description": "Label in table tools."
+  },
+  "folderUnavailable": "Folder Unavailable",
+  "@folderUnavailable": {
+    "description": "Label in folder editor."
+  },
+  "close": "Close",
+  "@close": {
+    "description": "Label in folder editor."
+  },
+  "newFolder": "New Folder",
+  "@newFolder": {
+    "description": "Label in folder editor."
+  },
+  "editFolder": "Edit Folder",
+  "@editFolder": {
+    "description": "Label in folder editor."
+  },
+  "customize": "Customize",
+  "@customize": {
+    "description": "Label in folder editor."
+  },
+  "folderCustomizeHint": "Choose the folder's icon and color",
+  "@folderCustomizeHint": {
+    "description": "Message in folder editor."
+  },
+  "background": "Background",
+  "@background": {
+    "description": "Label in folder editor."
+  },
+  "icon": "Icon",
+  "@icon": {
+    "description": "Label in folder editor."
+  },
+  "emoji": "Emoji",
+  "@emoji": {
+    "description": "Label in folder editor."
+  },
+  "restoreDefaults": "Restore Defaults",
+  "@restoreDefaults": {
+    "description": "Label in folder editor."
+  },
+  "folderCannotBeMoved": "Folder Cannot Be Moved",
+  "@folderCannotBeMoved": {
+    "description": "Label in folder move."
+  },
+  "chooseAnAvailableFolder": "Choose an available folder.",
+  "@chooseAnAvailableFolder": {
+    "description": "Label in folder move."
+  },
+  "moveToFolder": "Move to Folder",
+  "@moveToFolder": {
+    "description": "Label in folder move."
+  },
+  "moveFolder": "Move Folder",
+  "@moveFolder": {
+    "description": "Label in folder move."
+  },
+  "noNotes": "No Notes",
+  "@noNotes": {
+    "description": "Label in folder move."
+  },
+  "folders": "Folders",
+  "@folders": {
+    "description": "Label in folder move."
+  },
+  "destination": "Destination",
+  "@destination": {
+    "description": "Label in folder move."
+  },
+  "allFolders": "All Folders",
+  "@allFolders": {
+    "description": "Label in folder move."
+  },
+  "edit": "Edit",
+  "@edit": {
+    "description": "Label in folders screen."
+  },
+  "pinned": "Pinned",
+  "@pinned": {
+    "description": "Label in folders screen."
+  },
+  "recentlyDeleted": "Recently Deleted",
+  "@recentlyDeleted": {
+    "description": "Label in folders screen."
+  },
+  "settings": "Settings",
+  "@settings": {
+    "description": "Label in folders screen."
+  },
+  "allNotes": "All Notes",
+  "@allNotes": {
+    "description": "Label in folders screen."
+  },
+  "tags": "Tags",
+  "@tags": {
+    "description": "Label in folders screen."
+  },
+  "deleteFolderPrompt": "Delete Folder?",
+  "@deleteFolderPrompt": {
+    "description": "Label in folders screen."
+  },
+  "trashFolderAndSubfoldersMessage": "This folder, its subfolders, and their notes will move to Recently Deleted.",
+  "@trashFolderAndSubfoldersMessage": {
+    "description": "Message in folders screen."
+  },
+  "trashFolderMessage": "This folder and its notes will move to Recently Deleted.",
+  "@trashFolderMessage": {
+    "description": "Message in folders screen."
+  },
+  "deleteFolder": "Delete Folder",
+  "@deleteFolder": {
+    "description": "Label in folders screen."
+  },
+  "expandFolder": "Expand {name}",
+  "@expandFolder": {
+    "description": "Message shown in folders screen.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "collapseFolder": "Collapse {name}",
+  "@collapseFolder": {
+    "description": "Message shown in folders screen.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "folderOptions": "Folder options",
+  "@folderOptions": {
+    "description": "Label in folders screen."
+  },
+  "move": "Move",
+  "@move": {
+    "description": "Label in folders screen."
+  },
+  "couldntLoadMarkdownImport": "Couldn’t Load Markdown Import",
+  "@couldntLoadMarkdownImport": {
+    "description": "Label in import markdown."
+  },
+  "noLockedNotesToRecover": "No Locked Notes to Recover",
+  "@noLockedNotesToRecover": {
+    "description": "Message in lock ui."
+  },
+  "recoverLockedNotes": "Recover Locked Notes",
+  "@recoverLockedNotes": {
+    "description": "Label in lock ui."
+  },
+  "lockedNote": "Locked Note",
+  "@lockedNote": {
+    "description": "Label in lock ui."
+  },
+  "unsyncedVersion": "Unsynced version",
+  "@unsyncedVersion": {
+    "description": "Label in lock ui."
+  },
+  "syncedVersion": "Synced version",
+  "@syncedVersion": {
+    "description": "Label in lock ui."
+  },
+  "previousPassword": "Previous Password",
+  "@previousPassword": {
+    "description": "Label in lock ui."
+  },
+  "enterThePasswordUsedToLockThisMessage": "Enter the password used to lock this version of the note.",
+  "@enterThePasswordUsedToLockThisMessage": {
+    "description": "Message in lock ui."
+  },
+  "continueLabel": "Continue",
+  "@continueLabel": {
+    "description": "Label in lock ui."
+  },
+  "lockedNoteRecovered": "Locked Note Recovered",
+  "@lockedNoteRecovered": {
+    "description": "Label in lock ui."
+  },
+  "couldntRecoverNote": "Couldn’t Recover Note",
+  "@couldntRecoverNote": {
+    "description": "Label in lock ui."
+  },
+  "theRecoveryCouldNotBeOpenedTryAgain": "The recovery could not be opened. Try again.",
+  "@theRecoveryCouldNotBeOpenedTryAgain": {
+    "description": "Message in lock ui."
+  },
+  "enterPassword": "Enter Password",
+  "@enterPassword": {
+    "description": "Label in lock ui."
+  },
+  "ok": "OK",
+  "@ok": {
+    "description": "Label in lock ui."
+  },
+  "wrongPassword": "Wrong Password",
+  "@wrongPassword": {
+    "description": "Label in lock ui."
+  },
+  "passwordChanged": "Password Changed",
+  "@passwordChanged": {
+    "description": "Label in lock ui."
+  },
+  "tryAgainWithTheCurrentNotesPassword": "Try again with the current Notes password.",
+  "@tryAgainWithTheCurrentNotesPassword": {
+    "description": "Message in lock ui."
+  },
+  "setPassword": "Set Password",
+  "@setPassword": {
+    "description": "Label in lock ui."
+  },
+  "passwordWarning": "If you forget this password, you’ll lose access to locked notes.",
+  "@passwordWarning": {
+    "description": "Message in lock ui."
+  },
+  "verify": "Verify",
+  "@verify": {
+    "description": "Label in lock ui."
+  },
+  "changePassword": "Change Password",
+  "@changePassword": {
+    "description": "Label in lock ui."
+  },
+  "oldPassword": "Old Password",
+  "@oldPassword": {
+    "description": "Label in lock ui."
+  },
+  "newPassword": "New Password",
+  "@newPassword": {
+    "description": "Label in lock ui."
+  },
+  "someNotesUseADifferentPassword": "Some Notes Use a Different Password",
+  "@someNotesUseADifferentPassword": {
+    "description": "Message in lock ui."
+  },
+  "differentPasswordsHelp": "Open those notes with their original password and remove their locks. Restore any from Recently Deleted first. Change your password, then lock the notes again.",
+  "@differentPasswordsHelp": {
+    "description": "Message in lock ui."
+  },
+  "notesChangedWhileSaving": "Notes Changed While Saving",
+  "@notesChangedWhileSaving": {
+    "description": "Label in lock ui."
+  },
+  "tryChangingYourPasswordAgain": "Try changing your password again.",
+  "@tryChangingYourPasswordAgain": {
+    "description": "Message in lock ui."
+  },
+  "copiedAsMarkdown": "Copied as Markdown",
+  "@copiedAsMarkdown": {
+    "description": "Label in note actions."
+  },
+  "couldntLockNote": "Couldn’t Lock Note",
+  "@couldntLockNote": {
+    "description": "Label in note actions."
+  },
+  "noteChanged": "Note Changed",
+  "@noteChanged": {
+    "description": "Label in note actions."
+  },
+  "tryAgain": "Try again.",
+  "@tryAgain": {
+    "description": "Label in note actions."
+  },
+  "couldntCreateLockedCopy": "Couldn’t Create Locked Copy",
+  "@couldntCreateLockedCopy": {
+    "description": "Label in note actions."
+  },
+  "lockedCopyQueuedForSync": "Locked Copy Queued for Sync",
+  "@lockedCopyQueuedForSync": {
+    "description": "Message in note actions."
+  },
+  "unpinNote": "Unpin Note",
+  "@unpinNote": {
+    "description": "Label in note actions."
+  },
+  "pinNote": "Pin Note",
+  "@pinNote": {
+    "description": "Label in note actions."
+  },
+  "removeLock": "Remove Lock",
+  "@removeLock": {
+    "description": "Label in note actions."
+  },
+  "lockNote": "Lock Note",
+  "@lockNote": {
+    "description": "Label in note actions."
+  },
+  "syncALockedCopy": "Sync a Locked Copy",
+  "@syncALockedCopy": {
+    "description": "Label in note actions."
+  },
+  "duplicateNote": "Duplicate Note",
+  "@duplicateNote": {
+    "description": "Label in note actions."
+  },
+  "unlockTheNoteToShareIt": "Unlock the Note to Share It",
+  "@unlockTheNoteToShareIt": {
+    "description": "Message in note sharing."
+  },
+  "exportAs": "Export As",
+  "@exportAs": {
+    "description": "Label in note sharing."
+  },
+  "unlockSelectedNotesToExport": "Unlock Selected Notes to Export",
+  "@unlockSelectedNotesToExport": {
+    "description": "Message in note sharing."
+  },
+  "selectedNotes": "Selected Notes",
+  "@selectedNotes": {
+    "description": "Label in note sharing."
+  },
+  "copiedAsText": "Copied as Text",
+  "@copiedAsText": {
+    "description": "Label in note sharing."
+  },
+  "couldntMakePdf": "Couldn’t Make PDF",
+  "@couldntMakePdf": {
+    "description": "Label in note sharing."
+  },
+  "savePdf": "Save PDF",
+  "@savePdf": {
+    "description": "Label in note sharing."
+  },
+  "saveFile": "Save File",
+  "@saveFile": {
+    "description": "Label in note sharing."
+  },
+  "note": "Note",
+  "@note": {
+    "description": "Label in note sharing."
+  },
+  "couldntCompleteAction": "Couldn’t Complete Action",
+  "@couldntCompleteAction": {
+    "description": "Label in notes screen."
+  },
+  "deleteAllPrompt": "Delete All?",
+  "@deleteAllPrompt": {
+    "description": "Label in notes screen."
+  },
+  "deleteAll": "Delete All",
+  "@deleteAll": {
+    "description": "Label in notes screen."
+  },
+  "lockNow": "Lock Now",
+  "@lockNow": {
+    "description": "Label in notes screen."
+  },
+  "someNotesOrEditsNeedRecoveryBeforeMessage": "Some notes or edits need recovery before they can sync.",
+  "@someNotesOrEditsNeedRecoveryBeforeMessage": {
+    "description": "Message in notes screen."
+  },
+  "recoverThisNoteToEditIt": "Recover this note to edit it.",
+  "@recoverThisNoteToEditIt": {
+    "description": "Message in notes screen."
+  },
+  "recover": "Recover",
+  "@recover": {
+    "description": "Label in notes screen."
+  },
+  "deleteNow": "Delete Now",
+  "@deleteNow": {
+    "description": "Label in notes screen."
+  },
+  "deleteFolderNowPrompt": "Delete Folder Now?",
+  "@deleteFolderNowPrompt": {
+    "description": "Label in notes screen."
+  },
+  "deleteFolderMessage": "This permanently deletes “{name}” and its contents.",
+  "@deleteFolderMessage": {
+    "description": "Message shown in notes screen.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "emptyTrashMessage": "This permanently deletes all folders and notes in Recently Deleted.",
+  "@emptyTrashMessage": {
+    "description": "Message in notes screen."
+  },
+  "selectNotes": "Select Notes",
+  "@selectNotes": {
+    "description": "Label in notes screen."
+  },
+  "sortBy": "Sort By",
+  "@sortBy": {
+    "description": "Label in notes screen."
+  },
+  "dateEdited": "Date Edited",
+  "@dateEdited": {
+    "description": "Label in notes screen."
+  },
+  "dateCreated": "Date Created",
+  "@dateCreated": {
+    "description": "Label in notes screen."
+  },
+  "moveAll": "Move All",
+  "@moveAll": {
+    "description": "Label in notes screen."
+  },
+  "export": "Export",
+  "@export": {
+    "description": "Label in notes screen."
+  },
+  "trashRetentionHelp": "Deleted notes and folders are removed from your device after 30 days. You can recover or permanently delete them.",
+  "@trashRetentionHelp": {
+    "description": "Message in notes screen."
+  },
+  "welcomeToRaynotes": "Welcome to Raynotes",
+  "@welcomeToRaynotes": {
+    "description": "Label in welcome."
+  },
+  "useAaToFormatTextAddHeadingsMessage": "Use Aa to format text, add headings, and highlight what matters.",
+  "@useAaToFormatTextAddHeadingsMessage": {
+    "description": "Message in welcome."
+  },
+  "tapTheChecklistButtonToMakeAMessage": "Tap the checklist button to make a list you can tick off. Use the paperclip to add photos and files.",
+  "@tapTheChecklistButtonToMakeAMessage": {
+    "description": "Message in welcome."
+  },
+  "writeAnExpressionLike123ToMessage": "Write an expression like 12 × 3 = to get a math result. Pick a mode in the note’s More menu.",
+  "@writeAnExpressionLike123ToMessage": {
+    "description": "Message in welcome."
+  },
+  "organizeNotesInFoldersOrAddAMessage": "Organize notes in folders or add a #tag as you write. Search from Folders to find them again.",
+  "@organizeNotesInFoldersOrAddAMessage": {
+    "description": "Message in welcome."
+  },
+  "useSettingsToExportABackupOrMessage": "Use Settings to export a backup or set up sync. You can lock private notes with a password.",
+  "@useSettingsToExportABackupOrMessage": {
+    "description": "Message in welcome."
+  },
+  "couldntSaveSetup": "Couldn’t Save Setup",
+  "@couldntSaveSetup": {
+    "description": "Label in welcome."
+  },
+  "makeItANote": "Make it a note",
+  "@makeItANote": {
+    "description": "Label in welcome."
+  },
+  "writeFormatTextAndAddPhotosOrFiles": "Write, format text, and add photos or files.",
+  "@writeFormatTextAndAddPhotosOrFiles": {
+    "description": "Message in welcome."
+  },
+  "keepTrack": "Keep track",
+  "@keepTrack": {
+    "description": "Label in welcome."
+  },
+  "makeChecklistsAndOrganizeNotesInFolders": "Make checklists and organize notes in folders.",
+  "@makeChecklistsAndOrganizeNotesInFolders": {
+    "description": "Message in welcome."
+  },
+  "doTheMath": "Do the math",
+  "@doTheMath": {
+    "description": "Label in welcome."
+  },
+  "typeAnExpressionWithAnEqualsSign": "Type an expression with an equals sign.",
+  "@typeAnExpressionWithAnEqualsSign": {
+    "description": "Message in welcome."
+  },
+  "keepNotesPrivate": "Keep notes private",
+  "@keepNotesPrivate": {
+    "description": "Label in welcome."
+  },
+  "storeNotesOnYourDeviceAndLockMessage": "Store notes on your device and lock any note with a password.",
+  "@storeNotesOnYourDeviceAndLockMessage": {
+    "description": "Message in welcome."
+  },
+  "backUpAndSync": "Back up and sync",
+  "@backUpAndSync": {
+    "description": "Label in welcome."
+  },
+  "exportABackupOrSyncToYourMessage": "Export a backup or sync to your own storage.",
+  "@exportABackupOrSyncToYourMessage": {
+    "description": "Message in welcome."
+  },
+  "closeSearch": "Close Search",
+  "@closeSearch": {
+    "description": "Label in search screen."
+  },
+  "recentNotes": "Recent Notes",
+  "@recentNotes": {
+    "description": "Label in search screen."
+  },
+  "noResultFound": "No result found",
+  "@noResultFound": {
+    "description": "Label in search screen."
+  },
+  "notes": "Notes",
+  "@notes": {
+    "description": "Label in search screen."
+  },
+  "appearance": "Appearance",
+  "@appearance": {
+    "description": "Label in appearance."
+  },
+  "theme": "Theme",
+  "@theme": {
+    "description": "Label in appearance."
+  },
+  "auto": "Auto",
+  "@auto": {
+    "description": "Label in appearance."
+  },
+  "color": "Color",
+  "@color": {
+    "description": "Label in appearance."
+  },
+  "style": "Style",
+  "@style": {
+    "description": "Label in appearance."
+  },
+  "defaultLabel": "Default",
+  "@defaultLabel": {
+    "description": "Label in appearance."
+  },
+  "reduceTransparency": "Reduce Transparency",
+  "@reduceTransparency": {
+    "description": "Label in appearance."
+  },
+  "yourNotesWillLookLikeThis": "Your notes will look like this",
+  "@yourNotesWillLookLikeThis": {
+    "description": "Message in appearance."
+  },
+  "dragTheSliderToChangeTheSizeMessage": "Drag the slider to change the size of your notes.",
+  "@dragTheSliderToChangeTheSizeMessage": {
+    "description": "Message in appearance."
+  },
+  "font": "Font",
+  "@font": {
+    "description": "Label in appearance."
+  },
+  "appliesToNewNotes": "Applies to new notes.",
+  "@appliesToNewNotes": {
+    "description": "Label in appearance."
+  },
+  "textSize": "Text size",
+  "@textSize": {
+    "description": "Label in appearance."
+  },
+  "backup": "Backup",
+  "@backup": {
+    "description": "Label in backup page."
+  },
+  "localBackup": "Local Backup",
+  "@localBackup": {
+    "description": "Label in backup page."
+  },
+  "backupFiles": "Backup Files",
+  "@backupFiles": {
+    "description": "Label in backup page."
+  },
+  "webBackupsAreManual": "Web backups are manual.",
+  "@webBackupsAreManual": {
+    "description": "Label in backup page."
+  },
+  "lastExport": "Last Export",
+  "@lastExport": {
+    "description": "Label in backup page."
+  },
+  "never": "Never",
+  "@never": {
+    "description": "Label in backup page."
+  },
+  "importBackup": "Import Backup",
+  "@importBackup": {
+    "description": "Label in backup page."
+  },
+  "importMarkdown": "Import Markdown…",
+  "@importMarkdown": {
+    "description": "Label in backup page."
+  },
+  "backupFolder": "Backup Folder",
+  "@backupFolder": {
+    "description": "Label in backup page."
+  },
+  "chooseFolder": "Choose Folder…",
+  "@chooseFolder": {
+    "description": "Label in backup page."
+  },
+  "useAppFolder": "Use App Folder",
+  "@useAppFolder": {
+    "description": "Label in backup page."
+  },
+  "couldntUseFolder": "Couldn’t Use Folder",
+  "@couldntUseFolder": {
+    "description": "Label in backup page."
+  },
+  "schedule": "Schedule",
+  "@schedule": {
+    "description": "Label in backup page."
+  },
+  "localBackupRetention": "Raynotes keeps the last {count} backups on this device. It checks the schedule when you use the app.",
+  "@localBackupRetention": {
+    "description": "Message shown in backup page.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "automaticBackup": "Automatic Backup",
+  "@automaticBackup": {
+    "description": "Label in backup page."
+  },
+  "chooseAFolderOutsideTheAppToMessage": "Choose a folder outside the app to keep backups when Raynotes is uninstalled.",
+  "@chooseAFolderOutsideTheAppToMessage": {
+    "description": "Message in backup page."
+  },
+  "backupSize": "Backup Size",
+  "@backupSize": {
+    "description": "Label in backup page."
+  },
+  "unavailable": "Unavailable",
+  "@unavailable": {
+    "description": "Label in backup page."
+  },
+  "backUpNow": "Back Up Now",
+  "@backUpNow": {
+    "description": "Label in backup page."
+  },
+  "lastBackup": "Last Backup",
+  "@lastBackup": {
+    "description": "Label in backup page."
+  },
+  "restoreFromBackup": "Restore From Backup",
+  "@restoreFromBackup": {
+    "description": "Label in backup page."
+  },
+  "couldntListBackups": "Couldn’t List Backups",
+  "@couldntListBackups": {
+    "description": "Label in backup page."
+  },
+  "noLocalBackups": "No Local Backups",
+  "@noLocalBackups": {
+    "description": "Label in backup page."
+  },
+  "colors": "Colors",
+  "@colors": {
+    "description": "Label in color picker."
+  },
+  "colorTheme": "Color Theme",
+  "@colorTheme": {
+    "description": "Label in color picker."
+  },
+  "customColor": "Custom color",
+  "@customColor": {
+    "description": "Label in color picker."
+  },
+  "grid": "Grid",
+  "@grid": {
+    "description": "Label in color picker."
+  },
+  "spectrum": "Spectrum",
+  "@spectrum": {
+    "description": "Label in color picker."
+  },
+  "sliders": "Sliders",
+  "@sliders": {
+    "description": "Label in color picker."
+  },
+  "red": "Red",
+  "@red": {
+    "description": "Label in color picker."
+  },
+  "green": "Green",
+  "@green": {
+    "description": "Label in color picker."
+  },
+  "blue": "Blue",
+  "@blue": {
+    "description": "Label in color picker."
+  },
+  "hex": "Hex",
+  "@hex": {
+    "description": "Label in color picker."
+  },
+  "colorGrid": "Color grid",
+  "@colorGrid": {
+    "description": "Label in color picker."
+  },
+  "colorSpectrum": "Color spectrum",
+  "@colorSpectrum": {
+    "description": "Label in color picker."
+  },
+  "help": "Help",
+  "@help": {
+    "description": "Label in details."
+  },
+  "userGuide": "User Guide",
+  "@userGuide": {
+    "description": "Label in details."
+  },
+  "couldntLoadUserGuide": "Couldn’t Load User Guide",
+  "@couldntLoadUserGuide": {
+    "description": "Label in details."
+  },
+  "about": "About",
+  "@about": {
+    "description": "Label in details."
+  },
+  "versionUnavailable": "Version unavailable",
+  "@versionUnavailable": {
+    "description": "Label in details."
+  },
+  "versionNumber": "Version {version}",
+  "@versionNumber": {
+    "description": "Message shown in details.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "whatsNew": "What’s New",
+  "@whatsNew": {
+    "description": "Label in details."
+  },
+  "contact": "Contact",
+  "@contact": {
+    "description": "Label in details."
+  },
+  "sendFeedback": "Send Feedback",
+  "@sendFeedback": {
+    "description": "Label in details."
+  },
+  "sourceCode": "Source Code",
+  "@sourceCode": {
+    "description": "Label in details."
+  },
+  "legal": "Legal",
+  "@legal": {
+    "description": "Label in details."
+  },
+  "privacy": "Privacy",
+  "@privacy": {
+    "description": "Label in details."
+  },
+  "licenses": "Licenses",
+  "@licenses": {
+    "description": "Label in details."
+  },
+  "privacyMessage": "Raynotes stores notes on this device and syncs them to your configured storage when enabled.",
+  "@privacyMessage": {
+    "description": "Message in details."
+  },
+  "noteLock": "Note Lock",
+  "@noteLock": {
+    "description": "Label in lock pages."
+  },
+  "passwordWarningSettings": "If you forget your password, you’ll lose access to locked notes.",
+  "@passwordWarningSettings": {
+    "description": "Message in lock pages."
+  },
+  "createAPasswordToProtectYourNotes": "Create a password to protect your notes",
+  "@createAPasswordToProtectYourNotes": {
+    "description": "Message in lock pages."
+  },
+  "createPassword": "Create Password",
+  "@createPassword": {
+    "description": "Label in lock pages."
+  },
+  "passcodesDontMatch": "Passcodes don’t match.",
+  "@passcodesDontMatch": {
+    "description": "Label in lock pages."
+  },
+  "appLockChangedTryAgain": "App Lock changed. Try again.",
+  "@appLockChangedTryAgain": {
+    "description": "Message in lock pages."
+  },
+  "turnOffAppLock": "Turn off App Lock",
+  "@turnOffAppLock": {
+    "description": "Label in lock pages."
+  },
+  "turnOnAppLock": "Turn on App Lock",
+  "@turnOnAppLock": {
+    "description": "Label in lock pages."
+  },
+  "appLock": "App Lock",
+  "@appLock": {
+    "description": "Label in lock pages."
+  },
+  "createASixDigitPasscode": "Create a six-digit passcode",
+  "@createASixDigitPasscode": {
+    "description": "Label in lock pages."
+  },
+  "confirmYourPasscode": "Confirm your passcode",
+  "@confirmYourPasscode": {
+    "description": "Label in lock pages."
+  },
+  "enterYourCurrentPasscode": "Enter your current passcode",
+  "@enterYourCurrentPasscode": {
+    "description": "Label in lock pages."
+  },
+  "lockAfter": "Lock After",
+  "@lockAfter": {
+    "description": "Label in lock pages."
+  },
+  "changePasscode": "Change Passcode",
+  "@changePasscode": {
+    "description": "Label in lock pages."
+  },
+  "turnOffAppLockLabel": "Turn Off App Lock",
+  "@turnOffAppLockLabel": {
+    "description": "Label in lock pages."
+  },
+  "setUpAppLock": "Set Up App Lock",
+  "@setUpAppLock": {
+    "description": "Label in lock pages."
+  },
+  "createPasscode": "Create Passcode",
+  "@createPasscode": {
+    "description": "Label in lock pages."
+  },
+  "protectTheApp": "Protect the app",
+  "@protectTheApp": {
+    "description": "Label in lock pages."
+  },
+  "createAPasscodeForTheApp": "Create a passcode for the app",
+  "@createAPasscodeForTheApp": {
+    "description": "Message in lock pages."
+  },
+  "useYourDevicesBiometricsOrScreenLock": "Use your device’s biometrics or screen lock.",
+  "@useYourDevicesBiometricsOrScreenLock": {
+    "description": "Message in lock pages."
+  },
+  "chooseSixDigitsYoullRememberYouNeedMessage": "Choose six digits you’ll remember. You need this passcode to open Raynotes.",
+  "@chooseSixDigitsYoullRememberYouNeedMessage": {
+    "description": "Message in lock pages."
+  },
+  "resultsAreSuggestedWhenYouTypeAnMessage": "Results are suggested when you type an equals sign (=).",
+  "@resultsAreSuggestedWhenYouTypeAnMessage": {
+    "description": "Message in math page."
+  },
+  "resultsAreInsertedWhenYouTypeAnMessage": "Results are inserted when you type an equals sign (=).",
+  "@resultsAreInsertedWhenYouTypeAnMessage": {
+    "description": "Message in math page."
+  },
+  "newNotesWontShowMathResults": "New notes won’t show math results.",
+  "@newNotesWontShowMathResults": {
+    "description": "Message in math page."
+  },
+  "mathExamples": "Math Examples",
+  "@mathExamples": {
+    "description": "Label in math page."
+  },
+  "howItWorks": "How it works",
+  "@howItWorks": {
+    "description": "Label in math page."
+  },
+  "writeASumOnALineAndMessage": "Write a sum on a line and end it with an equals sign.",
+  "@writeASumOnALineAndMessage": {
+    "description": "Message in math page."
+  },
+  "tapTheSuggestedAnswerToKeepItMessage": "Tap the suggested answer to keep it, or keep typing to ignore it.",
+  "@tapTheSuggestedAnswerToKeepItMessage": {
+    "description": "Message in math page."
+  },
+  "arithmetic": "Arithmetic",
+  "@arithmetic": {
+    "description": "Label in math page."
+  },
+  "percentages": "Percentages",
+  "@percentages": {
+    "description": "Label in math page."
+  },
+  "decimalsAndNegativeNumbers": "Decimals and negative numbers",
+  "@decimalsAndNegativeNumbers": {
+    "description": "Label in math page."
+  },
+  "enterSixDigits": "Enter six digits.",
+  "@enterSixDigits": {
+    "description": "Label in passcode entry."
+  },
+  "couldntCheckThePasscodeTryAgain": "Couldn’t check the passcode. Try again.",
+  "@couldntCheckThePasscodeTryAgain": {
+    "description": "Message in passcode entry."
+  },
+  "sync": "Sync",
+  "@sync": {
+    "description": "Label in sync page."
+  },
+  "anEditToANoteLockedOnMessage": "An edit to a note locked on another device was saved as a copy on this device.",
+  "@anEditToANoteLockedOnMessage": {
+    "description": "Message in sync page."
+  },
+  "server": "Server",
+  "@server": {
+    "description": "Label in sync page."
+  },
+  "notSet": "Not Set",
+  "@notSet": {
+    "description": "Label in sync page."
+  },
+  "syncServer": "Sync Server",
+  "@syncServer": {
+    "description": "Label in sync page."
+  },
+  "enterYourWorkerUrlForExampleHttpsMessage": "Enter your Worker URL, for example https://notes.example.workers.dev.",
+  "@enterYourWorkerUrlForExampleHttpsMessage": {
+    "description": "Message in sync page."
+  },
+  "token": "Token",
+  "@token": {
+    "description": "Label in sync page."
+  },
+  "syncToken": "Sync Token",
+  "@syncToken": {
+    "description": "Label in sync page."
+  },
+  "useTheTokenFromYourWorker": "Use the token from your Worker.",
+  "@useTheTokenFromYourWorker": {
+    "description": "Message in sync page."
+  },
+  "syncNow": "Sync Now",
+  "@syncNow": {
+    "description": "Label in sync page."
+  },
+  "addAServerAndTokenToSync": "Add a server and token to sync.",
+  "@addAServerAndTokenToSync": {
+    "description": "Message in sync page."
+  },
+  "syncing": "Syncing…",
+  "@syncing": {
+    "description": "Label in sync page."
+  },
+  "syncIsOn": "Sync is on.",
+  "@syncIsOn": {
+    "description": "Label in sync page."
+  },
+  "lastSynced": "Last synced {date}.",
+  "@lastSynced": {
+    "description": "Message shown in sync page.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "sortNotesBy": "Sort Notes By",
+  "@sortNotesBy": {
+    "description": "Label in settings screen."
+  },
+  "newNotesStartWith": "New Notes Start With",
+  "@newNotesStartWith": {
+    "description": "Label in settings screen."
+  },
+  "sortCheckedItems": "Sort Checked Items",
+  "@sortCheckedItems": {
+    "description": "Label in settings screen."
+  },
+  "autoSave": "Auto Save",
+  "@autoSave": {
+    "description": "Label in settings screen."
+  },
+  "onLabel": "On",
+  "@onLabel": {
+    "description": "Label in settings screen."
+  },
+  "off": "Off",
+  "@off": {
+    "description": "Label in settings screen."
+  },
+  "saveNotesAsYouType": "Save notes as you type.",
+  "@saveNotesAsYouType": {
+    "description": "Message in settings screen."
+  },
+  "storage": "Storage",
+  "@storage": {
+    "description": "Label in settings screen."
+  },
+  "language": "Language",
+  "@language": {
+    "description": "Label in settings screen."
+  },
+  "emptyRecentlyDeletedPrompt": "Empty Recently Deleted?",
+  "@emptyRecentlyDeletedPrompt": {
+    "description": "Label in storage screen."
+  },
+  "empty": "Empty",
+  "@empty": {
+    "description": "Label in storage screen."
+  },
+  "recentlyDeletedEmptied": "Recently Deleted Emptied",
+  "@recentlyDeletedEmptied": {
+    "description": "Label in storage screen."
+  },
+  "youCanRecoverTheseNotesFor30Days": "You can recover these notes for 30 days.",
+  "@youCanRecoverTheseNotesFor30Days": {
+    "description": "Message in storage screen."
+  },
+  "couldntMoveNotes": "Couldn’t Move Notes",
+  "@couldntMoveNotes": {
+    "description": "Label in storage screen."
+  },
+  "moveSelectedToRecentlyDeleted": "Move Selected to Recently Deleted",
+  "@moveSelectedToRecentlyDeleted": {
+    "description": "Message in storage screen."
+  },
+  "photos": "Photos",
+  "@photos": {
+    "description": "Label in storage screen."
+  },
+  "deletedFoldersAndNotesAreKeptForMessage": "Deleted folders and notes are kept for 30 days.",
+  "@deletedFoldersAndNotesAreKeptForMessage": {
+    "description": "Message in storage screen."
+  },
+  "emptyRecentlyDeleted": "Empty Recently Deleted",
+  "@emptyRecentlyDeleted": {
+    "description": "Label in storage screen."
+  },
+  "search": "Search",
+  "@search": {
+    "description": "Label in bottom bar."
+  },
+  "dismiss": "Dismiss",
+  "@dismiss": {
+    "description": "Label in dialogs."
+  },
+  "noAdditionalText": "No additional text",
+  "@noAdditionalText": {
+    "description": "Label in note row."
+  },
+  "localCopy": "Local Copy · ",
+  "@localCopy": {
+    "description": "Label in note row."
+  },
+  "attachment": "Attachment",
+  "@attachment": {
+    "description": "Label in note row."
+  },
+  "couldntOpenThisItem": "Couldn’t open this item",
+  "@couldntOpenThisItem": {
+    "description": "Label in android entries."
+  },
+  "chooseAFolder": "Choose a folder",
+  "@chooseAFolder": {
+    "description": "Label in android entries."
+  },
+  "saveToRaynotes": "Save to Raynotes",
+  "@saveToRaynotes": {
+    "description": "Label in android entries."
+  },
+  "addToNote": "Add to Note",
+  "@addToNote": {
+    "description": "Label in android entries."
+  },
+  "thisNoteCanNoLongerBeEdited": "This note can no longer be edited",
+  "@thisNoteCanNoLongerBeEdited": {
+    "description": "Message in android entries."
+  },
+  "noEditableNotes": "No editable notes",
+  "@noEditableNotes": {
+    "description": "Label in android entries."
+  },
+  "noNotesYet": "No notes yet",
+  "@noNotesYet": {
+    "description": "Label in android entries."
+  },
+  "chooseANote": "Choose a note",
+  "@chooseANote": {
+    "description": "Label in android entries."
+  },
+  "indonesian": "Bahasa Indonesia",
+  "@indonesian": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "malay": "Bahasa Melayu",
+  "@malay": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "german": "Deutsch",
+  "@german": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "english": "English",
+  "@english": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "spanish": "Español",
+  "@spanish": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "filipino": "Filipino",
+  "@filipino": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "french": "Français",
+  "@french": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "italian": "Italiano",
+  "@italian": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "brazilianPortuguese": "Português (Brasil)",
+  "@brazilianPortuguese": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "finnish": "Suomi",
+  "@finnish": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "vietnamese": "Tiếng Việt",
+  "@vietnamese": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "turkish": "Türkçe",
+  "@turkish": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "russian": "Русский",
+  "@russian": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "ukrainian": "Українська",
+  "@ukrainian": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "arabic": "العربية",
+  "@arabic": {
+    "description": "Language picker endonym. Keep this language name in its own language."
+  },
+  "systemLanguage": "System Language",
+  "@systemLanguage": {
+    "description": "Label for system language."
+  },
+  "noteCount": "{count, plural, one{{count} Note} other{{count} Notes}}",
+  "@noteCount": {
+    "description": "Label for note count.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "folderCount": "{count, plural, one{{count} Folder} other{{count} Folders}}",
+  "@folderCount": {
+    "description": "Label for folder count.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "selectionCount": "{count, plural, one{{count} Selected} other{{count} Selected}}",
+  "@selectionCount": {
+    "description": "Label for selection count.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "importedNotes": "{count, plural, one{Note Imported} other{{count} Notes Imported}}",
+  "@importedNotes": {
+    "description": "Label for imported notes.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "lockedNotes": "{count, plural, one{Note Locked} other{{count} Notes Locked}}",
+  "@lockedNotes": {
+    "description": "Label for locked notes.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "moveNotesToTrash": "{count, plural, one{Move {count} Note to Recently Deleted?} other{Move {count} Notes to Recently Deleted?}}",
+  "@moveNotesToTrash": {
+    "description": "Label for move notes to trash.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "folderAndNoteCounts": "{folders}, {notes}",
+  "@folderAndNoteCounts": {
+    "description": "Label for folder and note counts.",
+    "placeholders": {
+      "folders": {
+        "type": "String"
+      },
+      "notes": {
+        "type": "String"
+      }
+    }
+  },
+  "matchPosition": "{position} of {total}",
+  "@matchPosition": {
+    "description": "Label for match position.",
+    "placeholders": {
+      "position": {
+        "type": "int",
+        "format": "decimalPattern"
+      },
+      "total": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "today": "Today",
+  "@today": {
+    "description": "Label for today."
+  },
+  "yesterday": "Yesterday",
+  "@yesterday": {
+    "description": "Label for yesterday."
+  },
+  "previousSevenDays": "Previous 7 Days",
+  "@previousSevenDays": {
+    "description": "Label for previous seven days."
+  },
+  "previousThirtyDays": "Previous 30 Days",
+  "@previousThirtyDays": {
+    "description": "Label for previous thirty days."
+  },
+  "byteCount": "{size} B",
+  "@byteCount": {
+    "description": "Label for byte count.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "kilobyteCount": "{size} KB",
+  "@kilobyteCount": {
+    "description": "Label for kilobyte count.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "megabyteCount": "{size} MB",
+  "@megabyteCount": {
+    "description": "Label for megabyte count.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "appLockDelayMinutes": "{count, plural, one{{count} Minute} other{{count} Minutes}}",
+  "@appLockDelayMinutes": {
+    "description": "Label for app lock delay minutes.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "heading": "Heading",
+  "@heading": {
+    "description": "Label for heading."
+  },
+  "subheading": "Subheading",
+  "@subheading": {
+    "description": "Label for subheading."
+  },
+  "body": "Body",
+  "@body": {
+    "description": "Label for body."
+  },
+  "glass": "Glass",
+  "@glass": {
+    "description": "Label for glass."
+  },
+  "classic": "Classic",
+  "@classic": {
+    "description": "Label for classic."
+  },
+  "immediately": "Immediately",
+  "@immediately": {
+    "description": "Label for immediately."
+  },
+  "manually": "Manually",
+  "@manually": {
+    "description": "Label for manually."
+  },
+  "automatically": "Automatically",
+  "@automatically": {
+    "description": "Label for automatically."
+  },
+  "daily": "Daily",
+  "@daily": {
+    "description": "Label for daily."
+  },
+  "weekly": "Weekly",
+  "@weekly": {
+    "description": "Label for weekly."
+  },
+  "system": "System",
+  "@system": {
+    "description": "Label for system."
+  },
+  "light": "Light",
+  "@light": {
+    "description": "Label for light."
+  },
+  "dark": "Dark",
+  "@dark": {
+    "description": "Label for dark."
+  },
+  "show": "Show",
+  "@show": {
+    "description": "Label for show."
+  },
+  "hide": "Hide",
+  "@hide": {
+    "description": "Label for hide."
+  },
+  "small": "Small",
+  "@small": {
+    "description": "Label for small."
+  },
+  "large": "Large",
+  "@large": {
+    "description": "Label for large."
+  },
+  "serif": "Serif",
+  "@serif": {
+    "description": "Label for serif."
+  },
+  "monospace": "Monospace",
+  "@monospace": {
+    "description": "Label for monospace."
+  },
+  "none": "None",
+  "@none": {
+    "description": "Label for none."
+  },
+  "cream": "Cream",
+  "@cream": {
+    "description": "Label for cream."
+  },
+  "rose": "Rose",
+  "@rose": {
+    "description": "Label for rose."
+  },
+  "sage": "Sage",
+  "@sage": {
+    "description": "Label for sage."
+  },
+  "insertResults": "Insert Results",
+  "@insertResults": {
+    "description": "Label for insert results."
+  },
+  "suggestResult": "Suggest Result",
+  "@suggestResult": {
+    "description": "Label for suggest result."
+  },
+  "newestFirst": "Newest First",
+  "@newestFirst": {
+    "description": "Label for newest first."
+  },
+  "oldestFirst": "Oldest First",
+  "@oldestFirst": {
+    "description": "Label for oldest first."
+  },
+  "aToZ": "A to Z",
+  "@aToZ": {
+    "description": "Label for a to z."
+  },
+  "zToA": "Z to A",
+  "@zToA": {
+    "description": "Label for z to a."
+  },
+  "yellow": "Yellow",
+  "@yellow": {
+    "description": "Label for yellow."
+  },
+  "orange": "Orange",
+  "@orange": {
+    "description": "Label for orange."
+  },
+  "pink": "Pink",
+  "@pink": {
+    "description": "Label for pink."
+  },
+  "purple": "Purple",
+  "@purple": {
+    "description": "Label for purple."
+  },
+  "indigo": "Indigo",
+  "@indigo": {
+    "description": "Label for indigo."
+  },
+  "cyan": "Cyan",
+  "@cyan": {
+    "description": "Label for cyan."
+  },
+  "teal": "Teal",
+  "@teal": {
+    "description": "Label for teal."
+  },
+  "mint": "Mint",
+  "@mint": {
+    "description": "Label for mint."
+  },
+  "monostyled": "Monostyled",
+  "@monostyled": {
+    "description": "Label for monostyled."
+  },
+  "bulleted": "Bulleted",
+  "@bulleted": {
+    "description": "Label for bulleted."
+  },
+  "dashed": "Dashed",
+  "@dashed": {
+    "description": "Label for dashed."
+  },
+  "numbered": "Numbered",
+  "@numbered": {
+    "description": "Label for numbered."
+  },
+  "blockQuote": "Block Quote",
+  "@blockQuote": {
+    "description": "Label for block quote."
+  },
+  "divider": "Divider",
+  "@divider": {
+    "description": "Label for divider."
+  },
+  "size": "Size",
+  "@size": {
+    "description": "Label for size."
+  },
+  "star": "Star",
+  "@star": {
+    "description": "Label for star."
+  },
+  "heart": "Heart",
+  "@heart": {
+    "description": "Label for heart."
+  },
+  "bolt": "Bolt",
+  "@bolt": {
+    "description": "Label for bolt."
+  },
+  "bookmark": "Bookmark",
+  "@bookmark": {
+    "description": "Label for bookmark."
+  },
+  "briefcase": "Briefcase",
+  "@briefcase": {
+    "description": "Label for briefcase."
+  },
+  "book": "Book",
+  "@book": {
+    "description": "Label for book."
+  },
+  "pencil": "Pencil",
+  "@pencil": {
+    "description": "Label for pencil."
+  },
+  "camera": "Camera",
+  "@camera": {
+    "description": "Label for camera."
+  },
+  "music": "Music",
+  "@music": {
+    "description": "Label for music."
+  },
+  "shopping": "Shopping",
+  "@shopping": {
+    "description": "Label for shopping."
+  },
+  "gift": "Gift",
+  "@gift": {
+    "description": "Label for gift."
+  },
+  "home": "Home",
+  "@home": {
+    "description": "Label for home."
+  },
+  "airplane": "Airplane",
+  "@airplane": {
+    "description": "Label for airplane."
+  },
+  "globe": "Globe",
+  "@globe": {
+    "description": "Label for globe."
+  },
+  "leaf": "Leaf",
+  "@leaf": {
+    "description": "Label for leaf."
+  },
+  "sun": "Sun",
+  "@sun": {
+    "description": "Label for sun."
+  },
+  "moon": "Moon",
+  "@moon": {
+    "description": "Label for moon."
+  },
+  "lightBulb": "Light bulb",
+  "@lightBulb": {
+    "description": "Label for light bulb."
+  },
+  "calendar": "Calendar",
+  "@calendar": {
+    "description": "Label for calendar."
+  },
+  "clock": "Clock",
+  "@clock": {
+    "description": "Label for clock."
+  },
+  "flag": "Flag",
+  "@flag": {
+    "description": "Label for flag."
+  },
+  "gameController": "Game controller",
+  "@gameController": {
+    "description": "Label for game controller."
+  },
+  "paintbrush": "Paintbrush",
+  "@paintbrush": {
+    "description": "Label for paintbrush."
+  },
+  "travel": "Travel",
+  "@travel": {
+    "description": "Label for travel."
+  },
+  "markAsChecked": "Mark as Checked",
+  "@markAsChecked": {
+    "description": "Label for mark as checked."
+  },
+  "bulletedList": "Bulleted List",
+  "@bulletedList": {
+    "description": "Label for bulleted list."
+  },
+  "numberedList": "Numbered List",
+  "@numberedList": {
+    "description": "Label for numbered list."
+  },
+  "scannedDocument": "Scanned Document",
+  "@scannedDocument": {
+    "description": "Label for scanned document."
+  },
+  "searchResultCount": "{count, plural, one{{count} Found} other{{count} Found}}",
+  "@searchResultCount": {
+    "description": "Search results count.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "importBackupPrompt": "Import Backup?",
+  "@importBackupPrompt": {
+    "description": "Text shown in the backup or passcode dialog."
+  },
+  "restoreBackupPrompt": "Restore Backup?",
+  "@restoreBackupPrompt": {
+    "description": "Text shown in the backup or passcode dialog."
+  },
+  "sixDigitPasscode": "6-digit passcode",
+  "@sixDigitPasscode": {
+    "description": "Text shown in the backup or passcode dialog."
+  },
+  "backupRecoverDrafts": "Recover device-only drafts in Note Lock before backing up.",
+  "@backupRecoverDrafts": {
+    "description": "Text shown in the backup or passcode dialog."
+  },
+  "backupLockLocalCopies": "Lock local sync copies before backing up.",
+  "@backupLockLocalCopies": {
+    "description": "Text shown in the backup or passcode dialog."
+  },
+  "backupInvalid": "This is not a Raynotes backup.",
+  "@backupInvalid": {
+    "description": "Text shown in the backup or passcode dialog."
+  },
+  "backupNewerVersion": "This backup comes from a newer version of Raynotes.",
+  "@backupNewerVersion": {
+    "description": "Text shown in the backup or passcode dialog."
+  },
+  "backupDamaged": "This backup is damaged.",
+  "@backupDamaged": {
+    "description": "Text shown in the backup or passcode dialog."
+  },
+  "backupUnlockNotes": "Unlock Notes to restore a backup containing locked notes.",
+  "@backupUnlockNotes": {
+    "description": "Text shown in the backup or passcode dialog."
+  },
+  "save": "Save",
+  "@save": {
+    "description": "Confirm a change or a new item in a field dialog."
+  },
+  "syncReadOnlyNotice": "Sync is read-only. Update the sync Worker to upload changes.",
+  "@syncReadOnlyNotice": {
+    "description": "Settings footer when the sync server can download but its protocol is too old to upload."
+  },
+  "bold": "Bold",
+  "@bold": {
+    "description": "Accessibility label for the editor formatting button."
+  },
+  "italic": "Italic",
+  "@italic": {
+    "description": "Accessibility label for the editor formatting button."
+  },
+  "underline": "Underline",
+  "@underline": {
+    "description": "Accessibility label for the editor formatting button."
+  },
+  "strikethrough": "Strikethrough",
+  "@strikethrough": {
+    "description": "Accessibility label for the editor formatting button."
+  },
+  "defaultColor": "Default",
+  "@defaultColor": {
+    "description": "Name of a color in the editor."
+  },
+  "folder": "Folder",
+  "@folder": {
+    "description": "Accessibility label for an icon in the folder picker."
+  },
+  "emojiFaces": "Faces",
+  "@emojiFaces": {
+    "description": "Accessibility label for an emoji category in the folder picker."
+  },
+  "emojiPeople": "People",
+  "@emojiPeople": {
+    "description": "Accessibility label for an emoji category in the folder picker."
+  },
+  "emojiNature": "Nature",
+  "@emojiNature": {
+    "description": "Accessibility label for an emoji category in the folder picker."
+  },
+  "emojiFood": "Food",
+  "@emojiFood": {
+    "description": "Accessibility label for an emoji category in the folder picker."
+  },
+  "emojiTravel": "Travel",
+  "@emojiTravel": {
+    "description": "Accessibility label for an emoji category in the folder picker."
+  },
+  "emojiActivities": "Activities",
+  "@emojiActivities": {
+    "description": "Accessibility label for an emoji category in the folder picker."
+  },
+  "emojiObjects": "Objects",
+  "@emojiObjects": {
+    "description": "Accessibility label for an emoji category in the folder picker."
+  },
+  "emojiSymbols": "Symbols",
+  "@emojiSymbols": {
+    "description": "Accessibility label for an emoji category in the folder picker."
+  },
+  "emojiFlags": "Flags",
+  "@emojiFlags": {
+    "description": "Accessibility label for an emoji category in the folder picker."
+  },
+  "syncFailure": "Sync failed. Check the server and token, then try again.",
+  "@syncFailure": {
+    "description": "Sync error shown in Settings."
+  },
+  "syncTimeout": "The sync server took too long to respond.",
+  "@syncTimeout": {
+    "description": "Sync error shown in Settings."
+  },
+  "syncUnreachable": "Could not reach the sync server.",
+  "@syncUnreachable": {
+    "description": "Sync error shown in Settings."
+  },
+  "syncTokenRejected": "The sync token was rejected.",
+  "@syncTokenRejected": {
+    "description": "Sync error shown in Settings."
+  },
+  "syncUnreadableReply": "The sync server sent a reply Raynotes cannot read.",
+  "@syncUnreadableReply": {
+    "description": "Sync error shown in Settings."
+  },
+  "syncPasswordRestored": "The server password is active again. Use Note Lock to recover local changes with the attempted new password.",
+  "@syncPasswordRestored": {
+    "description": "Sync error shown in Settings."
+  },
+  "syncHttpError": "Sync server error {code}.",
+  "@syncHttpError": {
+    "description": "Sync error shown in Settings. The placeholder is an HTTP status code.",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceOnlyDraft": "Device-Only Draft",
+  "draftNeedsOriginalDevice": "This draft can only open on the device where you wrote it.",
+  "draftKeyTemporarilyUnavailable": "The draft key is temporarily unavailable.",
+  "tryAgainAction": "Try Again",
+  "recoverDraft": "Recover Draft",
+  "discardDraft": "Discard Draft",
+  "discardDraftTitle": "Discard Draft?",
+  "discardDraftMessage": "This permanently removes the draft from this device.",
+  "backupSkippedDrafts": "{count, plural, one{Backup skipped one device-only draft. Open Note Lock to recover or discard it.} other{Backup skipped {count} device-only drafts. Open Note Lock to recover or discard them.}}",
+  "@deviceOnlyDraft": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@draftNeedsOriginalDevice": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@draftKeyTemporarilyUnavailable": {
+    "description": "Title shown when the device draft key cannot be read right now."
+  },
+  "@tryAgainAction": {
+    "description": "Action that retries reading the device draft key."
+  },
+  "@recoverDraft": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@discardDraft": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@discardDraftTitle": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@discardDraftMessage": {
+    "description": "Device-only locked draft recovery."
+  },
+  "@backupSkippedDrafts": {
+    "description": "Notice after a backup that skipped drafts sealed to this device.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "thai": "ไทย",
+  "@thai": {
+    "description": "Thai language endonym shown in every locale."
+  },
+  "localBackupIntro": "Back up notes and attachments on your device.",
+  "@localBackupIntro": {
+    "description": "Description in the Local Backup introduction card."
+  },
+  "localBackupRestoreHelp": "Create a backup or restore your notes from a backup file.",
+  "@localBackupRestoreHelp": {
+    "description": "Footer below the Restore From Backup row."
+  },
+  "lockedNoteStatus": "Locked",
+  "@lockedNoteStatus": {
+    "description": "Status in a note list row while the note is locked."
+  }
+}

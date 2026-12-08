@@ -29,6 +29,45 @@ void main() {
     expect(await b.keyFor(envelope), isNull);
   });
 
+  test('a password set before the first note survives locking and can be changed', () async {
+    final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('setup'));
+    final first = locker();
+    await first.configurePassword(store, 'first');
+    first.lockAll();
+    final next = locker();
+    expect(await store.anyLockedNote(), isNull);
+    final check = (await next.passwordCheck(store))!;
+    expect(await next.unlock(check, 'wrong'), isNull);
+    expect(await next.unlock(check, 'first'), isNotNull);
+    expect(await next.changePassword(store, 'wrong', 'second'), PasswordChange.wrongPassword);
+    expect(await next.changePassword(store, 'first', 'second'), PasswordChange.changed);
+    final updated = (await next.passwordCheck(store))!;
+    expect(await next.unlock(updated, 'first'), isNull);
+    expect(await next.unlock(updated, 'second'), isNotNull);
+    first.dispose();
+    next.dispose();
+  });
+
+  test('validating an existing legacy password promotes the check for sync', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('legacy');
+    final store = await NotesStore.open(db);
+    final original = locker()..setPassword('legacy');
+    final check = await original.seal(const {}, await original.newKey());
+    final next = locker();
+    addTearDown(() async {
+      original.dispose();
+      next.dispose();
+      await db.close();
+    });
+    await store.writeMeta(notePasswordCheckKey, check);
+    expect(await next.validatePassword(store, password: 'wrong'), isFalse);
+    expect((await store.notePasswordState()).updatedAt, isNull);
+    expect(await next.unlock(check, 'legacy', store: store), isNotNull);
+    expect(await next.validatePassword(store), isTrue);
+    expect((await store.notePasswordState()).updatedAt, isNotNull);
+    expect(await next.lockNote(store, await store.createNote()), isNotNull);
+  });
+
   test('the store keeps only the title of a locked note in the clear', () async {
     final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('lock'));
     final note = await store.createNote(
@@ -51,6 +90,49 @@ void main() {
     expect(await store.anyLockedNote(), isNull);
   });
 
+  test('locking a note seals its cover along with its content', () async {
+    final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('cover'));
+    final document = noteDocumentFromLines(['Trip']);
+    (document['document'] as Map)['data'] = {pageCoverAttribute: 'QUJDREVGR0g='};
+    final note = await store.createNote(document: document);
+    final a = locker()..setPassword('pw');
+    addTearDown(a.dispose);
+    final key = await a.newKey();
+    final envelope = await a.seal(document, key);
+    final locked = (await store.saveLocked(note.id, envelope, 'Trip'))!;
+    expect(readPageCover(locked.document), isNull);
+    expect(readPageCover((await a.open(locked.lock!, key))!), 'QUJDREVGR0g=');
+  });
+
+  test('recovery opens an envelope with history before asking for a retired password', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('recovery-history');
+    addTearDown(db.close);
+    final store = await NotesStore.open(db);
+    final active = locker();
+    addTearDown(active.dispose);
+    await active.configurePassword(store, 'old');
+    final original = await store.createNote(document: noteDocumentFromLines(['Title', 'Draft']));
+    final locked = (await active.lockNote(store, original))!.note;
+    final recovery = await store.quarantineDraft(locked, locked.lock!);
+    expect(await active.changePassword(store, 'old', 'current'), PasswordChange.changed);
+    expect(
+      await active.recoverLockedNote(
+        store,
+        recovery,
+        null,
+        requestPreviousPassword: () async =>
+            throw StateError('Password history should open this draft'),
+      ),
+      isTrue,
+    );
+    expect(await store.lockRecoveries(), isEmpty);
+    final restored = (await store.allNotes()).singleWhere((n) => n.id != original.id);
+    expect(
+      await active.open(restored.lock!, (await active.keyFor(restored.lock!))!),
+      original.document,
+    );
+  });
+
   test('changing the password re-seals every locked note', () async {
     final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('pw'));
     final a = locker()..setPassword('old');
@@ -63,10 +145,10 @@ void main() {
     }
     final before = (await store.lockedNotes()).map((n) => n.lock).toList();
 
-    expect(await a.changePassword(store, 'wrong', 'new'), isFalse);
+    expect(await a.changePassword(store, 'wrong', 'new'), PasswordChange.wrongPassword);
     expect((await store.lockedNotes()).map((n) => n.lock).toList(), before);
 
-    expect(await a.changePassword(store, 'old', 'new'), isTrue);
+    expect(await a.changePassword(store, 'old', 'new'), PasswordChange.changed);
     final after = await store.lockedNotes();
     expect(after.map((n) => n.lock), isNot(before));
     final fresh = locker();

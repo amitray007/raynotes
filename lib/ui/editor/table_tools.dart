@@ -1,4 +1,10 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter/cupertino.dart';
+
+import '../../l10n/strings.dart';
+import '../../theme/tokens.dart';
+import '../widgets/dialogs.dart';
+import 'editor_surface.dart';
 
 enum TableEdit { rowAbove, rowBelow, columnLeft, columnRight, deleteRow, deleteColumn, deleteTable }
 
@@ -7,11 +13,9 @@ typedef TableSpot = ({Node table, int row, int col});
 
 /// The cell around the caret, or null when the caret is outside a table.
 TableSpot? tableCellAt(EditorState state) {
-  final selection = state.selection;
-  if (selection == null) return null;
-  final cell = state
-      .getNodeAtPath(selection.end.path)
-      ?.findParent((n) => n.type == TableCellBlockKeys.type);
+  final path = state.selection?.end.path;
+  if (path == null || path.length < 2) return null;
+  final cell = state.getNodeAtPath(path)?.findParent((n) => n.type == TableCellBlockKeys.type);
   final table = cell?.parent;
   if (cell == null || table == null || table.type != TableBlockKeys.type) return null;
   final row = cell.attributes[TableCellBlockKeys.rowPosition];
@@ -58,4 +62,118 @@ void _placeCaret(EditorState state, Path tablePath) {
   state.selection = at?.type == TableBlockKeys.type
       ? Selection.collapsed(Position(path: [...tablePath, 0, 0]))
       : Selection.collapsed(Position(path: at != null ? tablePath : root.last.path, offset: 0));
+}
+
+/// Touch handles on the active column and row. The accessory still exposes
+/// the full table menu when a handle is outside the horizontal viewport.
+class TableEdges extends StatefulWidget {
+  const TableEdges({super.key, required this.editor, required this.table, required this.child});
+
+  final EditorState editor;
+  final Node table;
+  final Widget child;
+
+  @override
+  State<TableEdges> createState() => _TableEdgesState();
+}
+
+class _TableEdgesState extends State<TableEdges> {
+  TableSpot? _cell;
+
+  @override
+  void initState() {
+    super.initState();
+    _cell = _activeCell();
+    widget.editor.selectionNotifier.addListener(_onSelection);
+  }
+
+  @override
+  void didUpdateWidget(TableEdges oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _cell = _activeCell();
+  }
+
+  @override
+  void dispose() {
+    widget.editor.selectionNotifier.removeListener(_onSelection);
+    super.dispose();
+  }
+
+  TableSpot? _activeCell() {
+    if (!widget.editor.editable) return null;
+    final cell = tableCellAt(widget.editor);
+    return cell != null && identical(widget.table, cell.table) ? cell : null;
+  }
+
+  void _onSelection() {
+    final cell = _activeCell();
+    if (cell != _cell) setState(() => _cell = cell);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cell = _cell;
+    final colors = NotesColors.of(context);
+    final table = widget.table;
+    final border =
+        (table.attributes['borderWidth'] as num?)?.toDouble() ?? TableDefaults.borderWidth;
+    final dimensions = cell == null ? null : TableNode(node: table);
+    final rowCenter = cell == null
+        ? null
+        : _center(cell.row, (row) {
+            final height = dimensions!.getCell(0, row).attributes[TableCellBlockKeys.height];
+            return double.tryParse('$height') ?? TableDefaults.rowHeight;
+          }, border);
+    final colCenter = cell == null
+        ? null
+        : _center(cell.col, (col) {
+            final width = dimensions!.getCell(col, 0).attributes[TableCellBlockKeys.width];
+            return double.tryParse('$width') ?? TableDefaults.colWidth;
+          }, border);
+    return LayoutBuilder(
+      builder: (context, constraints) => Stack(
+        children: [
+          Padding(padding: const EdgeInsets.only(top: 44, left: 44), child: widget.child),
+          if (cell != null && rowCenter != null && colCenter != null) ...[
+            Positioned(top: 44 + rowCenter, left: 0, child: _handle(cell, colors, row: true)),
+            if (colCenter + 88 <= constraints.maxWidth)
+              Positioned(top: 0, left: 44 + colCenter, child: _handle(cell, colors, row: false)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  double _center(int index, double Function(int) size, double border) {
+    var start = 0.0;
+    for (var i = 0; i < index; i++) {
+      start += size(i) + border;
+    }
+    return start + size(index) / 2 - 22;
+  }
+
+  Widget _handle(TableSpot cell, NotesColors colors, {required bool row}) =>
+      EditorActionMenu<TableEdit>(
+        actions: row
+            ? [
+                MenuAction(TableEdit.rowAbove, context.l10n.addRowAbove),
+                MenuAction(TableEdit.rowBelow, context.l10n.addRowBelow),
+                MenuAction(TableEdit.deleteRow, context.l10n.deleteRow, destructive: true),
+              ]
+            : [
+                MenuAction(TableEdit.columnLeft, context.l10n.addColumnLeft),
+                MenuAction(TableEdit.columnRight, context.l10n.addColumnRight),
+                MenuAction(TableEdit.deleteColumn, context.l10n.deleteColumn, destructive: true),
+              ],
+        onSelected: (edit) => editTable(widget.editor, cell, edit),
+        builder: (context, open) => Semantics(
+          label: row ? context.l10n.rowActions : context.l10n.columnActions,
+          child: CupertinoButton(
+            minimumSize: const Size(44, 44),
+            padding: EdgeInsets.zero,
+            onPressed: open,
+            child: Icon(CupertinoIcons.ellipsis_circle, size: 18, color: colors.accent),
+          ),
+        ),
+      );
 }

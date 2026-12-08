@@ -1,19 +1,97 @@
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show Material, MaterialType;
+import 'package:flutter/material.dart' show Material;
+import 'package:flutter/services.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
+import '../../l10n/strings.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
+import '../../data/store.dart' show isLocalSyncCopy;
 import '../../theme/tokens.dart';
+import 'chrome_bar.dart';
 import 'glass.dart';
+import 'inset_group.dart';
+import 'note_photo_image.dart';
+import 'row_press_feedback.dart';
 
 const _rowHeight = 80.0;
+
+/// A lazy inset card section. Each row keeps its own repaint boundary.
+class NoteSliver extends StatelessWidget {
+  const NoteSliver({super.key, required this.notes, required this.rowBuilder});
+
+  final List<Note> notes;
+  final Widget Function(Note note) rowBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final indices = {for (final (index, note) in notes.indexed) note.id: index};
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+      sliver: SliverFixedExtentList(
+        itemExtent: _rowHeight,
+        delegate: SliverChildBuilderDelegate(
+          (context, index) => _NoteCard(
+            key: ValueKey(notes[index].id),
+            first: index == 0,
+            last: index == notes.length - 1,
+            child: rowBuilder(notes[index]),
+          ),
+          childCount: notes.length,
+          addAutomaticKeepAlives: false,
+          findChildIndexCallback: (key) => indices[(key as ValueKey<String>).value],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoteCard extends StatelessWidget {
+  const _NoteCard({super.key, required this.first, required this.last, required this.child});
+
+  final bool first;
+  final bool last;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = Radius.circular(NotesMetrics.groupRadius);
+    final card = first
+        ? child
+        : CustomPaint(
+            foregroundPainter: _NoteSeparator(NotesColors.of(context).separator),
+            child: child,
+          );
+    if (!first && !last) return card;
+    return ClipRRect(
+      borderRadius: BorderRadius.vertical(
+        top: first ? radius : Radius.zero,
+        bottom: last ? radius : Radius.zero,
+      ),
+      child: card,
+    );
+  }
+}
+
+class _NoteSeparator extends CustomPainter {
+  const _NoteSeparator(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 20) return;
+    canvas.drawRect(Rect.fromLTRB(20, 0, size.width, 0.5), Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_NoteSeparator oldDelegate) => color != oldDelegate.color;
+}
 
 /// One swipe action: a round colored button with a caption, as in iOS 26+.
 class SwipeAction {
@@ -43,10 +121,11 @@ class NoteRow extends StatefulWidget {
     this.trailingActions = const [],
     this.selected,
     this.now,
+    this.highlight = '',
   });
 
   final Note note;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   /// The long-press menu entries; none means no long-press menu.
   final List<Widget> menuActions;
@@ -57,55 +136,71 @@ class NoteRow extends StatefulWidget {
   /// Null outside selection mode; otherwise whether this row is picked.
   final bool? selected;
   final DateTime? now;
+  final String highlight;
 
   @override
   State<NoteRow> createState() => _NoteRowState();
 }
 
 class _NoteRowState extends State<NoteRow> {
-  bool _pressed = false;
+  late String? _image = _imageOf(widget.note);
+  bool _menuOpen = false;
+
+  @override
+  void didUpdateWidget(NoteRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.note.document, widget.note.document) ||
+        oldWidget.note.locked != widget.note.locked) {
+      _image = _imageOf(widget.note);
+    }
+    if (widget.selected != null || widget.menuActions.isEmpty) _menuOpen = false;
+  }
+
+  String? _imageOf(Note note) => note.locked ? null : firstImage(note.document);
 
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final selecting = widget.selected != null;
-    final content = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTapUp: (_) => setState(() => _pressed = false),
+    final content = RowPressFeedback(
       onTap: widget.onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+      builder: (context, pressed, child) => AnimatedContainer(
+        duration: pressed ? Duration.zero : const Duration(milliseconds: 150),
         height: _rowHeight,
-        color: _pressed ? colors.cellPressed : colors.cell,
-        padding: EdgeInsets.fromLTRB(selecting ? 12 : 20, 0, 16, 0),
-        child: Row(
-          children: [
-            if (selecting) ...[
-              _SelectCircle(selected: widget.selected!),
-              const SizedBox(width: 12),
-            ],
-            Expanded(child: _text(colors)),
-            ..._thumbnail(),
-          ],
-        ),
+        color: pressed ? colors.cellPressed : colors.cell,
+        padding: EdgeInsets.fromLTRB(selecting ? 16 : 28, 0, 20, 0),
+        child: child,
+      ),
+      child: Row(
+        children: [
+          if (selecting) ...[_SelectCircle(selected: widget.selected!), const SizedBox(width: 26)],
+          Expanded(child: _text(colors)),
+          ..._thumbnail(),
+        ],
       ),
     );
     final menu = widget.menuActions.isEmpty || selecting
         ? content
-        : lg.GlassContextMenu(
-            longPressDuration: const Duration(milliseconds: 450),
-            originSlotColor: colors.groupedBackground,
-            previewBorderRadius: 20,
-            previewBuilder: (context) => _NotePreview(note: widget.note),
-            actions: widget.menuActions,
-            child: content,
+        : HideChromeBar(
+            active: _menuOpen,
+            child: lg.GlassContextMenu(
+              longPressDuration: const Duration(milliseconds: 450),
+              originSlotColor: colors.groupedBackground,
+              barrierColor: colors.previewScrim,
+              backdropBlur: 2,
+              previewBorderRadius: NotesMetrics.groupRadius,
+              onOpened: () => setState(() => _menuOpen = true),
+              onDismissed: () => setState(() => _menuOpen = false),
+              previewBuilder: (context) =>
+                  _NotePreview(note: widget.note, actions: widget.menuActions),
+              actions: widget.menuActions,
+              child: content,
+            ),
           );
     if (selecting || (widget.leadingActions.isEmpty && widget.trailingActions.isEmpty)) {
       return menu;
     }
-    return Slidable(
+    return SwipeRow(
       key: ValueKey(widget.note.id),
       groupTag: 'notes',
       startActionPane: _pane(widget.leadingActions),
@@ -116,14 +211,14 @@ class _NoteRowState extends State<NoteRow> {
 
   Widget _text(NotesColors colors) {
     final note = widget.note;
-    final preview = note.preview.isEmpty ? 'No additional text' : note.preview;
+    final preview = note.preview.isEmpty ? context.l10n.noAdditionalText : note.preview;
     final secondary = NotesText.subheadline.copyWith(color: colors.secondaryLabel);
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          note.title.isEmpty ? 'New Note' : note.title,
+        Text.rich(
+          _title(colors),
           style: NotesText.headline.copyWith(color: colors.label),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -132,8 +227,10 @@ class _NoteRowState extends State<NoteRow> {
         Text.rich(
           TextSpan(
             children: [
+              if (isLocalSyncCopy(note.id)) TextSpan(text: context.l10n.localCopy),
               TextSpan(
-                text: '${rowDate(note.editedAt, widget.now ?? DateTime.now())}  ',
+                text:
+                    '${rowDate(note.editedAt, widget.now ?? DateTime.now(), strings: context.l10n)}  ',
                 style: TextStyle(color: colors.label.withValues(alpha: 0.75)),
               ),
               if (note.locked) ...[
@@ -141,7 +238,7 @@ class _NoteRowState extends State<NoteRow> {
                   alignment: PlaceholderAlignment.middle,
                   child: Icon(CupertinoIcons.lock_fill, size: 13, color: colors.secondaryLabel),
                 ),
-                const TextSpan(text: ' Locked'),
+                TextSpan(text: ' ${context.l10n.lockedNoteStatus}'),
               ] else
                 TextSpan(text: preview),
             ],
@@ -171,8 +268,29 @@ class _NoteRowState extends State<NoteRow> {
     );
   }
 
+  TextSpan _title(NotesColors colors) {
+    final title = widget.note.title.isEmpty ? context.l10n.newNote : widget.note.title;
+    final query = widget.highlight.toLowerCase();
+    if (query.isEmpty) return TextSpan(text: title);
+    final folded = title.toLowerCase();
+    if (folded.length != title.length) return TextSpan(text: title);
+    final start = folded.indexOf(query);
+    if (start == -1) return TextSpan(text: title);
+    final end = min(title.length, start + query.length);
+    return TextSpan(
+      children: [
+        TextSpan(text: title.substring(0, start)),
+        TextSpan(
+          text: title.substring(start, end),
+          style: TextStyle(backgroundColor: colors.accent, color: const Color(0xFF000000)),
+        ),
+        TextSpan(text: title.substring(end)),
+      ],
+    );
+  }
+
   List<Widget> _thumbnail() {
-    final base64 = firstImage(widget.note.document);
+    final base64 = _image;
     if (base64 == null) return const [];
     return [
       const SizedBox(width: 12),
@@ -184,7 +302,10 @@ class _NoteRowState extends State<NoteRow> {
     if (actions.isEmpty) return null;
     return ActionPane(
       motion: const BehindMotion(),
-      extentRatio: (actions.length * 72 + 16) / MediaQuery.sizeOf(context).width,
+      extentRatio:
+          ((actions.length * 60 + 10) /
+                  (MediaQuery.sizeOf(context).width - 2 * NotesMetrics.gutter))
+              .clamp(0.0, 0.92),
       children: [for (final a in actions) _RoundAction(action: a)],
     );
   }
@@ -233,15 +354,29 @@ class _Thumbnail extends StatelessWidget {
   final String noteKey;
   final String base64;
 
-  static final _cache = <String, Uint8List>{};
+  static final _cache = <String, ({String base64, Uint8List bytes})>{};
+  static const _size = 56.0;
+  static const _maxBytes = 8 * 1024 * 1024;
+  static int _cacheBytes = 0;
 
   Uint8List? _bytes() {
-    final cached = _cache[noteKey];
-    if (cached != null) return cached;
+    final cached = _cache.remove(noteKey);
+    if (cached != null) {
+      if (cached.base64 == base64) {
+        _cache[noteKey] = cached;
+        return cached.bytes;
+      }
+      _cacheBytes -= cached.bytes.length;
+    }
     try {
-      final bytes = base64Decode(base64);
-      if (_cache.length > 64) _cache.remove(_cache.keys.first);
-      return _cache[noteKey] = bytes;
+      final bytes = base64Decode(base64.substring(base64.indexOf(',') + 1));
+      if (bytes.length > _maxBytes) return bytes;
+      while (_cache.length >= 64 || _cacheBytes + bytes.length > _maxBytes) {
+        _cacheBytes -= _cache.remove(_cache.keys.first)!.bytes.length;
+      }
+      _cache[noteKey] = (base64: base64, bytes: bytes);
+      _cacheBytes += bytes.length;
+      return bytes;
     } on FormatException {
       return null;
     }
@@ -251,14 +386,20 @@ class _Thumbnail extends StatelessWidget {
   Widget build(BuildContext context) {
     final bytes = _bytes();
     if (bytes == null) return const SizedBox.shrink();
+    final decodeSize = (_size * MediaQuery.devicePixelRatioOf(context)).round();
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.memory(
-        bytes,
-        width: 40,
-        height: 40,
+      child: Image(
+        image: ResizeImage(
+          MemoryImage(bytes),
+          width: decodeSize,
+          height: decodeSize,
+          policy: ResizeImagePolicy.fit,
+        ),
+        width: _size,
+        height: _size,
         fit: BoxFit.cover,
-        cacheWidth: 120,
+        errorBuilder: (_, _, _) => const SizedBox.square(dimension: _size),
         gaplessPlayback: true,
       ),
     );
@@ -289,48 +430,225 @@ class _SelectCircle extends StatelessWidget {
   }
 }
 
-/// The lifted card of the long-press menu: the title and the first lines.
+/// The lifted card paints a bounded excerpt directly from the stored blocks.
 class _NotePreview extends StatelessWidget {
-  const _NotePreview({required this.note});
+  const _NotePreview({required this.note, required this.actions});
 
   final Note note;
+  final List<Widget> actions;
+
+  static const _maxBlocks = 10;
 
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    final lines = note.plainText.split('\n');
-    final body = note.locked ? 'This note is locked.' : lines.skip(1).join('\n').trim();
-    return Material(
-      type: MaterialType.transparency,
-      child: Container(
-        width: min(MediaQuery.sizeOf(context).width - 48, 340),
-        constraints: const BoxConstraints(maxHeight: 300),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(color: colors.cell, borderRadius: BorderRadius.circular(20)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final media = MediaQuery.of(context);
+    final height = media.size.height - media.padding.vertical - media.viewInsets.vertical;
+    // The platter has 8 dp of padding per edge, a 16 dp gap and 16 dp screen margins.
+    final menuHeight = actions.fold(64.0, (sum, action) {
+      return sum +
+          switch (action) {
+            lg.GlassContextMenuAction(:final height) => height,
+            PreferredSizeWidget(:final preferredSize) => preferredSize.height,
+            _ => 64,
+          };
+    });
+    final blocks = note.locked ? const <Widget>[] : _blocks(context, colors);
+    final photo = note.locked ? null : readPagePhoto(note.document);
+    final cover = note.locked ? null : readPageCover(note.document);
+    return Container(
+      width: media.size.width - 2 * NotesMetrics.gutter,
+      constraints: BoxConstraints(maxHeight: min(height * 0.55, max(0, height - menuHeight))),
+      child: Material(
+        color: note.pageBackground == PageBackground.none
+            ? colors.cell
+            : pageBackgroundColor(context, note.pageBackground),
+        child: Stack(
           children: [
-            Text(
-              note.title.isEmpty ? 'New Note' : note.title,
-              style: NotesText.title3.copyWith(color: colors.label),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (body.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Flexible(
-                child: Text(
-                  body,
-                  style: NotesText.body.copyWith(color: colors.label),
-                  maxLines: 10,
-                  overflow: TextOverflow.fade,
-                ),
+            if (photo != null) Positioned.fill(child: PagePhotoImage(photo)),
+            SingleChildScrollView(
+              primary: false,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (cover != null) _previewPhoto(cover),
+                  if (blocks.isEmpty)
+                    Text(
+                      note.title.isNotEmpty
+                          ? note.title
+                          : (note.locked ? context.l10n.lockedNote : context.l10n.newNote),
+                      style: NotesText.title3.copyWith(color: colors.label),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  else
+                    ...blocks,
+                ],
               ),
-            ],
+            ),
           ],
         ),
       ),
     );
+  }
+
+  Widget _previewPhoto(Object? photo) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: double.infinity,
+        height: 92,
+        child: photo is String && photo.length <= 2 * 1024 * 1024
+            ? NotePhotoImage(photo)
+            : const Center(child: Icon(CupertinoIcons.photo)),
+      ),
+    ),
+  );
+
+  List<Widget> _blocks(BuildContext context, NotesColors colors) {
+    final root = note.document['document'];
+    if (root is! Map || root['children'] is! List) return const [];
+    final blocks = <Widget>[];
+    var visited = 0;
+    var photos = 0;
+
+    void visit(List<Object?> children, int depth) {
+      var number = 0;
+      for (final block in children.take(_maxBlocks)) {
+        if (blocks.length == _maxBlocks || visited++ >= 24) return;
+        if (block is! Map) continue;
+        final type = block['type'];
+        final data = block['data'];
+        number = type == 'numbered_list' ? number + 1 : 0;
+        if (type == 'image') {
+          blocks.add(_previewPhoto(photos++ < 2 && data is Map ? data['url'] : null));
+        } else if (type == 'divider') {
+          blocks.add(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Container(height: 1, color: colors.separator),
+            ),
+          );
+        } else if (type == attachmentBlockType) {
+          final name = data is Map ? data['name'] : null;
+          blocks.add(
+            Row(
+              children: [
+                Icon(CupertinoIcons.paperclip, size: 18, color: colors.secondaryLabel),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    name is String ? name : context.l10n.attachment,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: NotesText.footnote.copyWith(color: colors.label),
+                  ),
+                ),
+              ],
+            ),
+          );
+        } else if (data is Map && data['delta'] is List) {
+          blocks.add(_line(context, type, data, colors, depth, number));
+        }
+        final nested = block['children'];
+        if (nested is List && depth < 3) visit(nested, depth + 1);
+      }
+    }
+
+    visit(root['children'] as List, 0);
+    return blocks;
+  }
+
+  Widget _line(
+    BuildContext context,
+    Object? type,
+    Map data,
+    NotesColors colors,
+    int depth,
+    int number,
+  ) {
+    final size = note.textSize.scale;
+    final heading = type == 'heading' ? data['level'] : null;
+    final base = switch (heading) {
+      1 => NotesText.title1,
+      2 => NotesText.title2,
+      3 => NotesText.headline,
+      _ => NotesText.body,
+    };
+    final style = base.copyWith(
+      height: 1.35,
+      fontFamily: data['monostyled'] == true ? 'monospace' : note.font.family,
+      color: type == 'quote' ? colors.secondaryLabel : colors.label,
+    );
+    final spans = <TextSpan>[];
+    var remaining = 512;
+    for (final op in (data['delta'] as List).take(64)) {
+      if (op is! Map || op['insert'] is! String) continue;
+      final text = op['insert'] as String;
+      final attrs = op['attributes'];
+      final excerpt = text.length <= remaining ? text : '${text.substring(0, remaining)}…';
+      spans.add(TextSpan(text: excerpt, style: attrs is Map ? _inline(attrs, colors) : null));
+      remaining -= text.length;
+      if (remaining <= 0) break;
+    }
+    final line = Text.rich(
+      TextSpan(children: spans.isEmpty ? const [TextSpan(text: ' ')] : spans),
+      style: style,
+      textScaler: TextScaler.linear(size),
+      maxLines: heading == null ? 4 : 2,
+      overflow: TextOverflow.ellipsis,
+    );
+    final marker = switch (type) {
+      'todo_list' => Icon(
+        data['checked'] == true ? CupertinoIcons.check_mark_circled_solid : CupertinoIcons.circle,
+        color: data['checked'] == true ? colors.accent : colors.tertiaryLabel,
+        size: 22 * size,
+      ),
+      'bulleted_list' => Text(data['dashed'] == true ? '–' : '•', style: style),
+      'numbered_list' => Text('${context.decimal(number)}.', style: style),
+      'quote' => Container(width: 3, height: 22 * size, color: colors.tertiaryLabel),
+      _ => null,
+    };
+    return Padding(
+      padding: EdgeInsets.only(
+        left: depth * 14,
+        top: heading != null && heading != 1 ? 10 : 3,
+        bottom: 3,
+      ),
+      child: marker == null
+          ? line
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                marker,
+                const SizedBox(width: 10),
+                Expanded(child: line),
+              ],
+            ),
+    );
+  }
+
+  TextStyle _inline(Map attrs, NotesColors colors) {
+    final link = attrs['href'] is String;
+    final code = attrs['code'] == true;
+    return TextStyle(
+      fontWeight: attrs['bold'] == true ? FontWeight.w700 : null,
+      fontStyle: attrs['italic'] == true ? FontStyle.italic : null,
+      fontFamily: code ? 'monospace' : null,
+      color: link ? colors.accent : _storedColor(attrs['font_color']),
+      backgroundColor: code ? colors.fill : _storedColor(attrs['bg_color']),
+      decoration: TextDecoration.combine([
+        if (link || attrs['underline'] == true) TextDecoration.underline,
+        if (attrs['strikethrough'] == true) TextDecoration.lineThrough,
+      ]),
+    );
+  }
+
+  Color? _storedColor(Object? value) {
+    final argb = value is String ? int.tryParse(value) : null;
+    return argb == null ? null : Color(argb);
   }
 }

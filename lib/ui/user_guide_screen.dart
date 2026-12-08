@@ -53,7 +53,7 @@ class UserGuideScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
                   child: Text(title, style: NotesText.headline.copyWith(color: colors.label)),
                 ),
-                Text(body, style: NotesText.body.copyWith(color: colors.secondaryLabel)),
+                Text(body, style: NotesText.body.copyWith(color: colors.label)),
               ],
             ],
           ),
