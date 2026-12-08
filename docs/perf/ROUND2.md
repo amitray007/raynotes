@@ -178,3 +178,52 @@ frames and the widget probe checks the order within the route animation.
 The comparison uses the fixed lane base. Later integration commits change draft
 recovery and the editor toolbar in the same file. The merged editor needs the
 entrance probe and locked-note regression tests run together.
+
+## After rebase
+
+The lane was rebased onto `overnight` at `fe42e9b`. The measured revision is
+`9de1709`. The editor keeps the version checks, lock checks and draft recovery.
+Existing notes paint their controls during the slide and mount the document
+after its final frame. Widget tests exercise concurrent sync during the slide
+and during key loading, a quick pop with auto-save off, and recovery of a pending
+locked draft as a sealed copy. `mise run check` passed with 159 tests. Four
+Worker tests skipped because `RAYNOTES_SYNC_URL` was unset.
+
+The reruns use the same prepared image and profile fixture on a fresh box.
+The earlier candidate ran on a different box. Each cell gives the median
+followed by the individual trials in milliseconds.
+
+| Android | Before rebase | After rebase |
+| --- | ---: | ---: |
+| Activity launch | 2154.0 (2154.0, 1875.0, 2191.0) | 4309.0 (5529.0, 4309.0, 4127.0) |
+| Dart to first frame | 760.3 (760.3, 628.0, 779.8) | 1457.0 (1690.7, 1457.0, 1419.2) |
+| Dart to interactive | 760.9 (760.9, 628.6, 785.3) | 1486.3 (1691.4, 1486.3, 1420.0) |
+| Dart entry to database open | 251.6 (260.0, 233.4, 251.6) | 516.5 (670.5, 516.5, 453.0) |
+| Note-open window | 1005.6 (1005.6, 994.2, 1049.4) | 1108.5 (1070.0, 1132.6, 1108.5) |
+| Note-open frame p90 | 74.4 (67.0, 74.4, 88.7) | 119.9 (354.7, 119.9, 106.2) |
+
+Android startup and note opening took longer in all three trials. The time to
+open the database roughly doubled at the median. CPU pressure before the trials
+ranged from 18.6% to 49.8% over the preceding 10 seconds. This comparison leaves
+the cause of the slowdown unresolved.
+
+The first Android batch contained a repeated scenario sequence and failed
+validation. The retry used the same APK and benchmark settings with the guest
+screen kept awake and raw logs retained. All three activity launches reported
+`COLD` and all three scenario sequences passed validation.
+
+| Web at 6× | Before rebase | After rebase |
+| --- | ---: | ---: |
+| Navigation to first frame | 9536.9 (9073.2, 10000.7) | 9662.0 (8770.4, 10553.5) |
+| Navigation to interactive | 9561.9 (9101.7, 10022.1) | 9907.9 (9237.3, 10578.4) |
+| Dart to first frame | 4849.3 (4086.0, 5612.6) | 4661.0 (3980.6, 5341.4) |
+| Note-open window | 1426.5 (1479.5, 1373.4) | 1493.9 (1507.4, 1480.3) |
+| Note-open frame p90 | 687.3 (716.9, 657.7) | 249.4 (362.5, 136.2) |
+
+The full Web note-open window takes about 67 ms longer at the median. Frame p90
+falls in both trials. That window ends after the document mounts and includes
+the same 380 ms pause.
+
+The Web demo captures are `build/bench/round2/after-rebase/normal-note.png`
+and `build/bench/round2/after-rebase/locked-note.png`. The normal note shows the
+checklist. After Lock Now, the locked note shows View Note and hides its contents.
