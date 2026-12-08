@@ -99,6 +99,13 @@ void main() {
   });
 
   testWidgets('a rejected locked note leaves a notice that opens recovery', (tester) async {
+    Future<void> waitFor(Finder finder) async {
+      for (var frame = 0; frame < 30 && finder.evaluate().isEmpty; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(finder, findsOneWidget);
+    }
+
     final store = await _launch(tester);
     await _tap(tester, find.text('All Notes'));
     final recovery = find.text('Recover Locked Notes');
@@ -111,11 +118,12 @@ void main() {
       await store.applyRemote([], rejectedLocks: [rejected]);
       expect(await store.lockRecoveries(), hasLength(1));
     });
-    await tester.pumpAndSettle();
+    await waitFor(recovery);
     expect(find.text('Trip Photos'), findsNothing);
-    expect(recovery, findsOneWidget);
     await _tap(tester, recovery);
+    await waitFor(find.text('Trip Photos'));
     await _tap(tester, find.text('Trip Photos'));
+    await waitFor(find.text('Locked Note Recovered'));
     expect(find.text('Previous Password'), findsNothing);
     expect((await tester.runAsync(store.lockRecoveries))!, isEmpty);
     expect(find.text('Trip Photos'), findsOneWidget);
