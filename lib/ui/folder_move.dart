@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../app.dart';
 import '../data/folder_tree.dart';
@@ -15,7 +16,7 @@ Future<void> openMoveFolder(BuildContext context, Folder folder, int count) asyn
   final scope = AppScope.of(context);
   final destination = await showFolderPage<_Destination>(
     context,
-    (_) => _MoveFolder(store: scope.store, folder: folder, count: count),
+    (_) => _DestinationSheet(store: scope.store, folder: folder, count: count),
   );
   if (destination == null) return;
   if (await scope.store.moveFolder(folder.id, destination.id)) {
@@ -29,24 +30,40 @@ Future<void> openMoveFolder(BuildContext context, Folder folder, int count) asyn
   }
 }
 
+Future<String?> chooseNoteDestination(BuildContext context, List<Note> notes) async {
+  final store = AppScope.of(context).store;
+  final result = await showFolderPage<_Destination>(
+    context,
+    (_) => _DestinationSheet(store: store, notes: notes, count: notes.length),
+  );
+  return result?.id;
+}
+
 // A destination with a null id means the root. A null result cancels.
 class _Destination {
   const _Destination(this.id);
   final String? id;
 }
 
-class _MoveFolder extends StatefulWidget {
-  const _MoveFolder({required this.store, required this.folder, required this.count});
+class _DestinationSheet extends StatefulWidget {
+  const _DestinationSheet({
+    required this.store,
+    this.folder,
+    this.notes = const [],
+    required this.count,
+  });
 
   final NotesStore store;
-  final Folder folder;
+  final Folder? folder;
+  final List<Note> notes;
   final int count;
 
   @override
-  State<_MoveFolder> createState() => _MoveFolderState();
+  State<_DestinationSheet> createState() => _DestinationSheetState();
 }
 
-class _MoveFolderState extends State<_MoveFolder> {
+class _DestinationSheetState extends State<_DestinationSheet> {
+  var _expanded = true;
   late final _tree = widget.store.watchFolders().map(FolderTree.new);
 
   void _select(String? id) => Navigator.of(context).pop(_Destination(id));
@@ -64,31 +81,47 @@ class _MoveFolderState extends State<_MoveFolder> {
       stream: _tree,
       builder: (context, snapshot) {
         final tree = snapshot.data;
-        final source = tree?[widget.folder.id] ?? widget.folder;
-        final blocked = tree?.subtreeIds(source.id) ?? const <String>{};
+        final original = widget.folder;
+        final source = original == null ? null : tree?[original.id] ?? original;
+        final notes = widget.notes;
+        final title = source?.name ?? (notes.length == 1 ? notes.first.title : '$count Notes');
+        final blocked = source == null
+            ? const <String>{}
+            : tree?.subtreeIds(source.id) ?? const <String>{};
         return FolderPage(
-          title: 'Move Folder',
+          title: source == null ? 'Move to Folder' : 'Move Folder',
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 18),
               child: Row(
                 children: [
-                  FolderGlyph(appearance: source.appearance, size: 52),
+                  if (source != null)
+                    FolderGlyph(appearance: source.appearance, size: 52)
+                  else
+                    Icon(CupertinoIcons.doc_text, size: 44, color: colors.accent),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          source.name,
+                          title.isEmpty ? 'New Note' : title,
                           style: NotesText.title3.copyWith(color: colors.label),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        Text(
-                          count == 0 ? 'No Notes' : '$count ${count == 1 ? 'Note' : 'Notes'}',
-                          style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
-                        ),
+                        if (source != null)
+                          Text(
+                            count == 0 ? 'No Notes' : '$count ${count == 1 ? 'Note' : 'Notes'}',
+                            style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+                          )
+                        else if (notes.length > 1)
+                          Text(
+                            notes.map((n) => n.title.isEmpty ? 'New Note' : n.title).join(', '),
+                            style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                       ],
                     ),
                   ),
@@ -96,7 +129,7 @@ class _MoveFolderState extends State<_MoveFolder> {
               ),
             ),
             InsetGroup(
-              header: const SectionHeader(title: 'Destination'),
+              header: SectionHeader(title: source == null ? 'Folders' : 'Destination'),
               separatorEndIndent: 16,
               children: [
                 ListRow(
@@ -108,14 +141,28 @@ class _MoveFolderState extends State<_MoveFolder> {
                 ListRow(
                   title: 'All Folders',
                   icon: NotesIcons.allNotes,
-                  onTap: () => _select(null),
+                  chevron: false,
+                  trailing: source == null
+                      ? Icon(
+                          _expanded ? CupertinoIcons.chevron_down : CupertinoIcons.chevron_right,
+                          size: 15,
+                          color: colors.secondaryLabel,
+                        )
+                      : null,
+                  onTap: source == null
+                      ? () => setState(() => _expanded = !_expanded)
+                      : () => _select(null),
                 ),
-                if (tree != null)
+                if (tree != null && _expanded)
                   for (final (:folder, :depth) in tree.rows())
                     ListRow(
                       title: folder.name,
-                      indent: folderIndent(depth),
+                      indent: folderIndent(source == null ? depth + 1 : depth),
                       leading: FolderGlyph(appearance: folder.appearance),
+                      chevron: false,
+                      trailing: notes.isNotEmpty && notes.every((n) => n.folderId == folder.id)
+                          ? Icon(CupertinoIcons.check_mark, color: colors.accent)
+                          : null,
                       titleColor: blocked.contains(folder.id) ? colors.tertiaryLabel : null,
                       onTap: blocked.contains(folder.id) ? null : () => _select(folder.id),
                     ),

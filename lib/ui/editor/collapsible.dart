@@ -84,24 +84,28 @@ class _FoldableBlockState extends State<_FoldableBlock> {
     final node = widget.node;
     final isHeading = node.type == HeadingBlockKeys.type;
     final collapsed = isHeading && node.attributes[collapsedKey] == true;
-    final body = Row(
-      crossAxisAlignment: isHeading ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+    final body = Stack(
       children: [
-        SizedBox(
-          width: blockGutter,
-          child: isHeading
-              ? ValueListenableBuilder(
-                  valueListenable: blocks._editing,
-                  builder: (context, editing, child) =>
-                      collapsed || editing ? child! : const SizedBox.shrink(),
-                  child: _Chevron(
-                    collapsed: collapsed,
-                    onTap: () => toggleCollapsed(blocks.editor, node),
-                  ),
-                )
-              : null,
+        Padding(
+          padding: const EdgeInsets.only(left: blockGutter),
+          child: widget.child,
         ),
-        Expanded(child: widget.child),
+        if (isHeading)
+          Positioned(
+            top: 0,
+            bottom: 0,
+            left: 0,
+            width: blockGutter,
+            child: ValueListenableBuilder(
+              valueListenable: blocks._editing,
+              builder: (context, editing, child) =>
+                  collapsed || editing ? child! : const SizedBox.shrink(),
+              child: _Chevron(
+                collapsed: collapsed,
+                onTap: () => toggleCollapsed(blocks.editor, node),
+              ),
+            ),
+          ),
       ],
     );
     return ValueListenableBuilder(

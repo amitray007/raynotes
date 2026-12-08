@@ -13,7 +13,8 @@ import '../../theme/tokens.dart';
 import '../note_actions.dart' show showToast;
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
-import 'editor_surface.dart';
+import '../folder_editor.dart';
+import '../widgets/inset_group.dart';
 
 List<MenuAction<String>> noteOptions(Note note) => [
   if (!note.readOnly) const MenuAction('pageCover', 'Page Cover', icon: CupertinoIcons.photo),
@@ -211,56 +212,69 @@ Future<void> showNoteOverview(BuildContext context, Note note) async {
     ('Open tasks', overview.openTasks),
     ('Completed tasks', overview.completedTasks),
   ];
+  final lines = documentLines(note.document)
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty);
+  final summary = <String>[];
+  for (final line in lines.skip(1)) {
+    final sentence = line.split(RegExp(r'(?<=[.!?])\s+')).first;
+    final chars = sentence.characters;
+    final excerpt = chars.length > 160 ? '${chars.take(159)}…' : sentence;
+    if (!summary.contains(excerpt)) summary.add(excerpt);
+    if (summary.length == 5) break;
+  }
   final shareText = [
     'Note Overview',
     if (title.isNotEmpty) title,
     for (final (label, value) in stats) '$label: $value',
+    if (summary.isNotEmpty) 'Summary',
+    ...summary,
   ].join('\n');
-  await showCupertinoModalPopup<void>(
-    context: context,
-    builder: (context) {
-      final colors = NotesColors.of(context);
-      return SafeArea(
-        minimum: const EdgeInsets.all(12),
-        child: EditorSurface(
-          radius: 24,
-          padding: const EdgeInsets.fromLTRB(20, 10, 16, 20),
-          child: DefaultTextStyle(
-            style: NotesText.body.copyWith(color: colors.label),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: Text('Note Overview', style: NotesText.headline)),
-                      GlassTextButton(label: 'Done', onPressed: () => Navigator.of(context).pop()),
-                    ],
-                  ),
-                  if (title.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    ),
-                  for (final (label, value) in stats) _OverviewStat(label, value),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Summarize is unavailable.',
-                    style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
-                  ),
-                  GlassTextButton(
-                    label: 'Share Overview',
-                    onPressed: () => _shareOverview(context, shareText),
-                  ),
-                ],
+  await showFolderPage<void>(context, (context) {
+    final colors = NotesColors.of(context);
+    return FolderPage(
+      title: 'Note Overview',
+      done: GlassIconButton(
+        icon: NotesIcons.share,
+        label: 'Share Overview',
+        onPressed: () => _shareOverview(context, shareText),
+      ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title.isEmpty ? 'New Note' : title,
+                style: NotesText.title2.copyWith(color: colors.label),
               ),
-            ),
+              const SizedBox(height: 6),
+              Text(
+                stats.map((stat) => '${stat.$2} ${stat.$1.toLowerCase()}').join('  ·  '),
+                style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
+              ),
+            ],
           ),
         ),
-      );
-    },
-  );
+        if (summary.isNotEmpty)
+          InsetGroup(
+            header: const SectionHeader(title: 'Summary'),
+            separatorIndent: 16,
+            children: [
+              for (final line in summary)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Text('•  $line', style: NotesText.body.copyWith(color: colors.label)),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  });
 }
 
 Future<void> _shareOverview(BuildContext context, String text) async {
@@ -270,25 +284,4 @@ Future<void> _shareOverview(BuildContext context, String text) async {
     await Clipboard.setData(ClipboardData(text: text));
     if (context.mounted) showToast(context, 'Overview Copied');
   }
-}
-
-class _OverviewStat extends StatelessWidget {
-  const _OverviewStat(this.label, this.value);
-
-  final String label;
-  final int value;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      children: [
-        Expanded(child: Text(label)),
-        Text(
-          '$value',
-          style: NotesText.body.copyWith(color: NotesColors.of(context).secondaryLabel),
-        ),
-      ],
-    ),
-  );
 }

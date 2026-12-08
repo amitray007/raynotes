@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:appflowy_editor/appflowy_editor.dart' show AppFlowyEditor, TextTransaction;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/app.dart';
@@ -131,6 +133,50 @@ void main() {
     expect(find.text('2 Selected'), findsNothing);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('bulk move opens the folder tree and moves both notes into a subfolder', (
+    tester,
+  ) async {
+    final store = await _launch(tester);
+    final child = await tester.runAsync(() async {
+      final parent = await store.createFolder('Trips');
+      return store.createFolder('Summer', parentId: parent.id);
+    });
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, _icon('More'));
+    await _tap(tester, find.text('Select Notes'));
+    await _tap(tester, find.text('Trip Photos'));
+    await _tap(tester, find.text('Trip Budget'));
+    await _tap(tester, find.text('Move'));
+    expect(find.text('Move to Folder'), findsOneWidget);
+    expect(find.text('New Folder'), findsOneWidget);
+    await _tap(tester, find.text('All Folders').hitTestable());
+    expect(find.text('Summer'), findsNothing);
+    await _tap(tester, find.text('All Folders').hitTestable());
+    await _tap(tester, find.text('Summer').hitTestable());
+    final moved = (await tester.runAsync(() => store.watchNotes(folderId: child!.id).first))!;
+    expect(moved.map((note) => note.title), unorderedEquals(['Trip Photos', 'Trip Budget']));
+  });
+
+  testWidgets('auto save off keeps edits until the editor closes', (tester) async {
+    final store = await _launch(tester);
+    final note = (await tester.runAsync(() async {
+      await store.setAutoSave(false);
+      return (await store.watchNotes().first).firstWhere((n) => n.title == 'Trip Photos');
+    }))!;
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, find.text('Trip Photos'));
+    final editor = tester.widget<AppFlowyEditor>(find.byType(AppFlowyEditor)).editorState;
+    await editor.apply(editor.transaction..insertText(editor.getNodeAtPath([1])!, 0, 'Draft '));
+    await tester.pump(const Duration(seconds: 1));
+    expect((await tester.runAsync(() => store.note(note.id)))!.plainText, isNot(contains('Draft')));
+    await _tap(tester, _icon('Back').hitTestable());
+    expect(find.byType(AppFlowyEditor), findsNothing);
+    expect(
+      (await tester.runAsync(() => store.note(note.id)))!.plainText,
+      contains('Draft Pack bags'),
+    );
   });
 
   test('exports the selected notes as one file in each format', () async {

@@ -15,38 +15,40 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    return Scaffold(
-      backgroundColor: colors.groupedBackground,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Row(
-                children: [
-                  GlassIconButton(
-                    icon: NotesIcons.back,
-                    label: 'Back',
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: NotesText.headline.copyWith(color: colors.label),
+    return SettingsGroupSpacing(
+      child: Scaffold(
+        backgroundColor: colors.groupedBackground,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    GlassIconButton(
+                      icon: NotesIcons.back,
+                      label: 'Back',
+                      onPressed: () => Navigator.of(context).maybePop(),
                     ),
-                  ),
-                  const SizedBox(width: 44),
-                ],
+                    Expanded(
+                      child: Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: NotesText.headline.copyWith(color: colors.label),
+                      ),
+                    ),
+                    const SizedBox(width: 44),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                children: children,
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  children: children,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

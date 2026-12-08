@@ -126,6 +126,7 @@ class _StorageScreenState extends State<StorageScreen> {
   }
 
   Widget _storageMenu(bool canSelect) => ActionMenu<String>(
+    itemInset: 0,
     actions: [
       if (canSelect)
         const MenuAction('select', 'Select Notes', icon: CupertinoIcons.checkmark_circle),

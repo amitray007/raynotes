@@ -57,6 +57,10 @@ class NotesColors extends ThemeExtension<NotesColors> {
     highlight: Color(0x66FFD60A),
   );
 
+  Color get previewScrim => groupedBackground.computeLuminance() < 0.1
+      ? const Color(0x99000000)
+      : const Color(0x38000000);
+
   final Color accent;
   final Color groupedBackground;
   final Color cell;

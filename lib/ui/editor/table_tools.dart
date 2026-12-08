@@ -133,11 +133,11 @@ class _TableEdgesState extends State<TableEdges> {
     return LayoutBuilder(
       builder: (context, constraints) => Stack(
         children: [
-          Padding(padding: const EdgeInsets.only(top: 22, left: 22), child: widget.child),
+          Padding(padding: const EdgeInsets.only(top: 44, left: 44), child: widget.child),
           if (cell != null && rowCenter != null && colCenter != null) ...[
-            Positioned(top: 22 + rowCenter, left: 0, child: _handle(cell, colors, row: true)),
-            if (colCenter + 44 < constraints.maxWidth)
-              Positioned(top: 0, left: 22 + colCenter, child: _handle(cell, colors, row: false)),
+            Positioned(top: 44 + rowCenter, left: 0, child: _handle(cell, colors, row: true)),
+            if (colCenter + 88 <= constraints.maxWidth)
+              Positioned(top: 0, left: 44 + colCenter, child: _handle(cell, colors, row: false)),
           ],
         ],
       ),
@@ -149,7 +149,7 @@ class _TableEdgesState extends State<TableEdges> {
     for (var i = 0; i < index; i++) {
       start += size(i) + border;
     }
-    return start + size(index) / 2 - 11;
+    return start + size(index) / 2 - 22;
   }
 
   Widget _handle(TableSpot cell, NotesColors colors, {required bool row}) => ActionMenu<TableEdit>(
@@ -170,7 +170,7 @@ class _TableEdgesState extends State<TableEdges> {
     builder: (context, open) => Semantics(
       label: row ? 'Row Actions' : 'Column Actions',
       child: CupertinoButton(
-        minimumSize: const Size(22, 22),
+        minimumSize: const Size(44, 44),
         padding: EdgeInsets.zero,
         onPressed: open,
         child: Icon(CupertinoIcons.ellipsis_circle, size: 18, color: colors.accent),

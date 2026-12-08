@@ -117,7 +117,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
     final editor = widget.editor;
     return EditorSurface(
       radius: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: EdgeInsets.zero,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -130,7 +130,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
             ),
           ),
           SizedBox(
-            height: NotesMetrics.barHeight,
+            height: 38,
             child: ValueListenableBuilder(
               valueListenable: _hasRange,
               builder: (context, selected, child) => selected
@@ -144,9 +144,8 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
     );
   }
 
-  Widget _editingTools(BuildContext context, EditorState editor) => ListView(
-    scrollDirection: Axis.horizontal,
-    children: [
+  Widget _editingTools(BuildContext context, EditorState editor) {
+    final tools = <Widget>[
       ValueListenableBuilder(
         valueListenable: _formatOpen,
         builder: (context, open, _) => _ToolButton(
@@ -200,9 +199,31 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
         valueListenable: _list,
         builder: (context, list, _) => _ListStyleButton(editor: editor, current: list),
       ),
+      for (final mark in TextMark.values)
+        ListenableBuilder(
+          listenable: Listenable.merge([editor.toggledStyleNotifier, editor.selectionNotifier]),
+          builder: (_, _) {
+            final caret = editor.selection?.end;
+            final previous = caret == null || caret.offset == 0
+                ? null
+                : editor.getNodeAtPath(caret.path)?.delta?.slice(caret.offset - 1, caret.offset);
+            final active =
+                editor.toggledStyle[mark.key] ??
+                previous?.everyAttributes((attrs) => attrs[mark.key] == true) ??
+                false;
+            return _MarkButton(editor: editor, mark: mark, active: active == true);
+          },
+        ),
       _ToolButton.icon(NotesIcons.keyboardDown, 'Hide Keyboard', widget.onDismiss),
-    ],
-  );
+    ];
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      separatorBuilder: (_, _) => const SizedBox(width: 23.6),
+      itemCount: tools.length,
+      itemBuilder: (_, index) => tools[index],
+    );
+  }
 }
 
 class _ParagraphStyles extends StatelessWidget {

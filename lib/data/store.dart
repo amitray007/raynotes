@@ -8,7 +8,7 @@ import 'package:uuid/uuid.dart';
 import 'folder_tree.dart';
 import 'models.dart';
 import 'note_content.dart';
-import 'preferences.dart' show defaultMathResultsKey;
+import 'preferences.dart' show defaultMathResultsKey, defaultNoteFontKey;
 import 'sync_record.dart';
 
 /// Every device creates the default folder with this id, so sync never
@@ -342,6 +342,7 @@ class NotesStore {
     final now = _now();
     final text = readNoteText(document);
     final math = await _meta.record(defaultMathResultsKey).get(txn);
+    final font = await _meta.record(defaultNoteFontKey).get(txn);
     final note = Note(
       id: _uuid.v4(),
       folderId: await _liveDestination(folderId, txn),
@@ -353,6 +354,7 @@ class NotesStore {
       createdAt: now,
       updatedAt: now,
       editedAt: now,
+      font: NoteFont.values.asNameMap()[font] ?? NoteFont.inter,
       mathResults: MathResults.values.asNameMap()[math] ?? MathResults.suggest,
     );
     await _putNote(note, txn);

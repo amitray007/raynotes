@@ -199,6 +199,8 @@ class _NoteRowState extends State<NoteRow> {
             child: lg.GlassContextMenu(
               longPressDuration: const Duration(milliseconds: 450),
               originSlotColor: colors.groupedBackground,
+              barrierColor: colors.previewScrim,
+              backdropBlur: 2,
               previewBorderRadius: NotesMetrics.groupRadius,
               onOpened: () => setState(() => _menuOpen = true),
               onDismissed: () => setState(() => _menuOpen = false),
@@ -467,7 +469,7 @@ class _NotePreview extends StatelessWidget {
       width: media.size.width - 2 * NotesMetrics.gutter,
       constraints: BoxConstraints(maxHeight: min(height * 0.55, max(0, height - menuHeight))),
       child: Material(
-        color: colors.editorBackground,
+        color: colors.cell,
         child: SingleChildScrollView(
           primary: false,
           physics: const NeverScrollableScrollPhysics(),

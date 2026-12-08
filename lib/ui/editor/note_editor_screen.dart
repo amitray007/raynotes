@@ -99,10 +99,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     }
   }
 
+  bool _autoSave = true;
+  StreamSubscription<bool>? _autoSaveChanges;
   StreamSubscription<int>? _fontChanges;
   int _fontStep = defaultFontStep;
 
   void _load() {
+    _autoSaveChanges = _scope.store.watchAutoSave().listen((enabled) {
+      _autoSave = enabled;
+      if (!enabled) _saveTimer?.cancel();
+      if (enabled && _dirty) _scheduleSave();
+    });
     _fontChanges = _scope.store.watchFontStep().listen((step) {
       if (mounted && step != _fontStep) setState(() => _fontStep = step);
     });
@@ -400,7 +407,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _dirty = true;
     _updateCanPop();
     _saveTimer?.cancel();
-    if (_rewriteInFlight == null) _saveTimer = Timer(_saveDelay, _save);
+    if (_autoSave && _rewriteInFlight == null) _saveTimer = Timer(_saveDelay, _save);
   }
 
   Future<void> _save() async {
@@ -544,6 +551,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _canPop.dispose();
     _stored?.cancel();
     _checkedSortChanges?.cancel();
+    _autoSaveChanges?.cancel();
     _fontChanges?.cancel();
     _detach();
     _editedAt.dispose();
@@ -925,7 +933,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         MenuAction('duplicate', 'Duplicate', icon: CupertinoIcons.square_on_square),
       ],
     ),
-    const MenuAction('overview', 'Note Overview', icon: CupertinoIcons.doc_text),
+    const MenuAction('overview', 'Summarize', icon: CupertinoIcons.doc_text),
     MenuAction(
       'options',
       'Note Options',
@@ -964,7 +972,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// The icon row at the top of the menu.
   List<MenuAction<String>> _headerActions(Note note) => [
     if (canCaptureAttachments && !note.readOnly)
-      const MenuAction('scan', 'Scan', icon: CupertinoIcons.doc_text_viewfinder),
+      const MenuAction('scan', 'Scan', icon: CupertinoIcons.doc_text_viewfinder)
+    else
+      const MenuAction('share', 'Share', icon: NotesIcons.share),
     MenuAction(
       'pin',
       note.pinned ? 'Unpin' : 'Pin',
@@ -1175,6 +1185,7 @@ class _TopBar extends StatelessWidget {
               ],
               // Share As grows out of the share button, like the More menu.
               ActionMenu<String>(
+                itemInset: 0,
                 border: editorOverlayBorder(context),
                 surfaceColor: editorOverlayColor(context),
                 actions: _shareActions,
@@ -1183,6 +1194,7 @@ class _TopBar extends StatelessWidget {
                     BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
               ),
               ActionMenu<String>(
+                itemInset: 0,
                 border: editorOverlayBorder(context),
                 surfaceColor: editorOverlayColor(context),
                 actions: menuActions,

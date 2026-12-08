@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' show Slider, Theme, ThemeMode;
 
 import '../../app.dart';
 import '../../data/preferences.dart';
+import '../../data/models.dart';
 import '../../theme/tokens.dart';
 import '../widgets/inset_group.dart';
 import 'color_picker.dart';
@@ -170,6 +171,8 @@ class _PreviewChoice extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      excludeSemantics: true,
+      onTap: onTap,
       child: CupertinoButton(
         padding: const EdgeInsets.symmetric(vertical: 24),
         onPressed: onTap,
@@ -261,7 +264,15 @@ class _FontPage extends StatelessWidget {
         stream: store.watchFontStep(),
         builder: (_, snap) {
           if (!snap.hasData) return const Center(child: CupertinoActivityIndicator());
-          return _SizePreview(step: snap.requireData, save: store.setFontStep);
+          return StreamBuilder(
+            stream: store.watchDefaultNoteFont(),
+            initialData: NoteFont.inter,
+            builder: (_, font) => _SizePreview(
+              step: snap.requireData,
+              save: store.setFontStep,
+              font: font.requireData,
+            ),
+          );
         },
       ),
     ]);
@@ -269,7 +280,8 @@ class _FontPage extends StatelessWidget {
 }
 
 class _SizePreview extends StatefulWidget {
-  const _SizePreview({required this.step, required this.save});
+  const _SizePreview({required this.step, required this.save, required this.font});
+  final NoteFont font;
   final int step;
   final ValueChanged<int> save;
   @override
@@ -295,12 +307,20 @@ class _SizePreviewState extends State<_SizePreview> {
                 children: [
                   Text(
                     'Your notes will look like this',
-                    style: NotesText.title1.copyWith(color: colors.label, fontSize: 28 * scale),
+                    style: NotesText.title1.copyWith(
+                      color: colors.label,
+                      fontFamily: widget.font.family,
+                      fontSize: 28 * scale,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     'Drag the slider to change the size of your notes.',
-                    style: NotesText.body.copyWith(color: colors.label, fontSize: 17 * scale),
+                    style: NotesText.body.copyWith(
+                      color: colors.label,
+                      fontFamily: widget.font.family,
+                      fontSize: 17 * scale,
+                    ),
                   ),
                 ],
               ),
@@ -308,8 +328,27 @@ class _SizePreviewState extends State<_SizePreview> {
           ],
         ),
         SizedBox(height: (MediaQuery.sizeOf(context).height - 580).clamp(0.0, 320.0)),
-        const InsetGroup(
-          children: [ListRow(title: 'Font', value: 'Inter', chevron: false)],
+        InsetGroup(
+          children: [
+            ListRow(
+              title: 'Font',
+              value: widget.font.label,
+              onTap: () {
+                final store = AppScope.of(context).store;
+                openSettingsPage(
+                  context,
+                  SelectionPage(
+                    'Font',
+                    store.watchDefaultNoteFont,
+                    widget.font,
+                    {for (final font in NoteFont.values) font: font.label},
+                    store.setDefaultNoteFont,
+                    footer: 'Applies to new notes.',
+                  ),
+                );
+              },
+            ),
+          ],
         ),
         InsetGroup(
           children: [
@@ -319,17 +358,20 @@ class _SizePreviewState extends State<_SizePreview> {
                 children: [
                   const Text('A', style: NotesText.caption),
                   Expanded(
-                    child: Slider(
-                      divisions: 6,
-                      min: 0,
-                      max: 6,
-                      value: step.toDouble(),
-                      semanticFormatterCallback: (_) => '${(17 * scale).round()} points',
-                      onChanged: (v) => setState(() => _drag = v.round()),
-                      onChangeEnd: (v) {
-                        widget.save(v.round());
-                        setState(() => _drag = null);
-                      },
+                    child: Semantics(
+                      label: 'Text size',
+                      child: Slider(
+                        divisions: 6,
+                        min: 0,
+                        max: 6,
+                        value: step.toDouble(),
+                        semanticFormatterCallback: (_) => '${(17 * scale).round()} points',
+                        onChanged: (v) => setState(() => _drag = v.round()),
+                        onChangeEnd: (v) {
+                          widget.save(v.round());
+                          setState(() => _drag = null);
+                        },
+                      ),
                     ),
                   ),
                   const Text('A', style: NotesText.title3),

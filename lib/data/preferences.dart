@@ -75,6 +75,7 @@ const _reduceTransparencyKey = 'pref.reduceTransparency';
 const _adaptiveGlassKey = 'device.adaptiveGlassFrosted';
 const _sortOrderKey = 'pref.sortOrder';
 const _checkedSortKey = 'pref.checkedSort';
+const defaultNoteFontKey = 'pref.noteFont';
 const defaultMathResultsKey = 'pref.mathResults';
 const _backupScheduleKey = 'backup.schedule';
 const _appLockKey = 'pref.appLock';
@@ -141,6 +142,15 @@ extension Preferences on NotesStore {
           .map((name) => _enumFrom(SortDirection.values, name, SortDirection.natural));
 
   Future<void> setSortOrder(SortDirection order) => writeMeta(_sortOrderKey, order.name);
+
+  Stream<bool> watchAutoSave() =>
+      watchMeta<bool>('pref.autoSave').map((value) => value ?? true).distinct();
+  Future<void> setAutoSave(bool value) => writeMeta('pref.autoSave', value);
+
+  Stream<NoteFont> watchDefaultNoteFont() =>
+      watchMeta<String>(defaultNoteFontKey)
+          .map((value) => _enumFrom(NoteFont.values, value, NoteFont.inter));
+  Future<void> setDefaultNoteFont(NoteFont font) => writeMeta(defaultNoteFontKey, font.name);
 
   Stream<MathResults> watchDefaultMathResults() =>
       watchMeta<String>(defaultMathResultsKey)

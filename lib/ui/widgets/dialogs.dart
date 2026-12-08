@@ -1,5 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
+
+import '../../theme/tokens.dart';
+
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 // Dialogs sit above a dimmed page and only need a frosted backdrop.
@@ -214,6 +217,7 @@ Future<bool> confirmDestructive(
     title: title,
     message: message,
     barrierDismissible: true,
+    barrierColor: NotesColors.of(context).previewScrim,
     quality: _dialogGlassQuality,
     actions: [
       lg.GlassDialogAction(

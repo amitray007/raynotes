@@ -272,6 +272,8 @@ class _Swatch extends StatelessWidget {
     button: true,
     label: label,
     selected: selected,
+    excludeSemantics: true,
+    onTap: onTap,
     child: CupertinoButton(
       padding: const EdgeInsets.all(7),
       onPressed: onTap,

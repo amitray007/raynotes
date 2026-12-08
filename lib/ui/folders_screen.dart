@@ -563,6 +563,7 @@ class _FolderTile extends StatelessWidget {
       originSlotColor: colors.groupedBackground,
       quality: overlayGlassQuality,
       backdropBlur: 2,
+      barrierColor: colors.previewScrim,
       previewBorderRadius: NotesMetrics.groupRadius,
       previewBuilder: (context) => _FolderPreview(folder: folder, count: count),
       actions: [
@@ -684,10 +685,12 @@ class _FolderPreview extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: FolderGlyph(
-                    appearance: folder.appearance,
-                    defaultTint: folder.appearance.background
-                        ? colors.accent
-                        : colors.tertiaryLabel,
+                    appearance: FolderAppearance(
+                      icon: folder.appearance.icon,
+                      emoji: folder.appearance.emoji,
+                      color: folder.appearance.color,
+                      background: true,
+                    ),
                     size: 96,
                   ),
                 ),

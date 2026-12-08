@@ -4,6 +4,13 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../../theme/tokens.dart';
 import 'glass.dart';
 
+class SettingsGroupSpacing extends InheritedWidget {
+  const SettingsGroupSpacing({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(SettingsGroupSpacing oldWidget) => false;
+}
+
 /// An iOS inset grouped section: rounded card, hairline separators, optional
 /// header and footer.
 class InsetGroup extends StatelessWidget {
@@ -26,7 +33,12 @@ class InsetGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 20),
+      padding: EdgeInsets.fromLTRB(
+        NotesMetrics.gutter,
+        0,
+        NotesMetrics.gutter,
+        context.dependOnInheritedWidgetOfExactType<SettingsGroupSpacing>() == null ? 20 : 30,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

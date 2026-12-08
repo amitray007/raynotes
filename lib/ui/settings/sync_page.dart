@@ -49,9 +49,9 @@ class _SyncPageState extends State<SyncPage> {
               value: settings.endpoint.isEmpty ? 'Not Set' : Uri.tryParse(settings.endpoint)?.host,
               onTap: () => _editSetting(
                 title: 'Sync Server',
-                message: 'Enter your Worker URL.',
+                message: 'Enter your Worker URL, for example https://notes.example.workers.dev.',
                 initial: settings.endpoint,
-                placeholder: 'https://notes.example.workers.dev',
+                placeholder: '',
                 apply: (v) => SyncSettings(endpoint: v, token: settings.token),
               ),
             ),

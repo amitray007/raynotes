@@ -12,6 +12,7 @@ import 'editor/markdown.dart';
 import 'editor/note_editor_screen.dart';
 import '../theme/tokens.dart';
 import 'lock_ui.dart';
+import 'folder_move.dart';
 import 'note_sharing.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
@@ -39,16 +40,8 @@ Future<void> moveNoteToFolder(BuildContext context, Note note) =>
 /// Asks for a folder and moves [notes] there. Returns whether they moved.
 Future<bool> moveNotesToFolder(BuildContext context, List<Note> notes) async {
   final scope = AppScope.of(context);
-  final folders = await scope.store.folders();
-  if (!context.mounted) return false;
-  final target = await showActionMenu<String>(
-    context,
-    title: 'Move to Folder',
-    actions: [
-      for (final f in folders)
-        MenuAction(f.id, f.name, checked: notes.every((n) => n.folderId == f.id)),
-    ],
-  );
+  if (notes.isEmpty) return false;
+  final target = await chooseNoteDestination(context, notes);
   if (target == null) return false;
   for (final note in notes.where((n) => n.folderId != target)) {
     await scope.store.moveNote(note.id, target);

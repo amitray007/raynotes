@@ -12,6 +12,7 @@ import 'settings/lock_pages.dart';
 import 'settings/page.dart';
 import 'settings/sync_page.dart';
 import 'storage_screen.dart';
+import 'folder_editor.dart';
 import 'widgets/inset_group.dart';
 
 const _sortLabels = {
@@ -27,114 +28,147 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
-    return NotesPage(
-      title: 'Settings',
-      slivers: [
-        SliverToBoxAdapter(
-          child: InsetGroup(
-            children: [
-              StreamBuilder(
-                stream: store.watchSort(),
-                initialData: NoteSort.dateEdited,
-                builder: (_, snap) => DestinationRow(
-                  'Sort Notes By',
-                  CupertinoIcons.sort_down,
-                  _purple,
-                  const _SortPage(),
-                  value: _sortLabels[snap.data],
+    return SettingsGroupSpacing(
+      child: NotesPage(
+        title: 'Settings',
+        slivers: [
+          SliverToBoxAdapter(
+            child: InsetGroup(
+              children: [
+                StreamBuilder(
+                  stream: store.watchSort(),
+                  initialData: NoteSort.dateEdited,
+                  builder: (_, snap) => DestinationRow(
+                    'Sort Notes By',
+                    CupertinoIcons.sort_down,
+                    _purple,
+                    const _SortPage(),
+                    value: _sortLabels[snap.data],
+                  ),
                 ),
-              ),
-              _preference(
-                'New Notes Start With',
-                CupertinoIcons.textformat,
-                const Color(0xffbd63d9),
-                store.watchNewNoteStyle,
-                NewNoteStyle.title,
-                {for (final v in NewNoteStyle.values) v: v.label},
-                store.setNewNoteStyle,
-              ),
-              _preference(
-                'Sort Checked Items',
-                CupertinoIcons.checkmark_square,
-                _blue,
-                store.watchCheckedSort,
-                CheckedSort.manual,
-                {for (final v in CheckedSort.values) v: v.label},
-                store.setCheckedSort,
-              ),
-              _preference(
-                'Math Results',
-                CupertinoIcons.equal_circle_fill,
-                const Color(0xff6188e4),
-                store.watchDefaultMathResults,
-                MathResults.suggest,
-                {for (final value in MathResults.values) value: value.label},
-                store.setDefaultMathResults,
-                footer: 'Applies to new notes. Change the setting for a note in its More menu.',
-              ),
-            ],
-          ),
-        ),
-        const SliverToBoxAdapter(
-          child: InsetGroup(
-            children: [
-              DestinationRow(
-                'Sync',
-                CupertinoIcons.arrow_2_circlepath,
-                Color(0xff33b868),
-                SyncPage(),
-              ),
-            ],
-          ),
-        ),
-        const SliverToBoxAdapter(
-          child: InsetGroup(
-            children: [
-              DestinationRow('Backup', CupertinoIcons.cloud_upload_fill, _blue, BackupPage()),
-              DestinationRow(
-                'Storage',
-                CupertinoIcons.tray_full_fill,
-                Color(0xff48b8d7),
-                StorageScreen(),
-              ),
-            ],
-          ),
-        ),
-        const SliverToBoxAdapter(
-          child: InsetGroup(
-            children: [
-              if (!kIsWeb)
-                DestinationRow(
-                  'App Lock',
-                  CupertinoIcons.lock_shield_fill,
+                _preference(
+                  'New Notes Start With',
+                  CupertinoIcons.textformat,
+                  const Color(0xffbd63d9),
+                  store.watchNewNoteStyle,
+                  NewNoteStyle.title,
+                  {for (final v in NewNoteStyle.values) v: v.label},
+                  store.setNewNoteStyle,
+                ),
+                _preference(
+                  'Sort Checked Items',
+                  CupertinoIcons.checkmark_square,
                   _blue,
-                  AppLockSettings(),
+                  store.watchCheckedSort,
+                  CheckedSort.manual,
+                  {for (final v in CheckedSort.values) v: v.label},
+                  store.setCheckedSort,
                 ),
-              DestinationRow('Note Lock', CupertinoIcons.lock_fill, _purple, NoteLockSettings()),
-            ],
+                _preference(
+                  'Auto Save',
+                  CupertinoIcons.check_mark_circled_solid,
+                  _blue,
+                  store.watchAutoSave,
+                  true,
+                  const {true: 'On', false: 'Off'},
+                  store.setAutoSave,
+                  footer: 'Save while typing. With Auto Save off, edits are saved when you leave the note or the app.',
+                ),
+                _preference(
+                  'Math Results',
+                  CupertinoIcons.equal_circle_fill,
+                  const Color(0xff6188e4),
+                  store.watchDefaultMathResults,
+                  MathResults.suggest,
+                  {for (final value in MathResults.values) value: value.label},
+                  store.setDefaultMathResults,
+                  footer: 'Applies to new notes. Change the setting for a note in its More menu.',
+                ),
+              ],
+            ),
           ),
-        ),
-        const SliverToBoxAdapter(
-          child: InsetGroup(
-            children: [
-              DestinationRow(
-                'Appearance',
-                CupertinoIcons.paintbrush_fill,
-                Color(0xffef8244),
-                AppearancePage(),
-              ),
-            ],
+          const SliverToBoxAdapter(
+            child: InsetGroup(
+              children: [
+                DestinationRow(
+                  'Sync',
+                  CupertinoIcons.arrow_2_circlepath,
+                  Color(0xff33b868),
+                  SyncPage(),
+                ),
+              ],
+            ),
           ),
-        ),
-        const SliverToBoxAdapter(child: HelpGroup()),
-        const SliverToBoxAdapter(
-          child: InsetGroup(
-            children: [
-              DestinationRow('About', CupertinoIcons.info, Color(0xff858591), AboutPage()),
-            ],
+          const SliverToBoxAdapter(
+            child: InsetGroup(
+              children: [
+                DestinationRow('Backup', CupertinoIcons.cloud_upload_fill, _blue, BackupPage()),
+                DestinationRow(
+                  'Storage',
+                  CupertinoIcons.tray_full_fill,
+                  Color(0xff48b8d7),
+                  StorageScreen(),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          SliverToBoxAdapter(
+            child: InsetGroup(
+              children: [
+                if (!kIsWeb)
+                  DestinationRow(
+                    'App Lock',
+                    CupertinoIcons.lock_shield_fill,
+                    _blue,
+                    AppLockSettings(),
+                  ),
+                ListRow(
+                  title: 'Note Lock',
+                  leading: const SettingsIcon(CupertinoIcons.lock_fill, _purple),
+                  onTap: () => showFolderPage<void>(context, (_) => const NoteLockSettings()),
+                ),
+              ],
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: InsetGroup(
+              children: [
+                DestinationRow(
+                  'Appearance',
+                  CupertinoIcons.paintbrush_fill,
+                  Color(0xffef8244),
+                  AppearancePage(),
+                ),
+                DestinationRow(
+                  'Language',
+                  CupertinoIcons.globe,
+                  _blue,
+                  SettingsPage('Language', [
+                    InsetGroup(
+                      children: [
+                        ListRow(
+                          title: 'English',
+                          chevron: false,
+                          trailing: Icon(CupertinoIcons.check_mark),
+                        ),
+                      ],
+                    ),
+                  ]),
+                  value: 'English',
+                ),
+              ],
+            ),
+          ),
+          const SliverToBoxAdapter(child: HelpGroup()),
+          const SliverToBoxAdapter(
+            child: InsetGroup(
+              children: [
+                DestinationRow('About', CupertinoIcons.info, Color(0xff858591), AboutPage()),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

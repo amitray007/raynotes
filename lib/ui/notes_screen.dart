@@ -51,7 +51,7 @@ class TagScope extends NotesScope {
 /// The page for [scope]. New Note creates in the open folder.
 Route<void> notesRoute(NotesScope scope) => MaterialPageRoute<void>(
   settings: RouteSettings(
-    arguments: scope is TrashScope && scope.folder != null
+    arguments: scope is TrashScope
         ? null
         : ChromeBarSpec(folderId: scope is FolderScope ? scope.folder.id : null),
   ),
@@ -256,13 +256,16 @@ class _NotesScreenState extends State<NotesScreen> {
                     ],
                   ],
                   bottomBar: _selecting
-                      ? _SelectionBar(
-                          enabled: picked.isNotEmpty && !_selectionBusy,
-                          onMove: () =>
-                              _runSelectionAction(() => moveNotesToFolder(context, picked)),
-                          onExport: () => _runSelectionAction(() => exportNotes(context, picked)),
-                          onLock: () => _runSelectionAction(() => lockNotes(context, picked)),
-                          onDelete: () => _runSelectionAction(() => _trashSelected(picked)),
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: _SelectionBar(
+                            enabled: picked.isNotEmpty && !_selectionBusy,
+                            onMove: () =>
+                                _runSelectionAction(() => moveNotesToFolder(context, picked)),
+                            onExport: () => _runSelectionAction(() => exportNotes(context, picked)),
+                            onLock: () => _runSelectionAction(() => lockNotes(context, picked)),
+                            onDelete: () => _runSelectionAction(() => _trashSelected(picked)),
+                          ),
                         )
                       : null,
                   slivers: [
@@ -656,6 +659,7 @@ class _SelectionBar extends StatelessWidget {
           child: _SelectionButton(label: 'Move', onPressed: enabled ? onMove : null),
         ),
         ActionMenu<_BulkAction>(
+          itemInset: 0,
           alignment: lg.GlassMenuAlignment.center,
           actions: const [
             MenuAction(_BulkAction.export, 'Export', icon: NotesIcons.share),

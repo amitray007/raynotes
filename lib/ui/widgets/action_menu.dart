@@ -50,7 +50,7 @@ class ActionMenu<T> extends StatefulWidget {
 
 class _ActionMenuState<T> extends State<ActionMenu<T>> {
   static const _menuRadius = 30.0;
-  static const _headerHeight = 64.0;
+  static const _headerHeight = 77.0;
   final _controller = lg.GlassMenuController();
 
   @override
@@ -89,34 +89,37 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       child: RepaintBoundary(
         child: SizedBox(
           height: _headerHeight,
-          child: Row(
-            children: [
-              for (final action in widget.header)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    label: action.label,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        _controller.close();
-                        widget.onSelected(action.value);
-                      },
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(action.icon, size: 22, color: colors.label),
-                          const SizedBox(height: 4),
-                          Text(
-                            action.label,
-                            style: NotesText.caption.copyWith(color: colors.label),
-                          ),
-                        ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                for (final action in widget.header)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: action.label,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          _controller.close();
+                          widget.onSelected(action.value);
+                        },
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(action.icon, size: 22, color: colors.label),
+                            const SizedBox(height: 4),
+                            Text(
+                              action.label,
+                              style: NotesText.caption.copyWith(color: colors.label),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -20,6 +20,9 @@ class SearchComposeBar extends StatelessWidget {
           child: Semantics(
             button: true,
             label: 'Search',
+            container: true,
+            excludeSemantics: true,
+            onTap: onSearch,
             child: PressScale(
               onPressed: onSearch,
               child: SizedBox(
