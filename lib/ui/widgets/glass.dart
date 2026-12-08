@@ -15,19 +15,19 @@ class GlassSurface extends StatelessWidget {
     required this.child,
     this.radius = NotesMetrics.barRadius,
     this.padding = EdgeInsets.zero,
+    this.showEdge = false,
   });
 
   final Widget child;
   final double radius;
   final EdgeInsets padding;
+  final bool showEdge;
 
   @override
   Widget build(BuildContext context) {
-    return lg.GlassContainer(
-      shape: lg.LiquidRoundedSuperellipse(borderRadius: radius),
-      padding: padding,
-      child: child,
-    );
+    final shape = lg.LiquidRoundedSuperellipse(borderRadius: radius);
+    final glass = lg.GlassContainer(shape: shape, padding: padding, child: child);
+    return showEdge ? _lightChromeEdge(context, shape.toOutlinedBorder(), glass) : glass;
   }
 }
 
@@ -39,6 +39,7 @@ class GlassIconButton extends StatelessWidget {
     required this.onPressed,
     required this.label,
     this.filled = false,
+    this.showEdge = false,
     this.size = NotesMetrics.iconButton,
   });
 
@@ -50,10 +51,11 @@ class GlassIconButton extends StatelessWidget {
   final bool filled;
 
   final double size;
+  final bool showEdge;
 
   @override
   Widget build(BuildContext context) {
-    return lg.GlassIconButton(
+    final button = lg.GlassIconButton(
       icon: Icon(icon),
       iconSize: 22,
       size: size,
@@ -63,7 +65,19 @@ class GlassIconButton extends StatelessWidget {
       semanticLabel: label,
       style: filled ? lg.GlassButtonStyle.prominent : lg.GlassButtonStyle.filled,
     );
+    return showEdge ? _lightChromeEdge(context, const CircleBorder(), button) : button;
   }
+}
+
+Widget _lightChromeEdge(BuildContext context, OutlinedBorder shape, Widget child) {
+  if (lg.GlassTheme.brightnessOf(context) == Brightness.dark) return child;
+  return DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: ShapeDecoration(
+      shape: shape.copyWith(side: const BorderSide(color: Color(0x403C3C43), width: 0.7)),
+    ),
+    child: child,
+  );
 }
 
 /// Several actions in one glass capsule, like the iOS 27 trailing bar group.
@@ -134,6 +148,7 @@ class GlassTextButton extends StatelessWidget {
         height: NotesMetrics.iconButton,
         child: GlassSurface(
           radius: NotesMetrics.iconButton / 2,
+          showEdge: true,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Center(
             widthFactor: 1,

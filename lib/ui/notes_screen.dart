@@ -243,6 +243,7 @@ class _NotesScreenState extends State<NotesScreen> {
                 active: _selecting,
                 child: NotesPage(
                   titleInset: NotesMetrics.gutter,
+                  titleTopSpacing: 15,
                   scrollCacheExtent: const ScrollCacheExtent.pixels(120),
                   title: _selecting && picked.isNotEmpty ? '${picked.length} Selected' : _title,
                   subtitle: _subtitle(trashFolders, notes.length),
@@ -480,7 +481,7 @@ class _NotesScreenState extends State<NotesScreen> {
   ) {
     final appScope = AppScope.of(context);
     Widget trigger(BuildContext context, VoidCallback open) =>
-        GlassIconButton(icon: NotesIcons.more, label: 'More', onPressed: open);
+        GlassIconButton(icon: NotesIcons.more, label: 'More', showEdge: true, onPressed: open);
     if (scope case TrashScope(folder: final folder?)) {
       return ActionMenu<bool>(
         actions: const [
@@ -531,7 +532,6 @@ class _NotesScreenState extends State<NotesScreen> {
       );
     }
     return ActionMenu<_More>(
-      itemInset: 0,
       actions: [
         const MenuAction(_More.select, 'Select Notes', icon: CupertinoIcons.checkmark_circle),
         MenuAction(
@@ -680,7 +680,6 @@ class _SelectionBar extends StatelessWidget {
           ),
         ),
         ActionMenu<_BulkAction>(
-          itemInset: 0,
           alignment: lg.GlassMenuAlignment.center,
           actions: const [
             MenuAction(_BulkAction.export, 'Export', icon: NotesIcons.share),

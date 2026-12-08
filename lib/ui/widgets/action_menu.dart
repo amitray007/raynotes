@@ -19,7 +19,7 @@ class ActionMenu<T> extends StatefulWidget {
     this.alignment,
     this.border,
     this.surfaceColor,
-    this.itemInset = 8,
+    this.itemInset = 0,
   });
 
   final List<MenuAction<T>> actions;
@@ -42,6 +42,8 @@ class ActionMenu<T> extends StatefulWidget {
 
   /// Optional solid fill for menus that cover readable content.
   final Color? surfaceColor;
+
+  /// Extra space at the left and right edges of the menu rows.
   final double itemInset;
 
   @override
@@ -51,20 +53,43 @@ class ActionMenu<T> extends StatefulWidget {
 class _ActionMenuState<T> extends State<ActionMenu<T>> {
   static const _menuRadius = 30.0;
   static const _headerHeight = 77.0;
+  static const _platterInset = 8.0;
   final _controller = lg.GlassMenuController();
 
   @override
   Widget build(BuildContext context) {
+    final dark = lg.GlassTheme.brightnessOf(context) == Brightness.dark;
+    final fill = dark ? const Color(0xFF28282A) : const Color(0xFFFCFCFD);
+    final frosted = lg.GlassFrostedScope.maybeOf(context)?.overlays ?? false;
+    final separator = dark ? const Color(0x19FFFFFF) : const Color(0x11000000);
+    final inChromeGroup = context.findAncestorWidgetOfExactType<GlassButtonGroup>() != null;
+
     return lg.GlassMenu(
       autoAdjustToScreen: true,
       useRootOverlay: true,
       menuAlignment: widget.alignment,
+      // Cover the group's tighter corner so its rim can't show around the menu.
+      anchorOutset: inChromeGroup ? _platterInset : 0,
       menuBorderRadius: _menuRadius,
       itemInset: widget.itemInset,
-      itemBorderRadius: _menuRadius - widget.itemInset,
+      itemVerticalInset: _platterInset,
+      itemBorderRadius: _menuRadius - _platterInset,
+      rowSeparatorColor: separator,
       quality: overlayGlassQuality,
-      opaqueColor: opaqueOverlayColor(context) ?? widget.surfaceColor,
-      border: widget.border,
+      settings: lg.LiquidGlassSettings(
+        glassColor: fill.withValues(alpha: 0.96),
+        thickness: 12,
+        blur: 20,
+        lightIntensity: 0,
+        shadow: const [],
+      ),
+      opaqueColor:
+          opaqueOverlayColor(context) ??
+          widget.surfaceColor ??
+          (frosted ? fill.withValues(alpha: 0.99) : null),
+      border:
+          widget.border ??
+          BorderSide(color: dark ? const Color(0x38FFFFFF) : const Color(0x24000000), width: 0.7),
       morphSpeed: lg.MorphSpeed.fast,
       stretch: 0,
       interactionScale: 1,
@@ -72,8 +97,11 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       controller: _controller,
       onClose: widget.onClose,
       items: [
-        if (widget.header.isNotEmpty) ...[_headerRow(context), const lg.GlassMenuDivider()],
-        ..._items(widget.actions),
+        if (widget.header.isNotEmpty) ...[
+          _headerRow(context),
+          lg.GlassMenuDivider(height: 11, indent: 16, color: separator),
+        ],
+        ..._items(widget.actions, separator),
       ],
       triggerBuilder: (context, toggle) => widget.builder(context, () {
         widget.onOpen?.call();
@@ -126,19 +154,20 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
     );
   }
 
-  List<Widget> _items(List<MenuAction<T>> actions) => [
+  List<Widget> _items(List<MenuAction<T>> actions, Color separator) => [
     for (final action in actions) ...[
-      if (action.dividerBefore) const lg.GlassMenuDivider(),
+      if (action.dividerBefore) lg.GlassMenuDivider(height: 21, indent: 16, color: separator),
       lg.GlassMenuItem(
         title: action.label,
         subtitle: action.subtitle,
         height: action.subtitle == null ? 42 : 60,
         enablePressScale: false,
+        highlightInset: (_platterInset - widget.itemInset).clamp(0.0, _platterInset),
         icon: action.icon == null ? null : Icon(action.icon),
         isDestructive: action.destructive,
         trailing: action.checked ? const Icon(CupertinoIcons.checkmark_alt, size: 18) : null,
         semanticsSelected: action.checked ? true : null,
-        submenu: action.submenu == null ? null : _items(action.submenu!),
+        submenu: action.submenu == null ? null : _items(action.submenu!, separator),
         onTap: () => widget.onSelected(action.value),
       ),
     ],

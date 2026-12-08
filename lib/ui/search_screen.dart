@@ -152,6 +152,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       child: SizedBox(
                         height: NotesMetrics.barHeight,
                         child: GlassSurface(
+                          showEdge: true,
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           child: RepaintBoundary(
                             child: CupertinoSearchTextField(
@@ -173,6 +174,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     GlassIconButton(
                       icon: CupertinoIcons.xmark,
                       label: 'Close Search',
+                      showEdge: true,
                       size: NotesMetrics.barHeight,
                       onPressed: _close,
                     ),

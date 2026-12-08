@@ -7,7 +7,7 @@ import 'package:raynotes/ui/widgets/action_menu.dart';
 import 'package:raynotes/ui/widgets/dialogs.dart';
 
 void main() {
-  testWidgets('the highlight fills the row below a taller menu header', (tester) async {
+  testWidgets('full-width action rows keep their highlight inside the platter', (tester) async {
     String? selected;
     var pageBuilds = 0;
     await tester.pumpWidget(
@@ -51,20 +51,32 @@ void main() {
     final row = find.byWidgetPredicate(
       (widget) => widget is lg.GlassMenuItem && widget.title == 'Sort By',
     );
+    final lastRow = find.byWidgetPredicate(
+      (widget) => widget is lg.GlassMenuItem && widget.title == 'Settings',
+    );
     final fill = find.descendant(of: row, matching: find.byType(AnimatedContainer));
     final platter = find.byWidgetPredicate((widget) => widget is SizedBox && widget.width == 250);
-    final held = await tester.startGesture(tester.getCenter(find.text('Sort By')));
+    final rowBounds = tester.getRect(row);
+    final platterBounds = tester.getRect(platter.first);
+    final lastBounds = tester.getRect(lastRow);
+    final held = await tester.startGesture(Offset(rowBounds.left + 2, rowBounds.center.dy));
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pump();
 
-    final decoration = tester.widget<AnimatedContainer>(fill).decoration! as BoxDecoration;
-    final rowBounds = tester.getRect(row);
-    final platterBounds = tester.getRect(platter.first);
+    final decoration = tester.widget<AnimatedContainer>(fill).decoration! as ShapeDecoration;
+    final highlight = find.descendant(of: fill, matching: find.byType(DecoratedBox));
+    final highlightBounds = tester.getRect(highlight);
     expect(decoration.color, const Color(0x14000000));
-    expect(decoration.borderRadius, BorderRadius.circular(22));
-    expect(tester.getRect(fill), rowBounds);
-    expect(rowBounds.left - platterBounds.left, closeTo(8, 0.01));
-    expect(platterBounds.right - rowBounds.right, closeTo(8, 0.01));
+    expect(
+      decoration.shape,
+      const RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(22))),
+    );
+    expect(rowBounds.left, closeTo(platterBounds.left, 0.01));
+    expect(rowBounds.right, closeTo(platterBounds.right, 0.01));
+    expect(highlightBounds.left - rowBounds.left, closeTo(8, 0.01));
+    expect(rowBounds.right - highlightBounds.right, closeTo(8, 0.01));
+    expect(lastBounds.top, closeTo(rowBounds.bottom, 0.01));
+    expect(platterBounds.bottom - lastBounds.bottom, closeTo(8, 0.01));
 
     await held.up();
     await tester.pumpAndSettle();

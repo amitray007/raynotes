@@ -102,6 +102,8 @@ class _GlassContextMenuActionState extends State<GlassContextMenuAction>
   Widget build(BuildContext context) {
     final theme = CupertinoTheme.of(context);
     final isDark = GlassTheme.brightnessOf(context) == Brightness.dark;
+    final platter =
+        context.dependOnInheritedWidgetOfExactType<_ContextActionHighlight>();
 
     final baseTextColor = widget.isDestructive
         ? CupertinoColors.destructiveRed
@@ -127,7 +129,9 @@ class _GlassContextMenuActionState extends State<GlassContextMenuAction>
         child: ListenableBuilder(
           listenable: pressedAndFocused,
           builder: (context, _) {
-            final bool showHighlight = isPressed.value || isFocused.value;
+            final bool showHighlight = isPressed.value ||
+                isFocused.value ||
+                (platter?.gliding ?? false);
 
             final highlightColor = widget.isDestructive
                 ? CupertinoColors.destructiveRed.withValues(alpha: 0.14)
@@ -141,7 +145,12 @@ class _GlassContextMenuActionState extends State<GlassContextMenuAction>
               curve: Curves.easeOutCubic,
               height: widget.height,
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              color: showHighlight ? highlightColor : const Color(0x00000000),
+              margin: EdgeInsets.symmetric(
+                  horizontal: platter == null ? 0 : _kPlatterInset),
+              decoration: BoxDecoration(
+                color: showHighlight ? highlightColor : const Color(0x00000000),
+                borderRadius: platter?.radius,
+              ),
               child: Row(
                 children: [
                   if (widget.isSelected) ...[
@@ -561,6 +570,21 @@ const double _kLiftScale = 1.038;
 
 /// Vertical inset above/below the action rows inside the platter.
 const double _kPlatterInset = 8.0;
+
+class _ContextActionHighlight extends InheritedWidget {
+  const _ContextActionHighlight({
+    required this.radius,
+    required this.gliding,
+    required super.child,
+  });
+
+  final BorderRadius radius;
+  final bool gliding;
+
+  @override
+  bool updateShouldNotify(_ContextActionHighlight oldWidget) =>
+      radius != oldWidget.radius || gliding != oldWidget.gliding;
+}
 
 /// Duration of the open spring settle window in milliseconds.
 const double _kOpenSpringDurationMs = 450.0;
@@ -1079,28 +1103,30 @@ class _GlassContextMenuRouteStaticState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (int i = 0; i < widget.actions.length; i++)
-                Padding(
+                KeyedSubtree(
                   key: isMeasurement ? null : _actionKeys[i],
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: _kPlatterInset),
-                  child: ClipRRect(
-                    borderRadius: highlightRadius,
-                    child: ColoredBox(
-                      color: !isMeasurement && _hoveredIndex == i
-                          ? (widget.actions[i] is GlassContextMenuAction &&
-                                  (widget.actions[i]
-                                          as GlassContextMenuAction)
-                                      .isDestructive
-                              ? CupertinoColors.destructiveRed
-                                  .withValues(alpha: 0.16)
-                              : (isDark
-                                      ? CupertinoColors.white
-                                      : CupertinoColors.black)
-                                  .withValues(alpha: isDark ? 0.12 : 0.08))
-                          : const Color(0x00000000),
-                      child: widget.actions[i],
-                    ),
-                  ),
+                  child: widget.actions[i] is GlassContextMenuAction
+                      ? _ContextActionHighlight(
+                          radius: highlightRadius,
+                          gliding: !isMeasurement && _hoveredIndex == i,
+                          child: widget.actions[i],
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: _kPlatterInset),
+                          child: ClipRRect(
+                            borderRadius: highlightRadius,
+                            child: ColoredBox(
+                              color: !isMeasurement && _hoveredIndex == i
+                                  ? (isDark
+                                          ? CupertinoColors.white
+                                          : CupertinoColors.black)
+                                      .withValues(alpha: isDark ? 0.12 : 0.08)
+                                  : const Color(0x00000000),
+                              child: widget.actions[i],
+                            ),
+                          ),
+                        ),
                 ),
             ],
           ),

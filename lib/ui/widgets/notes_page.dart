@@ -20,6 +20,7 @@ class NotesPage extends StatefulWidget {
     this.showBack = true,
     this.scrollCacheExtent,
     this.titleInset = NotesMetrics.gutter + 4,
+    this.titleTopSpacing = 8,
   });
 
   final String title;
@@ -31,6 +32,7 @@ class NotesPage extends StatefulWidget {
   final bool showBack;
   final ScrollCacheExtent? scrollCacheExtent;
   final double titleInset;
+  final double titleTopSpacing;
 
   @override
   State<NotesPage> createState() => _NotesPageState();
@@ -70,6 +72,7 @@ class _NotesPageState extends State<NotesPage> {
             ? GlassIconButton(
                 icon: NotesIcons.back,
                 label: 'Back',
+                showEdge: true,
                 onPressed: () => Navigator.of(context).maybePop(),
               )
             : null);
@@ -87,7 +90,9 @@ class _NotesPageState extends State<NotesPage> {
               physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
               slivers: [
                 SliverToBoxAdapter(
-                  child: SizedBox(height: padding.top + barTop + NotesMetrics.iconButton + 8),
+                  child: SizedBox(
+                    height: padding.top + barTop + NotesMetrics.iconButton + widget.titleTopSpacing,
+                  ),
                 ),
                 SliverToBoxAdapter(
                   child: _LargeTitle(

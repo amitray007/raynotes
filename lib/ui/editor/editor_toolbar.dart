@@ -419,6 +419,7 @@ class IdleToolbar extends StatelessWidget {
           const Spacer(),
           GlassIconButton(
             icon: NotesIcons.compose,
+            showEdge: true,
             label: 'New Note',
             size: NotesMetrics.barHeight,
             onPressed: onCompose,

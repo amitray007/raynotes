@@ -134,6 +134,9 @@ class GlassMenu extends StatefulWidget {
   /// The alignment of the menu relative to the trigger.
   final GlassMenuAlignment? menuAlignment;
 
+  /// Extra overlap along the anchor edge, before screen bounds are applied.
+  final double anchorOutset;
+
   /// Whether to automatically adjust the menu position to keep it on screen.
   final bool autoAdjustToScreen;
 
@@ -152,6 +155,12 @@ class GlassMenu extends StatefulWidget {
 
   /// Space between the menu edge and its first, last, left and right rows.
   final double itemInset;
+
+  /// Vertical inset override, leaving [itemInset] for the sides.
+  final double? itemVerticalInset;
+
+  /// Draws inset hairlines between adjacent action rows without adding space.
+  final Color? rowSeparatorColor;
 
   /// Custom glass settings for the menu container.
   final LiquidGlassSettings? settings;
@@ -372,11 +381,14 @@ class GlassMenu extends StatefulWidget {
     this.triggerBuilder,
     required this.items,
     this.menuAlignment,
+    this.anchorOutset = 0,
     this.autoAdjustToScreen = false,
     this.menuWidth = 250,
     this.menuBorderRadius = 32.0,
     this.itemBorderRadius = 24.0,
     this.itemInset = 12.0,
+    this.itemVerticalInset,
+    this.rowSeparatorColor,
     this.settings,
     this.quality,
     this.stretch = 0.5,
@@ -410,7 +422,9 @@ class GlassMenu extends StatefulWidget {
     this.menuSemanticLabel,
     this.onLevelChanged,
     this.useRootOverlay = false,
-  })  : assert(itemInset >= 0),
+  })  : assert(anchorOutset >= 0),
+        assert(itemInset >= 0),
+        assert(itemVerticalInset == null || itemVerticalInset >= 0),
         assert(maxStackHeight == null || maxStackHeight > 0),
         assert(trigger != null || triggerBuilder != null,
             'Either trigger or triggerBuilder must be provided');

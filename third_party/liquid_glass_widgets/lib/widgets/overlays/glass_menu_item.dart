@@ -24,6 +24,7 @@ class GlassMenuItem extends StatefulWidget {
     this.isSelected = false,
     this.selectionColor,
     this.highlightRadius = 24,
+    this.highlightInset = 0,
     this.semanticsSelected,
     this.enabled = true,
     this.titleStyle,
@@ -83,6 +84,9 @@ class GlassMenuItem extends StatefulWidget {
 
   /// Corner radius of the row's highlight and focus shape.
   final double highlightRadius;
+
+  /// Horizontal inset of the painted highlight, independent of the hit area.
+  final double highlightInset;
 
   /// Whether this row is the menu's current choice, for assistive
   /// technologies only; it does not change how the row is drawn.
@@ -344,7 +348,9 @@ class _GlassMenuItemState extends State<GlassMenuItem>
         ? const Color(0x1AFFFFFF)
         : const Color(0x0D000000);
 
-    final highlightShape = BorderRadius.circular(widget.highlightRadius);
+    final highlightShape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.circular(widget.highlightRadius),
+    );
 
     // Dynamic background for hover/press states
     final content = ListenableBuilder(
@@ -382,10 +388,11 @@ class _GlassMenuItemState extends State<GlassMenuItem>
                       milliseconds: 150), // Smooth fade out on release
               curve: Curves.easeOutCubic,
               constraints: BoxConstraints(minHeight: widget.height),
+              margin: EdgeInsets.symmetric(horizontal: widget.highlightInset),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: backgroundColor,
-                borderRadius: highlightShape,
+                shape: highlightShape,
               ),
               child: _maybeDimDisabled(
                 enabled: widget.enabled,
@@ -496,7 +503,7 @@ class _GlassMenuItemState extends State<GlassMenuItem>
       semanticOnTap: widget.enabled ? widget.onTap : null,
       // A non-null checked state reads as a radio in place of the button.
       checked: widget.semanticsChecked,
-      shape: RoundedRectangleBorder(borderRadius: highlightShape),
+      shape: highlightShape,
       child: GestureDetector(
         onTapDown: widget.enabled ? (_) => isPressed.value = true : null,
         onTapUp: widget.enabled ? (_) => isPressed.value = false : null,

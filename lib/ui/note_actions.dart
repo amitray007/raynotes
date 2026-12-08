@@ -160,53 +160,68 @@ List<Widget> noteMenuActions(BuildContext context, Note note) => [
 typedef _IconAction = ({IconData icon, String label, VoidCallback onTap});
 
 /// Icon buttons with captions side by side in a context menu. Delete shows red.
-class _IconActionRow extends StatelessWidget {
+class _IconActionRow extends StatelessWidget implements PreferredSizeWidget {
   const _IconActionRow({required this.items});
 
   final List<_IconAction> items;
+
+  static const _tileHeight = 77.0;
+  static const _separatorHeight = 8.0;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(_tileHeight + _separatorHeight);
 
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     return Material(
       type: MaterialType.transparency,
-      child: SizedBox(
-        height: 64,
-        child: Row(
-          children: [
-            for (final item in items)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  label: item.label,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      Navigator.of(context, rootNavigator: true).pop();
-                      item.onTap();
-                    },
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          item.icon,
-                          size: 22,
-                          color: item.label == 'Delete' ? colors.destructive : colors.label,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: _tileHeight,
+            child: Row(
+              children: [
+                for (final item in items)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      label: item.label,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          Navigator.of(context, rootNavigator: true).pop();
+                          item.onTap();
+                        },
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              item.icon,
+                              size: 22,
+                              color: item.label == 'Delete' ? colors.destructive : colors.label,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              item.label,
+                              style: NotesText.caption.copyWith(
+                                color: item.label == 'Delete' ? colors.destructive : colors.label,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          item.label,
-                          style: NotesText.caption.copyWith(
-                            color: item.label == 'Delete' ? colors.destructive : colors.label,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-          ],
-        ),
+              ],
+            ),
+          ),
+          lg.GlassMenuDivider(
+            height: _separatorHeight,
+            color: colors.label.withValues(alpha: 0.08),
+          ),
+        ],
       ),
     );
   }

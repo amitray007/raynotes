@@ -28,6 +28,7 @@ class SearchComposeBar extends StatelessWidget {
               child: SizedBox(
                 height: NotesMetrics.barHeight,
                 child: GlassSurface(
+                  showEdge: true,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Row(
                     children: [
@@ -47,6 +48,7 @@ class SearchComposeBar extends StatelessWidget {
             icon: NotesIcons.compose,
             label: 'New Note',
             size: NotesMetrics.barHeight,
+            showEdge: true,
             onPressed: onCompose,
           ),
         ],

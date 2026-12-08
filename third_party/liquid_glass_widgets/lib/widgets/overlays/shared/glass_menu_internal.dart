@@ -896,8 +896,12 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
   /// Offsets that keep a menu of [menuHeight] inside the screen's safe area
   /// (only when [GlassMenu.autoAdjustToScreen] is set), for the trigger
   /// geometry and alignment captured by the last [_openMenu].
+  double get _anchorVerticalOutset => _morphAlignment.y * widget.anchorOutset;
+
   Offset _computeClampOffsets(double menuHeight) {
-    if (!widget.autoAdjustToScreen || _triggerSize == null) return Offset.zero;
+    if (_triggerSize == null) return Offset.zero;
+    final outset = _anchorVerticalOutset;
+    if (!widget.autoAdjustToScreen) return Offset(0, outset);
     final position = _triggerGlobalPosition;
     final screenSize = _viewportSize();
     final screenWidth = screenSize?.width ?? double.infinity;
@@ -931,7 +935,8 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         position.dy + (1 + _morphAlignment.y) * _triggerSize!.height / 2;
     final double menuLeft =
         targetX - (1 + _morphAlignment.x) * widget.menuWidth / 2;
-    final double menuTop = targetY - (1 + _morphAlignment.y) * menuHeight / 2;
+    final double menuTop =
+        targetY - (1 + _morphAlignment.y) * menuHeight / 2 + outset;
 
     double hOffset = 0.0;
     double vOffset = 0.0;
@@ -951,7 +956,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         menuTop + menuHeight > screenHeight - safeBottom) {
       vOffset = (screenHeight - safeBottom) - (menuTop + menuHeight);
     }
-    return Offset(hOffset, vOffset);
+    return Offset(hOffset, vOffset + outset);
   }
 
   // ─── Layered submenus ──────────────────────────────────────────────────────
@@ -1180,7 +1185,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         (level.sourceRowTop + level.sourceRowHeight / 2) * _kRecedeScale;
     final headerHeight = _getScaledItemHeight(level.list.first, context);
     var height = _visibleListHeight(level.list);
-    var top = rowCentreY - widget.itemInset - headerHeight / 2;
+    var top = rowCentreY - _verticalItemInset - headerHeight / 2;
     final root = _restingBodyOverlayRect();
     final budget = _maximumStackHeight;
     if (_growsDown) {
@@ -1227,9 +1232,9 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         levelIndex == 0 ? _restingBodyOverlayRect() : _cardRect(levelIndex - 1);
     final source = Rect.fromLTWH(
       parentRect.left,
-      parentRect.top + level.sourceRowTop - widget.itemInset,
+      parentRect.top + level.sourceRowTop - _verticalItemInset,
       parentRect.width,
-      level.sourceRowHeight + 2 * widget.itemInset,
+      level.sourceRowHeight + 2 * _verticalItemInset,
     );
     return Rect.lerp(source, target, _recedeT)!;
   }
@@ -1341,36 +1346,34 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     if (opaqueColor == null && !hasBorder) return glass(child);
     final outline = shape.toOutlinedBorder();
     final radius = shape.toBorderRadius() ?? BorderRadius.zero;
-    final Widget surface = opaqueColor == null
+    final panel = opaqueColor == null
         ? glass(child)
         : SizedBox(
             width: width,
             height: height,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF000000).withValues(alpha: 0.12 * surfaceOpacity),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: opaqueColor.withValues(alpha: surfaceOpacity * opaqueColor.a),
-                      shape: outline,
-                    ),
-                  ),
-                ),
-                ClipRRect(borderRadius: radius, child: child),
-              ],
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: opaqueColor.withValues(
+                    alpha: surfaceOpacity * opaqueColor.a),
+                shape: outline,
+              ),
+              child: ClipRRect(borderRadius: radius, child: child),
             ),
           );
+    final surface = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF000000)
+                .withValues(alpha: 0.14 * surfaceOpacity),
+            blurRadius: 18,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: panel,
+    );
     if (!hasBorder) return surface;
     return Stack(
       children: [
@@ -1381,7 +1384,8 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
               decoration: ShapeDecoration(
                 shape: outline.copyWith(
                   side: border.copyWith(
-                    color: border.color.withValues(alpha: border.color.a * surfaceOpacity),
+                    color: border.color
+                        .withValues(alpha: border.color.a * surfaceOpacity),
                   ),
                 ),
               ),
@@ -1436,20 +1440,24 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     return y > card.top && y < card.bottom;
   }
 
+  double get _verticalItemInset => widget.itemVerticalInset ?? widget.itemInset;
+
+  double get _rowGap => widget.rowSeparatorColor == null ? 2.0 : 0.0;
+
   /// Vertical offset of row [index] from its list's top (body padding included).
   double _listRowTop(int index, List<Widget> list) {
-    var offset = widget.itemInset;
+    var offset = _verticalItemInset;
     for (var i = 0; i < index && i < list.length; i++) {
-      offset += _getScaledItemHeight(list[i], context) + _kRowGap;
+      offset += _getScaledItemHeight(list[i], context) + _rowGap;
     }
     return offset;
   }
 
   double _listHeight(List<Widget> list) {
-    var height = 2.0 * widget.itemInset;
+    var height = 2.0 * _verticalItemInset;
     for (var i = 0; i < list.length; i++) {
       height += _getScaledItemHeight(list[i], context);
-      if (i < list.length - 1) height += _kRowGap;
+      if (i < list.length - 1) height += _rowGap;
     }
     return height;
   }
@@ -1486,12 +1494,13 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
   /// owner asked for screen clamping at all.
   void _reclampStack() {
     final depth = _submenuStack.length - (_levelMorphPopping ? 1 : 0);
-    var to = Offset.zero;
+    final outset = _anchorVerticalOutset;
+    var to = Offset(0, outset);
     if (widget.autoAdjustToScreen) {
       // Clamp the union without changing the root's anchor equation.
       final origin = _triggerGlobalPosition - _triggerOverlayPosition;
       final bounds = _boundsAtDepth(depth)
-          .shift(origin - Offset(_horizontalOffset, _verticalOffset));
+          .shift(origin + Offset(-_horizontalOffset, outset - _verticalOffset));
       final mqSize = _viewportSize() ?? MediaQuery.sizeOf(context);
       final padding = _viewportPadding() + widget.menuPadding;
       double fit(double lo, double hi, double min, double max) =>
@@ -1499,8 +1508,9 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
       to = Offset(
         fit(bounds.left, bounds.right, padding.left,
             mqSize.width - padding.right),
-        fit(bounds.top, bounds.bottom, padding.top,
-            mqSize.height - padding.bottom),
+        outset +
+            fit(bounds.top, bounds.bottom, padding.top,
+                mqSize.height - padding.bottom),
       );
     }
     _contentMorphFromHOffset = _horizontalOffset;
@@ -2289,17 +2299,8 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     // the height budget, triggering unwanted scrolling (GitHub issue).
     final screenSize = _viewportSize();
 
-    // Sum all menu item heights, scaled by text scaler
-    final itemHeights = widget.items.fold<double>(
-      0.0,
-      (sum, item) => sum + _getScaledItemHeight(item, context),
-    );
-
-    // Add vertical padding (12px top + 12px bottom = 24px total)
-    // plus vertical gaps between items (2px each)
-    final gaps = (widget.items.length - 1) * 2.0;
     final naturalHeight =
-        math.min(itemHeights + 24.0 + gaps, _maximumStackHeight);
+        math.min(_listHeight(widget.items), _maximumStackHeight);
 
     if (widget.autoAdjustToScreen) {
       if (screenSize != null) {
@@ -2574,12 +2575,12 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: widget.itemInset),
+          SizedBox(height: _verticalItemInset),
           for (var i = 0; i < resolvedItems.length; i++) ...[
             resolvedItems[i],
-            if (i < resolvedItems.length - 1) const SizedBox(height: _kRowGap),
+            if (i < resolvedItems.length - 1) _rowDivider(items, i),
           ],
-          SizedBox(height: widget.itemInset),
+          SizedBox(height: _verticalItemInset),
         ],
       );
       if (itemOpacity < 0.999) {
@@ -2590,7 +2591,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: widget.itemInset),
+          SizedBox(height: _verticalItemInset),
           for (var i = 0; i < resolvedItems.length; i++) ...[
             if (_isCoveredRow(coveredDepth, i, items))
               Opacity(
@@ -2604,9 +2605,9 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
               )
             else
               resolvedItems[i],
-            if (i < resolvedItems.length - 1) const SizedBox(height: _kRowGap),
+            if (i < resolvedItems.length - 1) _rowDivider(items, i),
           ],
-          SizedBox(height: widget.itemInset),
+          SizedBox(height: _verticalItemInset),
         ],
       );
     }
@@ -2733,6 +2734,25 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     );
   }
 
+  Widget _rowDivider(List<Widget> items, int index) {
+    final color = widget.rowSeparatorColor;
+    if (color == null) return const SizedBox(height: 2);
+    if (items[index] is! GlassMenuItem || items[index + 1] is! GlassMenuItem) {
+      return const SizedBox.shrink();
+    }
+    return SizedBox(
+      height: 0,
+      child: OverflowBox(
+        minHeight: 0.5,
+        maxHeight: 0.5,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ColoredBox(color: color),
+        ),
+      ),
+    );
+  }
+
   List<Widget> _buildWrappedItems() {
     return _cachedWrappedItems ??= _items.asMap().entries.map((entry) {
       final item = entry.value;
@@ -2772,6 +2792,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
               isSelected: isSelected,
               selectionColor: selectionColor,
               highlightRadius: widget.itemBorderRadius,
+              highlightInset: item.highlightInset,
               isPressed: isPressed,
               semanticsSelected: item.semanticsSelected,
               onTap: () {
@@ -2873,21 +2894,20 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
 
     if (!isWithinActiveZone) return null;
 
-    double currentOffset = widget.itemInset;
+    double currentOffset = _verticalItemInset;
     for (int i = 0; i < _items.length; i++) {
       final item = _items[i];
       final itemHeight = _getScaledItemHeight(item, context);
 
-      // Rows own half of each 2 px gap on either side, so the hit zones are
-      // contiguous: a release between two rows activates the nearer row
-      // instead of silently doing nothing.
-      if (y >= currentOffset - 1.0 && y < currentOffset + itemHeight + 1.0) {
+      final halfGap = _rowGap / 2;
+      if (y >= currentOffset - halfGap &&
+          y < currentOffset + itemHeight + halfGap) {
         if (item is GlassMenuItem && item.enabled) {
           return i;
         }
         break;
       }
-      currentOffset += itemHeight + 2.0; // height + 2px gap
+      currentOffset += itemHeight + _rowGap;
     }
     return null;
   }
@@ -2955,7 +2975,6 @@ class _SelectionItemWrapper extends StatelessWidget {
 
 const Duration _kSubmenuMorphDuration = Duration(milliseconds: 320);
 const Curve _kSubmenuMorphCurve = Curves.easeOutCubic;
-const double _kRowGap = 2.0;
 
 /// How late (seconds) the drawn trigger capsule trails the close width spring.
 const double _kCloseCapsuleDelay = 0.05;

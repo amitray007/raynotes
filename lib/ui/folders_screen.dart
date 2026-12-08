@@ -78,6 +78,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
               GlassIconButton(
                 icon: NotesIcons.newFolder,
                 label: 'New Folder',
+                showEdge: true,
                 onPressed: () => openFolderEditor(context),
               ),
               const SizedBox(width: 12),
