@@ -50,28 +50,35 @@ void main() {
     expect(await backups.list(), hasLength(3));
   });
 
-  test('scheduled backup reports a device-only draft without advancing the archive', () async {
-    FlutterSecureStorage.setMockInitialValues({});
-    final locker = NoteLocker(iterations: 1);
-    addTearDown(locker.dispose);
-    await backups.backupNow(first);
-    final note = await store.createNote();
-    await locker.quarantineDraft(store, note, noteDocumentFromLines(['Draft']), null);
-    await expectLater(
-      backups.backupIfDue(BackupSchedule.daily, first.add(const Duration(days: 1))),
-      throwsA(
-        isA<FormatException>().having((e) => e.message, 'message', contains('device-only drafts')),
-      ),
-    );
-    expect((await backups.list()).single.createdAt.toUtc(), first);
-  });
+  test(
+    'manual and scheduled backups report omitted device-only drafts and save the archive',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final locker = NoteLocker(iterations: 1);
+      addTearDown(locker.dispose);
+      await backups.backupNow(first);
+      final note = await store.createNote();
+      await locker.quarantineDraft(store, note, noteDocumentFromLines(['Draft']), null);
+      final manual = await backups.backupNow(first.add(const Duration(hours: 1)));
+      expect(manual.omittedDrafts, 1);
+      final scheduled = await backups.backupIfDue(
+        BackupSchedule.daily,
+        first.add(const Duration(hours: 25)),
+      );
+      expect(scheduled?.omittedDrafts, 1);
+      expect(backups.lastOmittedDrafts, 1);
+      expect(jsonDecode(await backups.read(scheduled!))['recoveries'], isEmpty);
+      expect((await backups.list()).first.createdAt.toUtc(), first.add(const Duration(hours: 25)));
+      expect(await store.lockRecoveries(), hasLength(1));
+    },
+  );
 
   test('scheduled archives keep quarantined ciphertext for recovery after reinstall', () async {
     final locker = NoteLocker(iterations: 1);
     addTearDown(locker.dispose);
     await locker.configurePassword(store, 'notes');
     final note = await store.createNote(document: noteDocumentFromLines(['Private', 'Only copy']));
-    final locked = (await locker.lockNote(store, note))!.note;
+    await locker.lockNote(store, note);
     final rejected = (await store.pendingChanges()).singleWhere((r) => r.key.id == note.id);
     await store.applyRemote([], rejectedLocks: [rejected]);
     final archive = (await backups.backupIfDue(BackupSchedule.daily, first))!;
@@ -80,9 +87,16 @@ void main() {
     final db = await newDatabaseFactoryMemory().openDatabase('after-reinstall');
     addTearDown(db.close);
     final restored = await NotesStore.open(db);
-    await restoreBackup(restored, text);
+    await locker.configurePassword(restored, 'new notes password');
+    await restoreBackup(
+      restored,
+      text,
+      locker: locker,
+      requestBackupPassword: (_) async => 'notes',
+    );
     expect(await restored.allNotes(), isEmpty);
-    expect((await restored.lockRecoveries()).single.note.lock, locked.lock);
+    final recovery = (await restored.lockRecoveries()).single;
+    expect(await locker.recoverLockedNote(restored, recovery, null), isTrue);
   });
 
   test('keeps the five newest archives and coalesces overlapping requests', () async {

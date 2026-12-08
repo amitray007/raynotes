@@ -2,11 +2,13 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:raynotes/app.dart';
 import 'package:raynotes/data/app_passcode.dart';
 import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_lock.dart';
+import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/sync/sync_engine.dart';
@@ -183,6 +185,31 @@ void main() {
     checkFields();
   });
 
+  testWidgets('a transferred device-only draft can be discarded without a password', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    await tester.runAsync(() async {
+      final note = await store.createNote(document: noteDocumentFromLines(['Old phone']));
+      await locker.quarantineDraft(store, note, noteDocumentFromLines(['Draft']), null);
+    });
+    FlutterSecureStorage.setMockInitialValues({});
+    await open(tester, const NoteLockSettings());
+    await tester.tap(find.text('Recover Locked Notes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Old phone'));
+    await tester.pumpAndSettle();
+    expect(find.text('This draft can only open on the device where you wrote it.'), findsOneWidget);
+    expect(find.text('Recover Draft'), findsNothing);
+    await tester.tap(find.text('Discard Draft'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard Draft?'), findsOneWidget);
+    await tester.tap(find.text('Discard Draft'));
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(store.lockRecoveries), isEmpty);
+  });
+
   testWidgets('a device with a screen lock uses its credential', (tester) async {
     bool approve = false;
     await open(
@@ -207,7 +234,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   });
 
-  testWidgets('passcode covers notes on startup and after returning', (tester) async {
+  testWidgets('passcode covers notes on startup and after returning with the same v1 verifier', (
+    tester,
+  ) async {
     const android = MethodChannel('raynotes/android');
     final protected = <bool>[];
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -239,7 +268,7 @@ void main() {
     expect(find.text('All Notes'), findsNothing);
     await unlock('012345');
     expect(find.text('All Notes'), findsOneWidget);
-    expect((await tester.runAsync(store.appLockCredential))!.passcodeHash, startsWith('v2:'));
+    expect((await tester.runAsync(store.appLockCredential))!.passcodeHash, hash);
     await tester.ensureVisible(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Settings'));

@@ -30,8 +30,11 @@ export interface IndexEntry {
 /** What the sync rules need from storage. */
 export interface RecordStore {
   prepareWrite?(): Promise<void>;
+  verifyRead?(): Promise<void>;
   get(key: string): Promise<StoredRecord | null>;
   put(record: StoredRecord, existing: StoredRecord | null): Promise<void>;
+  /** Publishes a fully validated legacy batch at one commit point. */
+  putBatch(writes: Iterable<{ record: StoredRecord; existing: StoredRecord | null }>): Promise<void>;
   /** Every stored record's key and revision, without bodies. */
   index(): Promise<IndexEntry[]>;
 }
@@ -68,6 +71,7 @@ export const CLOCK_SKEW_MS = 10_000;
 
 export class BadRequest extends Error {}
 export class WriteConflict extends Error {}
+export class LegacyLockConflict extends Error {}
 
 export class RotationConflict extends Error {
   constructor() {
@@ -89,13 +93,23 @@ export async function push(
   store: RecordStore,
   records: SyncRecord[],
   now: () => number,
+  { legacy = false } = {},
 ): Promise<PushResponse> {
   const accepted: PushResponse['accepted'] = [];
   const newer: SyncRecord[] = [];
   const rejectedLocks: string[] = [];
   const rejectedPlaintext: string[] = [];
   const base = now() * REV_SCALE;
-  let checkRaw = await store.get(PASSWORD_CHECK_KEY);
+  // Validate legacy batches before performing any writes. The v1 client
+  // cannot acknowledge part of a batch when it receives a lock conflict.
+  const writes = new Map<string, { record: StoredRecord; existing: StoredRecord | null }>();
+  const get = async (key: string) => writes.get(key)?.record ?? await store.get(key);
+  const put = async (record: StoredRecord, existing: StoredRecord | null) => {
+    if (!legacy) return store.put(record, existing);
+    const prior = writes.get(record.key);
+    writes.set(record.key, { record, existing: prior ? prior.existing : existing });
+  };
+  let checkRaw = await get(PASSWORD_CHECK_KEY);
   let check = visibleRecord(checkRaw, null);
   // An older client cannot bind an envelope to the check it used. If this
   // request tried to replace the check, reject its unbound notes too.
@@ -106,7 +120,7 @@ export async function push(
   ];
   for (const [index, submitted] of ordered.entries()) {
     const isCheck = submitted.key === PASSWORD_CHECK_KEY;
-    const raw = isCheck ? checkRaw : await store.get(submitted.key);
+    const raw = isCheck ? checkRaw : await get(submitted.key);
     const existing = visibleRecord(raw, check);
     const priorLock = existing?.data.lock;
     const purging = submitted.data.purged === true && submitted.key.startsWith('note/');
@@ -122,7 +136,7 @@ export async function push(
     if (record && check && !('previousRevision' in check.data) &&
         isObject(record.data.lock) && record.data.lock.passwordRevision === passwordSalt(check)) {
       const versioned = { ...check, data: { ...check.data, previousRevision: null } };
-      await store.put(versioned, check);
+      await put(versioned, checkRaw);
       checkRaw = check = versioned;
     }
     if (!record || (isCheck && check && passwordSalt(submitted) !== passwordSalt(check))) {
@@ -138,7 +152,7 @@ export async function push(
     if (existing?.updatedAt === record.updatedAt &&
         JSON.stringify(existing.data) === JSON.stringify(publicRecord(record).data)) {
       if (isCommitted(raw?.staged?.attempt, check)) {
-        await store.put({ ...publicRecord(existing), rev: existing.rev }, raw);
+        await put({ ...publicRecord(existing), rev: existing.rev }, raw);
       }
       accepted.push({ key: record.key, updatedAt: record.updatedAt });
       continue;
@@ -154,10 +168,14 @@ export async function push(
     }
     const rev = Math.max(base + index, (existing?.rev ?? 0) + 1);
     const stored = { ...publicRecord(record), rev };
-    await store.put(stored, raw);
+    await put(stored, raw);
     if (isCheck) checkRaw = check = stored;
     accepted.push({ key: record.key, updatedAt: record.updatedAt });
   }
+  if (legacy && (rejectedLocks.length || rejectedPlaintext.length)) {
+    throw new LegacyLockConflict('Update Raynotes to sync these Note Lock changes.');
+  }
+  if (writes.size) await store.putBatch(writes.values());
   return {
     accepted, newer,
     ...(rejectedLocks.length ? { rejectedLocks } : {}),
@@ -281,6 +299,7 @@ export async function pull(
   if (visibleRecord(await store.get(PASSWORD_CHECK_KEY), null)?.rev !== check?.rev) {
     throw new WriteConflict();
   }
+  await store.verifyRead?.();
   return {
     protocolVersion: PROTOCOL_VERSION,
     ...(includePasswordCheck && check ? { passwordCheck: publicRecord(check) } : {}),

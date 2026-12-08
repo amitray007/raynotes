@@ -1,6 +1,6 @@
 import { R2RecordStore } from './r2_store';
 import { rotate } from './rotation';
-import { BadRequest, parsePush, PROTOCOL_VERSION, pull, push, RotationConflict, WriteConflict, type RecordStore } from './sync';
+import { BadRequest, LegacyLockConflict, parsePush, PROTOCOL_VERSION, pull, push, RotationConflict, WriteConflict, type RecordStore } from './sync';
 
 export interface Env {
   NOTES: R2Bucket;
@@ -89,15 +89,14 @@ export async function handle(request: Request, env: Env, store: RecordStore): Pr
         await rotate(store, body, Date.now);
         return json({ ok: true }, 200, cors);
       }
-      const result = await push(store, parsePush(body), Date.now);
-      if (url.pathname === '/v1/push' && (result.rejectedPlaintext || result.rejectedLocks)) {
-        return json({ error: 'Update Raynotes to sync these Note Lock changes.' }, 409, cors);
-      }
+      const result = await push(store, parsePush(body), Date.now, {
+        legacy: url.pathname === '/v1/push',
+      });
       return json(result, 200, cors);
     }
     return json({ error: 'not found' }, 404, cors);
   } catch (error) {
-    if (error instanceof RotationConflict) return json({ error: error.message }, 409, cors);
+    if (error instanceof RotationConflict || error instanceof LegacyLockConflict) return json({ error: error.message }, 409, cors);
     if (error instanceof BadRequest) return json({ error: error.message }, 400, cors);
     if (error instanceof WriteConflict) return retryPush(request, env);
     throw error;

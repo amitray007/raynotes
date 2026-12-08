@@ -2,6 +2,7 @@ package com.amitray007.raynotes
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -65,6 +66,24 @@ class MainActivity : FlutterFragmentActivity() {
                         if (call.arguments == true) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                         result.success(null)
+                    }
+                    "commitDraftKey" -> reader.execute {
+                        // flutter_secure_storage 10.3.4 uses apply() for both files.
+                        // A changing marker forces a synchronous disk write in each.
+                        try {
+                            val saved = listOf("FlutterSecureKeyStorage", "FlutterSecureStorage").all { name ->
+                                getSharedPreferences(name, MODE_PRIVATE).edit()
+                                    .putLong("raynotesDraftKeyCommit", SystemClock.elapsedRealtimeNanos()).commit()
+                            }
+                            runOnUiThread {
+                                if (saved) result.success(null)
+                                else result.error("draftKey", "Could not persist the recovery draft key", null)
+                            }
+                        } catch (_: Exception) {
+                            runOnUiThread {
+                                result.error("draftKey", "Could not persist the recovery draft key", null)
+                            }
+                        }
                     }
                     "nextEntry" -> {
                         val next = entries.poll()

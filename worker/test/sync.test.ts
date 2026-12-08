@@ -27,6 +27,9 @@ class MemoryStore implements RecordStore {
   async put(record: StoredRecord) {
     this.records.set(record.key, record);
   }
+  async putBatch(writes: Iterable<{ record: StoredRecord }>) {
+    for (const { record } of writes) this.records.set(record.key, record);
+  }
   async index(): Promise<IndexEntry[]> {
     return [...this.records.values()].map(({ key, rev, staged }) => ({
       key, rev, stagedAttempt: staged?.attempt,
@@ -307,6 +310,29 @@ describe('handler', () => {
     expect((await store.get('note/regular'))?.data.title).toBe('regular');
   });
 
+  it('validates an entire mixed v1 batch before any record can change', async () => {
+    store = new MemoryStore();
+    const locked = sealed('locked', 2, 'current', 'seen-mac');
+    const existing = note('existing', 2, 'Previous title');
+    await push(store, [check('current', 1, null), locked, existing], () => 1);
+    const before = [...store.records.entries()];
+    const writes = vi.spyOn(store, 'put');
+    const batches = vi.spyOn(store, 'putBatch');
+    const send = (path: string, records: unknown[]) => call(path, {
+      method: 'POST', body: JSON.stringify({ records }),
+    });
+    const ordinary = [note('new', 4), note('existing', 4, 'New title')];
+    expect((await send('/v1/push', [...ordinary, note('locked', 4, 'Clear draft')])).status).toBe(409);
+    expect((await send('/v1/push', [...ordinary, sealed('locked', 4, 'other', 'new-mac')])).status).toBe(409);
+    expect(writes).not.toHaveBeenCalled();
+    expect(batches).not.toHaveBeenCalled();
+    expect([...store.records.entries()]).toEqual(before);
+
+    expect((await send('/v1/push', ordinary)).status).toBe(200);
+    expect((await store.get('note/existing'))?.data.title).toBe('New title');
+    expect((await store.get('note/new'))?.data.title).toBe('new');
+  });
+
   it('scrubs stored legacy locked and purged rows in pull and conflict replies', async () => {
     store = new MemoryStore();
     const sealedRow = sealed('a', 3, 'current', 'secret-mac');
@@ -433,7 +459,8 @@ describe('push queue', () => {
     let onRelease!: () => void;
     const release = new Promise<void>((resolve) => { onRelease = resolve; });
     const bucket = {
-      get: async () => {
+      get: async (key: string) => {
+        if (key !== 'records/note/a') return null;
         const snapshot = body;
         return { json: async () => JSON.parse(snapshot), httpEtag: etag };
       },
@@ -459,10 +486,72 @@ describe('push queue', () => {
     expect(ledger.size).toBe(0);
   });
 
+  it('publishes a legacy batch together and recovers an interrupted R2 stage', async () => {
+    let dropStage = false;
+    const objects = new Map<string, { value: string; httpEtag: string; customMetadata?: Record<string, string> }>();
+    const bucket = {
+      get: async (key: string) => {
+        const item = objects.get(key);
+        return item && { ...item, json: async () => JSON.parse(item.value) };
+      },
+      put: async (key: string, value: string, options?: R2PutOptions) => {
+        const headers = options?.onlyIf as Headers | undefined;
+        const existing = objects.get(key);
+        if (headers && (existing ? headers.get('if-match') !== existing.httpEtag :
+            headers.get('if-none-match') !== '*')) return null;
+        if (dropStage && key.endsWith('/note/b')) throw new Error('Stage interrupted');
+        if (key === 'legacy-push/marker' && JSON.parse(value).committed) {
+          // All stage objects are present, but no reader can see any of them.
+          expect((await pull(new R2RecordStore(nativeBucket), '', false)).records).toEqual([]);
+        }
+        const item = {
+          value,
+          httpEtag: crypto.randomUUID(),
+          customMetadata: options?.customMetadata,
+        };
+        objects.set(key, item);
+        return item;
+      },
+      list: async ({ prefix }: { prefix: string }) => ({
+        objects: [...objects.entries()]
+          .filter(([key]) => key.startsWith(prefix))
+          .map(([key, item]) => ({ key, ...item })),
+        truncated: false,
+      }),
+      delete: async (keys: string[]) => keys.forEach((key) => objects.delete(key)),
+    };
+    const nativeBucket = bucket as unknown as R2Bucket;
+    const read = () => pull(new R2RecordStore(nativeBucket), '', false);
+    const submit = (store: R2RecordStore) =>
+      push(store, [note('a', 2), note('b', 2)], () => 10, { legacy: true });
+    const interrupted = new R2RecordStore(nativeBucket);
+    await interrupted.prepareWrite();
+    dropStage = true;
+    await expect(submit(interrupted)).rejects.toThrow('Stage interrupted');
+    expect((await read()).records).toEqual([]);
+
+    dropStage = false;
+    const writer = new R2RecordStore(nativeBucket);
+    await writer.prepareWrite();
+    expect([...objects.keys()]).toEqual(['legacy-push/marker']);
+    await submit(writer);
+    expect(objects.has('records/note/a')).toBe(false);
+    expect((await read()).records).toEqual([note('a', 2), note('b', 2)]);
+
+    const resumed = new R2RecordStore(nativeBucket);
+    await resumed.prepareWrite();
+    expect([...objects.keys()].sort()).toEqual(['legacy-push/marker', 'records/note/a', 'records/note/b']);
+    expect((await read()).records).toEqual([note('a', 2), note('b', 2)]);
+  });
+
   it('uses the observed R2 version so a late write cannot replace a concurrent lock', async () => {
     const original = { ...note('a', 1), rev: 1000 };
     const put = vi.fn(async () => null);
-    const bucket = { put, get: async () => ({ json: async () => original, httpEtag: '"original"' }) };
+    const bucket = {
+      put,
+      get: async (key: string) =>
+        key === 'records/note/a' ? { json: async () => original, httpEtag: '"original"' } : null,
+    };
     const store = new R2RecordStore(bucket as unknown as R2Bucket);
     const base = await store.get('note/a');
     await expect(store.put({ ...note('a', 2), rev: 2000 }, base)).rejects.toThrow(WriteConflict);

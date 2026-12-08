@@ -281,9 +281,21 @@ class NoteLocker extends ChangeNotifier {
     Map<String, Object?> document,
     NoteKey? key,
   ) async {
-    if (key != null) return store.quarantineDraft(base, await seal(document, key));
+    if (key != null) {
+      return store.quarantineDraft(base, {
+        ...await seal(document, key),
+        lockRevisionKey: ?base.lock?[lockRevisionKey],
+      });
+    }
     if (await validatePassword(store)) {
-      return store.quarantineDraft(base, await seal(document, await newKey()));
+      final password = _password;
+      final state = _verifiedPassword;
+      if (password != null && state != null) {
+        return store.quarantineDraft(base, {
+          ...await seal(document, await _freshKey(password)),
+          lockRevisionKey: ?passwordRevision(state),
+        });
+      }
     }
     // A remote lock can arrive before this device has ever seen its password.
     final bytes = (await store.deviceDraftKey(create: true))!;
@@ -343,10 +355,7 @@ class NoteLocker extends ChangeNotifier {
     final lock = recovery.note.lock!;
     Map<String, Object?>? document;
     if (lock[deviceDraftLockKey] == true) {
-      final bytes = await store.deviceDraftKey();
-      document = bytes == null
-          ? null
-          : await open(lock, NoteKey(SecretKeyData(bytes), const [], 1));
+      document = await _openDeviceDraft(store, lock);
     } else {
       final current = _password!;
       final key = await _findKey(lock, current, _previousPasswords);
@@ -358,6 +367,21 @@ class NoteLocker extends ChangeNotifier {
     }
     if (document == null || session != _session) return false;
     return _restoreRecoveryDocument(store, recovery, document, password);
+  }
+
+  Future<bool> canOpenDeviceDraft(NotesStore store, LockRecovery recovery) async =>
+      await _openDeviceDraft(store, recovery.note.lock!) != null;
+
+  Future<Map<String, Object?>?> _openDeviceDraft(
+    NotesStore store,
+    Map<String, Object?> lock,
+  ) async {
+    try {
+      final bytes = await store.deviceDraftKey();
+      return bytes == null ? null : await open(lock, NoteKey(SecretKeyData(bytes), const [], 1));
+    } on Exception {
+      return null;
+    }
   }
 
   Future<bool> _restoreRecoveryDocument(
@@ -377,9 +401,11 @@ class NoteLocker extends ChangeNotifier {
     );
   }
 
-  Future<({List<Note> notes, NotePasswordState password})> prepareBackupLocks(
+  Future<({List<Note> notes, List<BackupRecovery> recoveries, NotePasswordState password})>
+  prepareBackupLocks(
     NotesStore store,
     Iterable<Note> notes, {
+    Iterable<BackupRecovery> recoveries = const [],
     Map<String, Object?>? backupCheck,
     Future<bool> Function()? requestCurrentPassword,
     Future<String?> Function(Note note)? requestBackupPassword,
@@ -398,53 +424,79 @@ class NoteLocker extends ChangeNotifier {
     }
     final session = _session;
     final restored = <Note>[];
-    var history = {..._previousPasswords, ...await _backupHistory(backupCheck, currentPassword)};
+    final restoredRecoveries = <BackupRecovery>[];
+    var archiveHistory = await _backupHistory(backupCheck, currentPassword);
+    var history = {..._previousPasswords, ...?archiveHistory};
     var backupPassword = currentPassword;
-    for (final note in notes) {
-      if (!note.locked) {
-        restored.add(note);
-        continue;
-      }
+
+    Future<Note> verify(Note note, {required bool recovery}) async {
+      if (!note.locked) return note;
       final lock = note.lock!;
+      // A known foreign envelope stays quarantined for its original password.
+      // Unversioned envelopes still need to try the authenticated history.
+      bool foreign() {
+        final revision = lock[lockRevisionKey];
+        return recovery &&
+            archiveHistory != null &&
+            revision is String &&
+            revision != 'unverified-legacy' &&
+            revision != backupCheck?['salt'] &&
+            revision != passwordRevision(state) &&
+            !history.containsKey(revision);
+      }
+
       var key = await _findKey(lock, backupPassword, history);
       if (key == null && backupPassword != currentPassword) {
         key = await _findKey(lock, currentPassword, _previousPasswords);
       }
       if (key == null) {
+        if (foreign()) return note;
         if (requestBackupPassword == null) {
           throw const FormatException('Enter the backup password to restore locked notes.');
         }
         final candidate = await requestBackupPassword(note);
         if (candidate == null) throw const BackupRestoreCancelled();
-        backupPassword = candidate;
-        history = {...history, ...await _backupHistory(backupCheck, candidate)};
+        final authenticated = await _backupHistory(backupCheck, candidate);
+        if (authenticated != null) {
+          archiveHistory = authenticated;
+          history = {..._previousPasswords, ...authenticated};
+          backupPassword = candidate;
+        }
         key = await _findKey(lock, candidate, history);
+        if (key == null && foreign()) return note;
         if (key == null) throw const FormatException('The backup password is wrong.');
+        backupPassword = candidate;
       }
       final document = (await open(lock, key))!;
       final title = readNoteText(document).title;
       final envelope = await seal(document, await _freshKey(currentPassword));
-      restored.add(
-        note.copyWith(
-          lock: () => {...envelope, lockRevisionKey: revision},
-          document: noteDocumentFromLines([title]),
-          title: title,
-          preview: '',
-          plainText: title,
-          tags: const [],
-        ),
+      return note.copyWith(
+        lock: () => {...envelope, lockRevisionKey: revision},
+        document: noteDocumentFromLines([title]),
+        title: title,
+        preview: '',
+        plainText: title,
+        tags: const [],
       );
+    }
+
+    for (final note in notes) {
+      restored.add(await verify(note, recovery: false));
+    }
+    for (final (:key, :note) in recoveries) {
+      restoredRecoveries.add((key: key, note: await verify(note, recovery: true)));
     }
     if (session != _session) {
       throw const FormatException('The Notes password changed. Try restoring again.');
     }
-    return (notes: restored, password: state);
+    return (notes: restored, recoveries: restoredRecoveries, password: state);
   }
 
-  Future<Map<String, String>> _backupHistory(Map<String, Object?>? check, String password) async {
-    if (check == null) return const {};
+  Future<Map<String, String>?> _backupHistory(Map<String, Object?>? check, String password) async {
+    if (check == null) return null;
     try {
-      return _passwordHistory(await _decrypt(check, password));
+      final clear = await _decrypt(check, password);
+      return clear == null ? null : _passwordHistory(clear);
     } on Object {
       throw const FormatException('This backup has a damaged Note Lock password check.');
     }

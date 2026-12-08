@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert' show base64Decode, base64Encode, jsonEncode;
+import 'dart:io' show Platform;
 import 'dart:math' show max;
 
 import 'package:cryptography/cryptography.dart' show SecretKeyData;
-import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals, mapEquals;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
@@ -44,6 +46,8 @@ const _localSyncCopyPrefix = 'local-';
 
 bool isLocalSyncCopy(String id) => id.startsWith(_localSyncCopyPrefix);
 
+typedef BackupRecovery = ({String key, Note note});
+
 typedef LockRecovery = ({String key, Note note, bool fromSync});
 
 typedef BackupRows = ({
@@ -71,10 +75,14 @@ int systemClock() => DateTime.now().millisecondsSinceEpoch;
 /// Local, offline-first storage for folders and notes. Every local change is
 /// recorded as pending until the sync engine confirms it.
 class NotesStore {
-  NotesStore._(this._db, this._now);
+  NotesStore._(this._db, this._now, this._draftStorage);
 
-  static Future<NotesStore> open(Database db, {Clock now = systemClock}) async {
-    final store = NotesStore._(db, now);
+  static Future<NotesStore> open(
+    Database db, {
+    Clock now = systemClock,
+    FlutterSecureStorage draftStorage = _defaultDraftStorage,
+  }) async {
+    final store = NotesStore._(db, now, draftStorage);
     await store._ensureDefaultFolder();
     await store._scrubLegacyLockedRows();
     if (await store.readMeta<List>(_deviceDraftKey) != null) await store.deviceDraftKey();
@@ -1013,6 +1021,21 @@ class NotesStore {
         return candidates;
       });
 
+  Future<List<BackupRecovery>> backupRecoveryCandidates(
+    Iterable<Note> recoveries, {
+    required bool asNew,
+  }) => _db.transaction((txn) async {
+    final candidates = <BackupRecovery>[];
+    for (final note in recoveries) {
+      if (!note.locked || note.purged || note.lock?[deviceDraftLockKey] == true) continue;
+      final key = _lockRecoveryKey(note);
+      if (asNew || !await _lockRecoveries.record(key).exists(txn)) {
+        candidates.add((key: key, note: note));
+      }
+    }
+    return candidates;
+  });
+
   Future<bool> _shouldRestore(DatabaseClient txn, Note note, bool asNew) async {
     if (note.purged) return false;
     if (asNew) return true;
@@ -1025,7 +1048,7 @@ class NotesStore {
   Future<int> mergeBackup({
     required Iterable<Folder> folders,
     required Iterable<Note> notes,
-    Iterable<Note> recoveries = const [],
+    Iterable<BackupRecovery> recoveries = const [],
     Map<String, Object?> settings = const {},
     bool asNew = false,
     NotePasswordState? verifiedPassword,
@@ -1034,7 +1057,7 @@ class NotesStore {
     for (final note in notes) {
       if (await _shouldRestore(txn, note, asNew)) candidates.add(note);
     }
-    if (candidates.any((note) => note.locked) &&
+    if ((candidates.any((note) => note.locked) || recoveries.isNotEmpty) &&
         (verifiedPassword == null ||
             !samePasswordState(verifiedPassword, await _passwordState(txn)))) {
       throw const FormatException('The Notes password changed. Try restoring again.');
@@ -1059,12 +1082,12 @@ class NotesStore {
       await _putNote(restored, txn);
       changed++;
     }
-    for (final note in recoveries) {
-      if (!note.locked || note.purged || note.lock?[deviceDraftLockKey] == true) continue;
+    for (final (:key, :note) in recoveries) {
       final restored = asNew ? await _newCopy(txn, note, folderId: copiedDestination(note)) : note;
-      final key = _lockRecoveryKey(restored);
-      if (await _lockRecoveries.record(key).exists(txn)) continue;
-      await _writeLockRecovery(txn, restored);
+      final recoveryKey = asNew ? _lockRecoveryKey(restored) : key;
+      if (await _lockRecoveries.record(recoveryKey).exists(txn)) continue;
+      // Keep the archive identity after resealing so merging it again is a no-op.
+      await _writeLockRecovery(txn, restored, key: recoveryKey);
       changed++;
     }
     if (!asNew) {
@@ -1189,12 +1212,21 @@ class NotesStore {
 
   String _lockRecoveryKey(Note note) => "${note.id}/${note.updatedAt}/${note.lock!['mac']}";
 
-  Future<LockRecovery> _writeLockRecovery(DatabaseClient txn, Note note) async {
-    final key = _lockRecoveryKey(note);
+  Future<LockRecovery> _writeLockRecovery(DatabaseClient txn, Note note, {String? key}) async {
+    final recoveryKey = key ?? _lockRecoveryKey(note);
     final sealed = _sealedNote(note, note.lock!, note.title);
-    await _lockRecoveries.record(key).put(txn, sealed.toJson());
-    return (key: key, note: sealed, fromSync: true);
+    await _lockRecoveries.record(recoveryKey).put(txn, sealed.toJson());
+    return (key: recoveryKey, note: sealed, fromSync: true);
   }
+
+  Future<bool> discardDeviceDraft(LockRecovery recovery) => _db.transaction((txn) async {
+    if (!recovery.fromSync) return false;
+    final row = _lockRecoveries.record(recovery.key);
+    final stored = await row.get(txn);
+    if ((stored?['lock'] as Map?)?[deviceDraftLockKey] != true) return false;
+    await row.delete(txn);
+    return true;
+  });
 
   Future<void> _quarantine(DatabaseClient txn, Map<String, Object?> json) async {
     await _writeLockRecovery(txn, Note.fromJson(json));
@@ -1211,25 +1243,50 @@ class NotesStore {
 
   // On web the key is origin-scoped browser storage. That separates it from
   // the notes database, but scripts running on the same origin can access it.
-  static const _draftStorage = FlutterSecureStorage(aOptions: AndroidOptions(resetOnError: false));
+  static const _defaultDraftStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(resetOnError: false),
+  );
+  final FlutterSecureStorage _draftStorage;
+  bool _draftStorageReady = false;
 
-  Future<List<int>?> deviceDraftKey({bool create = false}) async {
-    return _db.transaction((txn) async {
-      final legacy = _meta.record(_deviceDraftKey);
-      final saved = (await legacy.get(txn) as List?)?.cast<int>();
-      if (saved != null) {
-        await _draftStorage.write(key: _deviceDraftKey, value: base64Encode(saved));
-        await legacy.delete(txn);
-        await _meta.record(_draftKeyCompaction).put(txn, true);
-        return saved;
+  Future<List<int>?> deviceDraftKey({bool create = false}) => _db.transaction((txn) async {
+    final legacy = _meta.record(_deviceDraftKey);
+    final saved = (await legacy.get(txn) as List?)?.cast<int>();
+    if (saved != null) {
+      try {
+        final encoded = base64Encode(saved);
+        await _draftStorage.write(key: _deviceDraftKey, value: encoded);
+        await _verifyDraftKeyWrite(encoded);
+      } on Exception {
+        // Keep recoveries readable and retry migration on the next access.
+        if (!create) return saved;
+        rethrow;
       }
-      final encoded = await _draftStorage.read(key: _deviceDraftKey);
-      if (encoded != null) return base64Decode(encoded);
-      if (!create) return null;
-      final bytes = SecretKeyData.random(length: 32).bytes;
-      await _draftStorage.write(key: _deviceDraftKey, value: base64Encode(bytes));
-      return bytes;
-    });
+      await legacy.delete(txn);
+      await _meta.record(_draftKeyCompaction).put(txn, true);
+      return saved;
+    }
+    final encoded = await _draftStorage.read(key: _deviceDraftKey);
+    if (encoded != null) {
+      if (create && !_draftStorageReady) await _verifyDraftKeyWrite(encoded);
+      return base64Decode(encoded);
+    }
+    if (!create) return null;
+    final bytes = SecretKeyData.random(length: 32).bytes;
+    final value = base64Encode(bytes);
+    await _draftStorage.write(key: _deviceDraftKey, value: value);
+    await _verifyDraftKeyWrite(value);
+    return bytes;
+  });
+
+  Future<void> _verifyDraftKeyWrite(String expected) async {
+    if (!kIsWeb && Platform.isAndroid) {
+      await const MethodChannel('raynotes/android').invokeMethod<void>('commitDraftKey');
+    }
+    if (await _draftStorage.read(key: _deviceDraftKey) != expected) {
+      throw const FormatException('Could not verify the recovery draft key.');
+    }
+    _draftStorageReady = true;
   }
 
   Future<bool> hasLockRecoveries() async {

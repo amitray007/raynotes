@@ -82,6 +82,15 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                       },
                     ),
                   ),
+                  StreamBuilder(
+                    stream: scope.store.watchQuarantinedNotes(),
+                    builder: (_, state) => state.data == true
+                        ? ListRow(
+                            title: 'Recover Locked Notes',
+                            onTap: () => recoverLockedNotes(context),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 ] else ...[
                   ListRow(
                     title: 'Change Password',

@@ -11,7 +11,6 @@ import '../../theme/tokens.dart';
 import '../backup_actions.dart';
 import '../storage_screen.dart' show formatBytes;
 import '../import_markdown.dart';
-import '../note_actions.dart' show showToast;
 import '../widgets/dialogs.dart';
 import '../widgets/inset_group.dart';
 import 'page.dart';
@@ -129,8 +128,8 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
   Future<void> _backupNow() async {
     setState(() => _saving = true);
     try {
-      await _backups!.backupNow(DateTime.now());
-      if (mounted) showToast(context, 'Backup Saved');
+      final saved = await _backups!.backupNow(DateTime.now());
+      if (mounted) await announceBackupSaved(context, saved.omittedDrafts);
     } on FormatException catch (e) {
       if (mounted) await showNotice(context, title: 'Couldn’t Save Backup', message: e.message);
     } catch (_) {
@@ -144,14 +143,17 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final store = AppScope.of(context).store;
+    final omittedDrafts = _backups?.lastOmittedDrafts ?? 0;
     return SettingsPage('Local Backup', [
       InsetGroup(
         header: const SettingsSectionLabel('Schedule'),
         separatorIndent: 16,
         footer:
             _backups?.automaticError ??
-            'Raynotes keeps the last $localBackupLimit backups on this device. '
-                'It checks the schedule when you use the app.',
+            (omittedDrafts > 0
+                ? backupDraftNotice(omittedDrafts)
+                : 'Raynotes keeps the last $localBackupLimit backups on this device. '
+                      'It checks the schedule when you use the app.'),
         children: [
           StreamBuilder(
             stream: store.watchBackupSchedule(),

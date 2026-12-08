@@ -19,16 +19,31 @@ String backupFileName(DateTime day) {
 
 /// A backup as JSON text. Photos live inside note documents as base64, so they
 /// travel with their notes. A locked note stays sealed: only its envelope is stored.
-Future<String> createBackup(NotesStore store, {required DateTime now}) async {
-  final rows = await store.backupRows();
-  if (rows.recoveries.any((row) => (row['lock'] as Map?)?[deviceDraftLockKey] == true)) {
-    throw const FormatException('Recover device-only drafts in Note Lock before backing up.');
-  }
-  if (rows.notes.any((row) => isLocalSyncCopy(row['id'] as String) && row['lock'] == null)) {
+Future<String> createBackup(
+  NotesStore store, {
+  required DateTime now,
+  void Function(int)? onOmittedDrafts,
+}) async {
+  final stored = await store.backupRows();
+  if (stored.notes.any((row) => isLocalSyncCopy(row['id'] as String) && row['lock'] == null)) {
     throw const FormatException('Lock local sync copies before backing up.');
   }
-  return compute((input) => jsonEncode(_backupPayload(input)), (now: now, rows: rows));
+  final rows = _portableRows(stored);
+  final text = await compute((input) => jsonEncode(_backupPayload(input)), (now: now, rows: rows));
+  onOmittedDrafts?.call(stored.recoveries.length - rows.recoveries.length);
+  return text;
 }
+
+BackupRows _portableRows(BackupRows rows) => (
+  folders: rows.folders,
+  notes: rows.notes,
+  recoveries: [
+    for (final row in rows.recoveries)
+      if ((row['lock'] as Map?)?[deviceDraftLockKey] != true) row,
+  ],
+  settings: rows.settings,
+  passwordCheck: rows.passwordCheck,
+);
 
 Future<({int notes, int bytes})> backupSize(NotesStore store) async => compute((input) {
   final counter = _ByteCount();
@@ -36,7 +51,7 @@ Future<({int notes, int bytes})> backupSize(NotesStore store) async => compute((
     ..add(_backupPayload(input))
     ..close();
   return (notes: input.rows.notes.length + input.rows.recoveries.length, bytes: counter.bytes);
-}, (now: DateTime.now(), rows: await store.backupRows()));
+}, (now: DateTime.now(), rows: _portableRows(await store.backupRows())));
 
 class _ByteCount implements Sink<List<int>> {
   int bytes = 0;
@@ -115,14 +130,9 @@ Future<int> restoreBackup(
   }
   final settings = (json['settings'] as Map?)?.cast<String, Object?>() ?? const {};
   final candidates = await store.backupCandidates(notes, asNew: asNew);
-  if (!candidates.any((note) => note.locked)) {
-    return store.mergeBackup(
-      folders: folders,
-      notes: candidates,
-      recoveries: recoveries,
-      settings: settings,
-      asNew: asNew,
-    );
+  final pendingRecoveries = await store.backupRecoveryCandidates(recoveries, asNew: asNew);
+  if (!candidates.any((note) => note.locked) && pendingRecoveries.isEmpty) {
+    return store.mergeBackup(folders: folders, notes: candidates, settings: settings, asNew: asNew);
   }
   if (locker == null) {
     throw const FormatException('Unlock Notes to restore a backup containing locked notes.');
@@ -130,6 +140,7 @@ Future<int> restoreBackup(
   final verified = await locker.prepareBackupLocks(
     store,
     candidates,
+    recoveries: pendingRecoveries,
     backupCheck: passwordCheck,
     requestCurrentPassword: requestCurrentPassword,
     requestBackupPassword: requestBackupPassword,
@@ -137,7 +148,7 @@ Future<int> restoreBackup(
   return store.mergeBackup(
     folders: folders,
     notes: verified.notes,
-    recoveries: recoveries,
+    recoveries: verified.recoveries,
     settings: settings,
     asNew: asNew,
     verifiedPassword: verified.password,

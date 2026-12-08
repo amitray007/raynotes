@@ -160,6 +160,11 @@ class SyncEngine {
       );
       if (index >= 0) {
         final check = pending.removeAt(index);
+        // The server still counts these notes as locked under the old
+        // password. Send their authenticated unlocks and tombstones first.
+        final unlocks = pending.where((record) => record.unlockBase != null).toList();
+        await _pushRecords(backend, unlocks, affected);
+        pending.removeWhere((record) => record.unlockBase != null);
         final revision = (check.data['check'] as Map)['salt'] as String;
         final notes = pending
             .where(
@@ -177,6 +182,14 @@ class SyncEngine {
         await _store.markSynced(check.key, check.updatedAt, acceptedRevision: revision);
       }
     }
+    await _pushRecords(backend, pending, affected);
+  }
+
+  Future<void> _pushRecords(
+    SyncBackend backend,
+    List<SyncRecord> pending,
+    ChangedFolders affected,
+  ) async {
     for (var i = 0; i < pending.length; i += _pushBatch) {
       final batch = pending.sublist(i, (i + _pushBatch).clamp(0, pending.length));
       final result = await backend.push(batch);

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../app.dart';
 import '../data/note_lock.dart';
+import '../data/store.dart';
 import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
 
@@ -60,7 +61,11 @@ Future<void> recoverLockedNotes(BuildContext context) async {
   );
   if (index == null || !context.mounted) return;
   final recovery = recoveries[index];
-  if (!await ensureNotesPassword(context) || !context.mounted) return;
+  if (recovery.note.lock?[deviceDraftLockKey] == true &&
+      !await _chooseDeviceDraftAction(context, recovery)) {
+    return;
+  }
+  if (!context.mounted || !await ensureNotesPassword(context) || !context.mounted) return;
   var cancelled = false;
   if (await scope.locker.recoverLockedNote(
     scope.store,
@@ -89,6 +94,41 @@ Future<void> recoverLockedNotes(BuildContext context) async {
       message: 'The recovery could not be opened. Try again.',
     );
   }
+}
+
+// Device draft copy for the localization pass.
+const _deviceDraftTitle = 'Device-Only Draft';
+const _draftNeedsOriginalDevice = 'This draft can only open on the device where you wrote it.';
+const _recoverDraftLabel = 'Recover Draft';
+const _discardDraftLabel = 'Discard Draft';
+const _discardDraftTitle = 'Discard Draft?';
+const _discardDraftMessage = 'This permanently removes the draft from this device.';
+
+enum _DraftAction { recover, discard }
+
+Future<bool> _chooseDeviceDraftAction(BuildContext context, LockRecovery recovery) async {
+  final scope = AppScope.of(context);
+  final available = await scope.locker.canOpenDeviceDraft(scope.store, recovery);
+  if (!context.mounted) return false;
+  final action = await showActionMenu<_DraftAction>(
+    context,
+    title: available ? _deviceDraftTitle : _draftNeedsOriginalDevice,
+    actions: [
+      if (available) const MenuAction(_DraftAction.recover, _recoverDraftLabel),
+      const MenuAction(_DraftAction.discard, _discardDraftLabel, destructive: true),
+    ],
+  );
+  if (action == _DraftAction.recover) return true;
+  if (action != _DraftAction.discard || !context.mounted) return false;
+  if (await confirmDestructive(
+    context,
+    title: _discardDraftTitle,
+    message: _discardDraftMessage,
+    actionLabel: _discardDraftLabel,
+  )) {
+    await scope.store.discardDeviceDraft(recovery);
+  }
+  return false;
 }
 
 Future<String?> askNotesPassword(BuildContext context) => promptForText(

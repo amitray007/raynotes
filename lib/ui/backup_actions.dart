@@ -20,7 +20,15 @@ Future<void> exportBackup(BuildContext context) async {
   final now = DateTime.now();
   try {
     await backup.loadLibrary();
-    final bytes = Uint8List.fromList(utf8.encode(await backup.createBackup(scope.store, now: now)));
+    var omittedDrafts = 0;
+    final text = await backup.createBackup(
+      scope.store,
+      now: now,
+      onOmittedDrafts: (count) {
+        omittedDrafts = count;
+      },
+    );
+    final bytes = Uint8List.fromList(utf8.encode(text));
     final path = await FilePicker.platform.saveFile(
       dialogTitle: 'Export Backup',
       fileName: backup.backupFileName(now),
@@ -28,13 +36,26 @@ Future<void> exportBackup(BuildContext context) async {
     );
     if (!kIsWeb && path == null) return;
     await scope.store.writeMeta('backup.lastExport', now.millisecondsSinceEpoch);
-    if (context.mounted) showToast(context, 'Backup Saved');
+    if (context.mounted) await announceBackupSaved(context, omittedDrafts);
   } on FormatException catch (e) {
     if (context.mounted) {
       await showNotice(context, title: 'Couldn’t Save Backup', message: e.message);
     }
   } catch (_) {
     if (context.mounted) await showNotice(context, title: 'Couldn’t Save Backup');
+  }
+}
+
+// Device draft backup copy for the localization pass.
+String backupDraftNotice(int count) => count == 1
+    ? 'Backup skipped one device-only draft. Open Note Lock to recover or discard it.'
+    : 'Backup skipped $count device-only drafts. Open Note Lock to recover or discard them.';
+
+Future<void> announceBackupSaved(BuildContext context, int omittedDrafts) async {
+  if (omittedDrafts == 0) {
+    showToast(context, 'Backup Saved');
+  } else {
+    await showNotice(context, title: 'Backup Saved', message: backupDraftNotice(omittedDrafts));
   }
 }
 

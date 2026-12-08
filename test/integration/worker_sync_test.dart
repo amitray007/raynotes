@@ -115,6 +115,19 @@ void main() {
       await winnerSync.syncNow();
       expect(await winner.lockedNotes(), hasLength(2));
 
+      // Offline removals must reach the server under the old password.
+      final unlockOffline = await winner.createNote(document: noteDocumentFromLines(['Unlock']));
+      final purgeOffline = await winner.createNote(document: noteDocumentFromLines(['Purge']));
+      await activeLocker.lockNote(winner, unlockOffline);
+      await activeLocker.lockNote(winner, purgeOffline);
+      await winner.trashNote(purgeOffline.id);
+      await winnerSync.syncNow();
+      await loserSync.syncNow();
+      expect((await loser.note(unlockOffline.id))!.locked, isTrue);
+      expect((await loser.note(purgeOffline.id))!.locked, isTrue);
+      await winner.removeLock(unlockOffline.id, unlockOffline.document);
+      await winner.purgeNote(purgeOffline.id);
+
       final stale = (await loser.note(original.id))!;
       final staleKey = (await losingLocker.keyFor(stale.lock!))!;
       expect(
@@ -130,6 +143,8 @@ void main() {
       addTearDown(rotatedReader.dispose);
       expect(await rotatedReader.validatePassword(observer, password: 'rotated'), isTrue);
       final revision = passwordRevision(await observer.notePasswordState());
+      expect((await observer.note(unlockOffline.id))!.locked, isFalse);
+      expect((await observer.note(purgeOffline.id))!.purged, isTrue);
       final rotatedNotes = await observer.lockedNotes();
       expect(rotatedNotes, hasLength(2));
       for (final note in rotatedNotes) {

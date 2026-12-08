@@ -25,11 +25,17 @@ Future<Directory> _backupDirectory() async {
 }
 
 class LocalBackup {
-  const LocalBackup._(this._location, this.createdAt, {this.shared = false});
+  const LocalBackup._(
+    this._location,
+    this.createdAt, {
+    this.shared = false,
+    this.omittedDrafts = 0,
+  });
 
   final String _location;
   final bool shared;
   final DateTime createdAt;
+  final int omittedDrafts;
 }
 
 /// App-private snapshots in the same format as manual .raynotes exports.
@@ -45,6 +51,7 @@ class LocalBackups {
   String? _activeTree;
   bool _started = false;
   String? automaticError;
+  int lastOmittedDrafts = 0;
 
   Future<Map?> get _destination => _store.readMeta<Map>(_folderKey);
 
@@ -132,7 +139,14 @@ class LocalBackups {
     final directory = await (await _directory()).create(recursive: true);
     final staging = File('${directory.path}/.staging');
     final path = '${directory.path}/$uniqueStamp.$backupExtension';
-    final text = await createBackup(_store, now: now);
+    var omittedDrafts = 0;
+    final text = await createBackup(
+      _store,
+      now: now,
+      onOmittedDrafts: (count) {
+        omittedDrafts = count;
+      },
+    );
     try {
       await staging.writeAsString(text, flush: true);
       final location = tree == null
@@ -146,6 +160,7 @@ class LocalBackups {
         location,
         DateTime.fromMillisecondsSinceEpoch(uniqueStamp),
         shared: tree != null,
+        omittedDrafts: omittedDrafts,
       );
       for (final expired in old.skip(localBackupLimit - 1)) {
         try {
@@ -159,6 +174,7 @@ class LocalBackups {
         }
       }
       automaticError = null;
+      lastOmittedDrafts = omittedDrafts;
       _revision.value++;
       return saved;
     } finally {
