@@ -1,0 +1,109 @@
+{
+  "device": {
+    "platform": "Android emulator",
+    "screen_px": [
+      720,
+      1600
+    ],
+    "density_dpi": 280
+  },
+  "touch": {
+    "note": "Q1 planning",
+    "swipe_px": {
+      "start": [
+        600,
+        984
+      ],
+      "end": [
+        184,
+        984
+      ],
+      "duration_ms": 300,
+      "observed": [
+        "Share",
+        "Move",
+        "Delete"
+      ]
+    },
+    "tap_px": [
+      270,
+      972
+    ],
+    "observed": "Q1 planning editor"
+  },
+  "layout": {
+    "last_line_vertical_ink_px": {
+      "light_idle": [
+        645,
+        666
+      ],
+      "light_edit": [
+        645,
+        666
+      ],
+      "dark_idle": [
+        645,
+        666
+      ],
+      "dark_edit": [
+        645,
+        666
+      ]
+    },
+    "last_line_displacement_px": 0,
+    "source_dimensions_dp": {
+      "menu_width": 250,
+      "editor_menu_header_height": 77,
+      "select_bar_outer_inset": 28,
+      "settings_group_gap": 30,
+      "accessory_item_size": [
+        48,
+        38
+      ],
+      "accessory_item_pitch": 71.6
+    },
+    "table_action_android_bounds_px": {
+      "Row Actions": [
+        35,
+        750,
+        112,
+        827
+      ],
+      "Column Actions": [
+        214,
+        681,
+        291,
+        758
+      ]
+    }
+  },
+  "checks": {
+    "command": "mise run check",
+    "passed": 150,
+    "skipped": 4
+  },
+  "dark_preview_rgb": {
+    "page_at_9_600": [
+      0,
+      0,
+      0
+    ],
+    "card_at_630_1090": [
+      28,
+      28,
+      30
+    ]
+  },
+  "note_kit_reference": {
+    "package": "com.inotesapp.inotes",
+    "version": "2.3.0",
+    "sha256": "6bfc2fd032d5cd564388ce722edf7d5f28657500032c860ef86329e25472bad1",
+    "capture": "Android 11 on a disposable emulator, supplemented by the existing NoteKit Android captures",
+    "sync": "The reference uses account sync. The screenshot shows its offline dialog."
+  },
+  "raynotes_capture": {
+    "format": "Android debug APK with seeded demo notes",
+    "screens": "Changes to menu, editor, folder and settings UI were captured on API 35. Recently Deleted was captured from 072803b on API 30.",
+    "check_commit": "072803b"
+  }
+}
