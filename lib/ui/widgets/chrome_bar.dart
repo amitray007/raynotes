@@ -8,9 +8,10 @@ import 'bottom_bar.dart';
 /// search and New Note bar. [folderId] is where New Note creates its note;
 /// null means the default folder.
 class ChromeBarSpec {
-  const ChromeBarSpec({this.folderId});
+  const ChromeBarSpec({this.folderId, this.showCompose = true});
 
   final String? folderId;
+  final bool showCompose;
 }
 
 /// Tracks which page owns the fixed bottom bar, so the bar can stay still
@@ -160,10 +161,12 @@ class ChromeBarHost extends StatelessWidget {
                         type: MaterialType.transparency,
                         child: SearchComposeBar(
                           onSearch: () => openSearch(navigator.currentContext!),
-                          onCompose: () => createAndOpenNote(
-                            navigator.currentContext!,
-                            folderId: spec?.folderId,
-                          ),
+                          onCompose: spec?.showCompose == false
+                              ? null
+                              : () => createAndOpenNote(
+                                  navigator.currentContext!,
+                                  folderId: spec?.folderId,
+                                ),
                         ),
                       ),
                     ),

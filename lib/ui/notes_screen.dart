@@ -51,9 +51,10 @@ class TagScope extends NotesScope {
 /// The page for [scope]. New Note creates in the open folder.
 Route<void> notesRoute(NotesScope scope) => MaterialPageRoute<void>(
   settings: RouteSettings(
-    arguments: scope is TrashScope
-        ? null
-        : ChromeBarSpec(folderId: scope is FolderScope ? scope.folder.id : null),
+    arguments: ChromeBarSpec(
+      folderId: scope is FolderScope ? scope.folder.id : null,
+      showCompose: scope is! TrashScope,
+    ),
   ),
   builder: (_) => NotesScreen(scope: scope),
 );

@@ -257,12 +257,12 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('empty Recently Deleted shows its retention and bottom bar', (tester) async {
+  testWidgets('empty Recently Deleted shows retention and search without compose', (tester) async {
     await _launch(tester);
     await _tap(tester, find.text('Recently Deleted').first);
     expect(find.text('No Notes'), findsWidgets);
     expect(find.textContaining('after 30 days'), findsOneWidget);
     expect(find.text('Search').hitTestable(), findsOneWidget);
-    expect(_icon('New Note'), findsOneWidget);
+    expect(_icon('New Note').hitTestable(), findsNothing);
   });
 }
