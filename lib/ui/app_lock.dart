@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Scaffold;
+import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../data/preferences.dart';
@@ -58,6 +59,9 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   AppLockCredential? _method;
   AppLockDelay _delay = AppLockDelay.immediately;
   late bool _locked = widget.initiallyEnabled ?? true;
+  static const _android = OptionalMethodChannel('raynotes/android');
+  bool get _onAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   bool _asking = false;
   DateTime? _leftAt;
   int _session = 0;
@@ -73,6 +77,9 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
       _lockSetting = widget.store.watchAppLockCredential().listen((method) {
         final first = _method == null;
         if (!first && _method!.stored == method.stored) return;
+        if (_onAndroid && (first || _method!.enabled != method.enabled)) {
+          unawaited(_android.invokeMethod<void>('protectRecents', method.enabled));
+        }
         setState(() {
           _method = method;
           if (!method.enabled || first) _locked = method.enabled;
@@ -93,29 +100,43 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The device credential prompt itself can pause our Activity.
     if (_asking) return;
-    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
-      if (_leftAt == null) _session++;
-      _leftAt ??= DateTime.now();
+    // Android overview can take window focus without stopping the Activity.
+    final focusLost = state == AppLifecycleState.inactive && _onAndroid;
+    if (focusLost || state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      if (_leftAt != null) return;
+      setState(() {
+        _session++;
+        _leftAt = DateTime.now();
+      });
     } else if (state == AppLifecycleState.resumed) {
       final left = _leftAt;
-      _leftAt = null;
-      if (_method?.enabled == true &&
-          left != null &&
-          appLockExpired(_delay, DateTime.now().difference(left))) {
-        setState(() => _locked = true);
-        if (_method?.stored == true) unawaited(_unlockDevice());
-      }
+      if (left == null) return;
+      setState(() {
+        _leftAt = null;
+        if (_method?.enabled == true && appLockExpired(_delay, DateTime.now().difference(left))) {
+          _locked = true;
+        }
+      });
+      if (_locked && _method?.stored == true) unawaited(_unlockDevice());
     }
   }
 
   Future<void> _unlockDevice() async {
-    if (_asking) return;
+    if (_asking || _leftAt != null) return;
     _asking = true;
     final ok = await authenticateDevice('Unlock Raynotes');
     _asking = false;
-    _leftAt = null;
-    if (ok && mounted && _method?.stored == true) setState(() => _locked = false);
+    if (!mounted) return;
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      setState(() => _leftAt ??= DateTime.now());
+      return;
+    }
+    if (ok && _method?.stored == true && _leftAt == null) {
+      setState(() => _locked = false);
+    }
   }
 
   Future<String?> _unlockPasscode(String pin, String hash) async {
@@ -125,6 +146,10 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     final current = await store.appLockCredential();
     if (mounted && current.passcodeHash == hash && session == _session && _leftAt == null) {
       setState(() => _locked = false);
+      if (AppPasscode.needsRehash(hash)) {
+        final updated = await AppPasscode.hash(pin);
+        await store.replaceAppLock(current, AppLockCredential(updated));
+      }
     }
     return null;
   }
@@ -132,17 +157,21 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final hash = _method?.passcodeHash;
+    final away = _leftAt != null && (_method?.enabled ?? widget.initiallyEnabled ?? true);
+    final covered = away || _locked;
     return Stack(
       fit: StackFit.expand,
       children: [
         ExcludeFocus(
-          excluding: _locked,
+          excluding: covered,
           child: Offstage(
-            offstage: _locked,
-            child: widget.wrapChild?.call(_locked, widget.child) ?? widget.child,
+            offstage: covered,
+            child: widget.wrapChild?.call(covered, widget.child) ?? widget.child,
           ),
         ),
-        if (_locked)
+        if (away)
+          ColoredBox(color: NotesColors.of(context).groupedBackground)
+        else if (_locked)
           Positioned.fill(
             child: hash == null
                 ? AppLockView(onUnlock: _method?.stored == true ? _unlockDevice : null)

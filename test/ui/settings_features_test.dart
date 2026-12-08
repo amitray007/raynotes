@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:raynotes/app.dart';
@@ -122,6 +123,31 @@ void main() {
     expect(find.text('Create Passcode'), findsOneWidget);
   });
 
+  testWidgets('Note Lock names each obscured edit field before and after typing', (tester) async {
+    await open(tester, const NoteLockSettings());
+    await tester.tap(find.text('Create Password'));
+    await tester.pumpAndSettle();
+
+    void checkFields() {
+      for (final label in ['Password', 'Verify']) {
+        final node = tester.getSemantics(find.bySemanticsLabel(label));
+        expect(node.label, label);
+        expect(node.flagsCollection.isTextField, isTrue);
+        expect(node.flagsCollection.isObscured, isTrue);
+        expect(node.value, isNot(contains('secret')));
+      }
+    }
+
+    checkFields();
+    final fields = find.byType(CupertinoTextField);
+    expect(fields, findsNWidgets(2));
+    for (var index = 0; index < 2; index++) {
+      await tester.enterText(fields.at(index), 'secret');
+      await tester.pumpAndSettle();
+    }
+    checkFields();
+  });
+
   testWidgets('a device with a screen lock uses its credential', (tester) async {
     bool approve = false;
     await open(
@@ -141,10 +167,21 @@ void main() {
     expect((await tester.runAsync(store.appLockCredential))!.stored, true);
     await toggle('Turn Off App Lock');
     expect(await tester.runAsync(store.appLock), isFalse);
+    // A Sembast snapshot can be waiting on its cooperative read timer.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
   });
 
   testWidgets('passcode covers notes on startup and after returning', (tester) async {
-    final hash = (await tester.runAsync(() => AppPasscode.hash('012345')))!;
+    const android = MethodChannel('raynotes/android');
+    final protected = <bool>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(android, (call) async {
+      if (call.method == 'protectRecents') protected.add(call.arguments as bool);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(android, null));
+    const hash = 'v1:AAECAwQFBgcICQoLDA0ODw==:UTlLVv5gSoMgRDHVh6jC2Zxc1zX/hZV7edf76/tYV0M=';
     await tester.runAsync(
       () async => store.replaceAppLock(await store.appLockCredential(), AppLockCredential(hash)),
     );
@@ -163,14 +200,37 @@ void main() {
     }
 
     expect(await unlock('000000'), 'Incorrect passcode.');
+    expect((await tester.runAsync(store.appLockCredential))!.passcodeHash, hash);
     expect(find.text('All Notes'), findsNothing);
     await unlock('012345');
     expect(find.text('All Notes'), findsOneWidget);
+    expect((await tester.runAsync(store.appLockCredential))!.passcodeHash, startsWith('v2:'));
     await tester.ensureVisible(find.text('Settings'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Math Results'), findsOneWidget);
+    // Overview can leave the Activity visible and only send inactive -> resumed.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('Math Results'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Enter your passcode'), findsOneWidget);
+    await unlock('012345');
+    expect(find.text('Math Results'), findsOneWidget);
+
+    await tester.runAsync(() => store.setAppLockDelay(AppLockDelay.oneMinute));
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('Math Results'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Math Results'), findsOneWidget);
+
+    await tester.runAsync(() => store.setAppLockDelay(AppLockDelay.immediately));
+    await tester.pumpAndSettle();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -178,5 +238,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Math Results'), findsNothing);
     expect(find.text('Enter your passcode'), findsOneWidget);
+    expect(protected, [true]);
+    await tester.runAsync(() => store.setAppLock(false));
+    await tester.pumpAndSettle();
+    expect(protected, [true, false]);
+    expect(find.text('Math Results'), findsOneWidget);
   });
 }

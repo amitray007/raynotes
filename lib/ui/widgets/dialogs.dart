@@ -174,16 +174,30 @@ class _FieldsDialogState extends State<_FieldsDialog> {
                     if (index > 0) const SizedBox(height: 8),
                     ValueListenableBuilder(
                       valueListenable: _controllers[index],
-                      // The empty field already renders the label as its placeholder.
+                      // A secure field keeps its name on the editable semantics node
+                      // while its value changes from empty to obscured text.
                       builder: (context, value, child) => MergeSemantics(
                         child: Semantics(
-                          label: value.text.isEmpty ? null : field.placeholder,
+                          label: field.secure || value.text.isNotEmpty ? field.placeholder : null,
                           child: child,
                         ),
                       ),
                       child: CupertinoTextField(
                         controller: _controllers[index],
-                        placeholder: field.placeholder,
+                        placeholder: field.secure ? null : field.placeholder,
+                        prefix: field.secure
+                            ? ExcludeSemantics(
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.only(start: 8),
+                                  child: Text(
+                                    field.placeholder,
+                                    style: NotesText.footnote.copyWith(
+                                      color: NotesColors.of(context).secondaryLabel,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : null,
                         autofocus: index == 0,
                         obscureText: field.secure,
                         autocorrect: !field.secure,
