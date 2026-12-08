@@ -553,5 +553,9 @@
   "discardDraft": "Taslağı Sil",
   "discardDraftTitle": "Taslak silinsin mi?",
   "discardDraftMessage": "Taslak bu cihazdan kalıcı olarak silinir.",
-  "backupSkippedDrafts": "Yedeklemede atlanan yerel taslak sayısı: {count}. Kurtarmak veya silmek için Not Kilidi’ni açın."
+  "backupSkippedDrafts": "Yedeklemede atlanan yerel taslak sayısı: {count}. Kurtarmak veya silmek için Not Kilidi’ni açın.",
+  "thai": "ไทย",
+  "localBackupIntro": "Notları ve ekleri cihazınıza yedekleyin.",
+  "localBackupRestoreHelp": "Bir yedek oluşturun veya notlarınızı yedek dosyasından geri yükleyin.",
+  "lockedNoteStatus": "Kilitli"
 }

@@ -14,7 +14,10 @@ import '../../data/preferences.dart';
 import '../../theme/tokens.dart';
 import '../../data/note_lock.dart';
 import '../../data/store.dart' show LockRecovery, sameEditBase;
+import '../folder_editor.dart' show showFolderPage;
 import '../lock_ui.dart';
+import '../settings/appearance.dart';
+import '../settings/lock_pages.dart';
 import '../note_actions.dart';
 import '../note_sharing.dart';
 import '../widgets/dialogs.dart';
@@ -986,7 +989,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   Future<void> _lockNote() async {
-    if (!await ensureNotesPassword(context) || !mounted) return;
+    final configured = await _scope.locker.passwordCheck(_scope.store);
+    if (!mounted) return;
+    if (configured == null) {
+      final ready = await showFolderPage<bool>(
+        context,
+        (_) => const NoteLockSettings(closeAfterSetup: true),
+      );
+      if (ready != true || !mounted) return;
+    } else if (!await ensureNotesPassword(context) || !mounted) {
+      return;
+    }
     await _setLock(remove: false);
   }
 
@@ -1219,6 +1232,31 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (copy != null && mounted) await openNote(context, copy.id);
   }
 
+  Future<void> _showNoteFontSize(Note note) async {
+    var font = note.font;
+    var size = note.textSize;
+    await Navigator.of(context).push<void>(
+      CupertinoPageRoute(
+        builder: (_) => NoteFontSizePage(
+          initialFont: note.font,
+          initialSize: note.textSize,
+          fontStep: _fontStep,
+          onChanged: (newFont, newSize) {
+            font = newFont;
+            size = newSize;
+          },
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (font != note.font || size != note.textSize) {
+      await _setOptions(
+        font: font == note.font ? null : font,
+        textSize: size == note.textSize ? null : size,
+      );
+    }
+  }
+
   Future<void> _onMenuChoice(String choice) async {
     final note = _note;
     if (!mounted || note == null || (_editor == null && note.locked)) return;
@@ -1239,6 +1277,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         _openFind();
       case 'overview':
         await showNoteOverview(context, _currentNote(note));
+      case 'fontAndSize':
+        await _showNoteFontSize(note);
       case 'pageCover':
         await _setPageImage(background: false);
       case 'backgroundPhoto':
@@ -1270,10 +1310,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         await shareNoteAs(context, _currentNote(note), ShareFormat.markdown);
       case 'sharePDF':
         await shareNoteAs(context, _currentNote(note), ShareFormat.pdf);
-      case _ when choice.startsWith('size:'):
-        await _setOptions(textSize: NoteTextSize.values.byName(choice.substring(5)));
-      case _ when choice.startsWith('font:'):
-        await _setOptions(font: NoteFont.values.byName(choice.substring(5)));
       case _ when choice.startsWith('attachment:'):
         await _setOptions(attachmentView: AttachmentView.values.byName(choice.substring(11)));
       case _ when choice.startsWith('math:'):

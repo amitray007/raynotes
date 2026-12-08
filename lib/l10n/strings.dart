@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../data/models.dart';
 import '../data/preferences.dart';
-import '../data/store.dart' show defaultFolderId;
+import '../data/store.dart' show NotesStore, defaultFolderId;
 import '../theme/tokens.dart';
 import 'app_localizations.dart';
 import 'app_localizations_en.dart';
@@ -33,6 +33,36 @@ extension LocalizedFormats on AppLocalizations {
     }
     return format.format(value);
   }
+}
+
+// Use the existing preference key so the new locale shares the same setting
+// and existing language choices remain readable by older builds.
+const _languagePreferenceKey = 'pref.language';
+const thaiLanguage = 'thai';
+final _legacyLanguages = AppLanguage.values.asNameMap();
+
+extension LanguagePreference on NotesStore {
+  Future<String?> readLanguageName() => readMeta<String>(_languagePreferenceKey);
+
+  Stream<String> watchLanguageName() => watchMeta<String>(_languagePreferenceKey)
+      .map(
+        (name) => name == thaiLanguage
+            ? thaiLanguage
+            : (_legacyLanguages[name]?.name ?? AppLanguage.english.name),
+      )
+      .distinct();
+
+  Future<void> setLanguageName(String name) => writeMeta(_languagePreferenceKey, name);
+}
+
+extension StoredLanguage on String {
+  Locale? get appLocale => this == thaiLanguage
+      ? const Locale('th')
+      : (_legacyLanguages[this] ?? AppLanguage.english).locale;
+
+  String languageName(AppLocalizations l10n) => this == thaiLanguage
+      ? l10n.thai
+      : (_legacyLanguages[this] ?? AppLanguage.english).endonym(l10n);
 }
 
 extension LanguageLocale on AppLanguage {

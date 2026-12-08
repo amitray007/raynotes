@@ -3,6 +3,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 
 import '../../theme/tokens.dart';
 import 'glass.dart';
+import 'row_press_feedback.dart';
 
 class SettingsGroupSpacing extends InheritedWidget {
   const SettingsGroupSpacing({super.key, required super.child});
@@ -239,7 +240,7 @@ class SectionHeader extends StatelessWidget {
 }
 
 /// A tappable row with a leading icon, title, trailing value and chevron.
-class ListRow extends StatefulWidget {
+class ListRow extends StatelessWidget {
   const ListRow({
     super.key,
     required this.title,
@@ -270,98 +271,78 @@ class ListRow extends StatefulWidget {
   final Widget? trailing;
 
   @override
-  State<ListRow> createState() => _ListRowState();
-}
-
-class _ListRowState extends State<ListRow> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final settings = context.dependOnInheritedWidgetOfExactType<SettingsGroupSpacing>() != null;
     final maxLines = settings ? 2 : 1;
-    final verticalPadding = widget.leading == null ? 10.0 : 4.0;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: widget.onTap == null ? null : (_) => setState(() => _pressed = true),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        color: _pressed ? colors.cellPressed : colors.cell,
-        constraints: BoxConstraints(
-          minHeight: widget.subtitle == null ? NotesMetrics.rowHeight : 70,
-        ),
-        padding: EdgeInsetsDirectional.fromSTEB(
-          16 + widget.indent,
-          verticalPadding,
-          16,
-          verticalPadding,
-        ),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            children: [
-              if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 12)],
-              if (widget.icon != null) ...[
-                SizedBox(
-                  width: 28,
-                  child: Icon(widget.icon, size: 24, color: widget.iconColor ?? colors.accent),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+    final verticalPadding = leading == null ? 10.0 : 4.0;
+    return RowPressFeedback(
+      onTap: onTap,
+      builder: (context, pressed, child) => AnimatedContainer(
+        duration: pressed ? Duration.zero : const Duration(milliseconds: 150),
+        color: pressed ? colors.cellPressed : colors.cell,
+        constraints: BoxConstraints(minHeight: subtitle == null ? NotesMetrics.rowHeight : 70),
+        padding: EdgeInsetsDirectional.fromSTEB(16 + indent, verticalPadding, 16, verticalPadding),
+        child: child,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
+            if (icon != null) ...[
+              SizedBox(width: 28, child: Icon(icon, size: 24, color: iconColor ?? colors.accent)),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: NotesText.body.copyWith(color: titleColor ?? colors.label),
+                    maxLines: maxLines,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle != null)
                     Text(
-                      widget.title,
-                      style: NotesText.body.copyWith(color: widget.titleColor ?? colors.label),
-                      maxLines: maxLines,
-                      overflow: TextOverflow.ellipsis,
+                      subtitle!,
+                      style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
                     ),
-                    if (widget.subtitle != null)
-                      Text(
-                        widget.subtitle!,
-                        style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
-                      ),
-                  ],
+                ],
+              ),
+            ),
+            if (value != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.47),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 8),
+                  child: Text(
+                    value!,
+                    maxLines: maxLines,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: NotesText.body.copyWith(
+                      color: Theme.of(context).brightness == Brightness.light
+                          ? const Color(0xFF848488)
+                          : const Color(0xFF9E9EA6),
+                    ),
+                  ),
                 ),
               ),
-              if (widget.value != null)
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.47),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 8),
-                    child: Text(
-                      widget.value!,
-                      maxLines: maxLines,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: NotesText.body.copyWith(
-                        color: Theme.of(context).brightness == Brightness.light
-                            ? const Color(0xFF848488)
-                            : const Color(0xFF9E9EA6),
-                      ),
-                    ),
-                  ),
+            ?trailing,
+            if (chevron && onTap != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: Icon(
+                  NotesIcons.forward(context),
+                  size: 16,
+                  color: Theme.of(context).brightness == Brightness.light
+                      ? const Color(0xFFBFBFC1)
+                      : const Color(0xFF616165),
                 ),
-              ?widget.trailing,
-              if (widget.chevron && widget.onTap != null)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 8),
-                  child: Icon(
-                    NotesIcons.forward(context),
-                    size: 16,
-                    color: Theme.of(context).brightness == Brightness.light
-                        ? const Color(0xFFBFBFC1)
-                        : const Color(0xFF616165),
-                  ),
-                ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

@@ -17,6 +17,7 @@ import 'chrome_bar.dart';
 import 'glass.dart';
 import 'inset_group.dart';
 import 'note_photo_image.dart';
+import 'row_press_feedback.dart';
 
 const _rowHeight = 80.0;
 
@@ -142,7 +143,6 @@ class NoteRow extends StatefulWidget {
 }
 
 class _NoteRowState extends State<NoteRow> {
-  final _pressed = ValueNotifier(false);
   late String? _image = _imageOf(widget.note);
   bool _menuOpen = false;
 
@@ -159,40 +159,24 @@ class _NoteRowState extends State<NoteRow> {
   String? _imageOf(Note note) => note.locked ? null : firstImage(note.document);
 
   @override
-  void dispose() {
-    _pressed.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final selecting = widget.selected != null;
-    final content = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: widget.onTap == null ? null : (_) => _pressed.value = true,
-      onTapCancel: widget.onTap == null ? null : () => _pressed.value = false,
-      onTapUp: widget.onTap == null ? null : (_) => _pressed.value = false,
+    final content = RowPressFeedback(
       onTap: widget.onTap,
-      child: ValueListenableBuilder(
-        valueListenable: _pressed,
-        builder: (context, pressed, child) => AnimatedContainer(
-          duration: pressed ? Duration.zero : const Duration(milliseconds: 150),
-          height: _rowHeight,
-          color: pressed ? colors.cellPressed : colors.cell,
-          padding: EdgeInsets.fromLTRB(selecting ? 16 : 28, 0, 20, 0),
-          child: child,
-        ),
-        child: Row(
-          children: [
-            if (selecting) ...[
-              _SelectCircle(selected: widget.selected!),
-              const SizedBox(width: 26),
-            ],
-            Expanded(child: _text(colors)),
-            ..._thumbnail(),
-          ],
-        ),
+      builder: (context, pressed, child) => AnimatedContainer(
+        duration: pressed ? Duration.zero : const Duration(milliseconds: 150),
+        height: _rowHeight,
+        color: pressed ? colors.cellPressed : colors.cell,
+        padding: EdgeInsets.fromLTRB(selecting ? 16 : 28, 0, 20, 0),
+        child: child,
+      ),
+      child: Row(
+        children: [
+          if (selecting) ...[_SelectCircle(selected: widget.selected!), const SizedBox(width: 26)],
+          Expanded(child: _text(colors)),
+          ..._thumbnail(),
+        ],
       ),
     );
     final menu = widget.menuActions.isEmpty || selecting
@@ -254,7 +238,7 @@ class _NoteRowState extends State<NoteRow> {
                   alignment: PlaceholderAlignment.middle,
                   child: Icon(CupertinoIcons.lock_fill, size: 13, color: colors.secondaryLabel),
                 ),
-                const TextSpan(text: ' Locked'),
+                TextSpan(text: ' ${context.l10n.lockedNoteStatus}'),
               ] else
                 TextSpan(text: preview),
             ],

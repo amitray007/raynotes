@@ -2349,5 +2349,21 @@
         "format": "decimalPattern"
       }
     }
+  },
+  "thai": "ไทย",
+  "@thai": {
+    "description": "Thai language endonym shown in every locale."
+  },
+  "localBackupIntro": "Back up notes and attachments on your device.",
+  "@localBackupIntro": {
+    "description": "Description in the Local Backup introduction card."
+  },
+  "localBackupRestoreHelp": "Create a backup or restore your notes from a backup file.",
+  "@localBackupRestoreHelp": {
+    "description": "Footer below the Restore From Backup row."
+  },
+  "lockedNoteStatus": "Locked",
+  "@lockedNoteStatus": {
+    "description": "Status in a note list row while the note is locked."
   }
 }

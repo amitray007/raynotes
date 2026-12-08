@@ -140,14 +140,14 @@ class SettingsScreen extends StatelessWidget {
                   AppearancePage(),
                 ),
                 StreamBuilder(
-                  stream: store.watchLanguage(),
-                  initialData: AppLanguage.english,
+                  stream: store.watchLanguageName(),
+                  initialData: AppLanguage.english.name,
                   builder: (context, snap) => DestinationRow(
                     context.l10n.language,
                     CupertinoIcons.globe,
                     _blue,
                     _LanguagePage(snap.requireData),
-                    value: snap.requireData.endonym(context.l10n),
+                    value: snap.requireData.languageName(context.l10n),
                   ),
                 ),
               ],
@@ -226,16 +226,51 @@ class _SortPage extends StatelessWidget {
   }
 }
 
+const _languageFlags = {
+  'indonesian': '🇮🇩',
+  'malay': '🇲🇾',
+  'german': '🇩🇪',
+  'english': '🇺🇸',
+  'spanish': '🇪🇸',
+  'filipino': '🇵🇭',
+  'french': '🇫🇷',
+  'italian': '🇮🇹',
+  'brazilianPortuguese': '🇧🇷',
+  'finnish': '🇫🇮',
+  'vietnamese': '🇻🇳',
+  'turkish': '🇹🇷',
+  'russian': '🇷🇺',
+  'ukrainian': '🇺🇦',
+  'arabic': '🇸🇦',
+  thaiLanguage: '🇹🇭',
+};
+
 class _LanguagePage extends StatelessWidget {
   const _LanguagePage(this.initial);
-  final AppLanguage initial;
+  final String initial;
 
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
     final strings = context.l10n;
-    return SelectionPage(strings.language, store.watchLanguage, initial, {
-      for (final language in AppLanguage.values) language: language.endonym(strings),
-    }, store.setLanguage);
+    return SettingsPage(strings.language, [
+      StreamBuilder(
+        stream: store.watchLanguageName(),
+        initialData: initial,
+        builder: (_, snapshot) => ChoiceGroup(
+          current: snapshot.requireData,
+          options: {
+            for (final name in [AppLanguage.system.name, ..._languageFlags.keys])
+              name: name.languageName(strings),
+          },
+          onChanged: store.setLanguageName,
+          leading: (name) {
+            final flag = _languageFlags[name];
+            if (flag == null) return null;
+            return ExcludeSemantics(child: Text(flag, style: const TextStyle(fontSize: 19)));
+          },
+        ),
+      ),
+    ]);
   }
 }

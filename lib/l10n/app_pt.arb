@@ -553,5 +553,9 @@
   "discardDraft": "Descartar rascunho",
   "discardDraftTitle": "Descartar rascunho?",
   "discardDraftMessage": "O rascunho será removido permanentemente deste dispositivo.",
-  "backupSkippedDrafts": "Rascunhos locais ignorados no backup: {count}. Abra Bloqueio de notas para recuperá-los ou descartá-los."
+  "backupSkippedDrafts": "Rascunhos locais ignorados no backup: {count}. Abra Bloqueio de notas para recuperá-los ou descartá-los.",
+  "thai": "ไทย",
+  "localBackupIntro": "Faça backup de notas e anexos no seu dispositivo.",
+  "localBackupRestoreHelp": "Crie um backup ou restaure suas notas de um arquivo de backup.",
+  "lockedNoteStatus": "Bloqueada"
 }

@@ -553,5 +553,9 @@
   "discardDraft": "Buang Draf",
   "discardDraftTitle": "Buang draf?",
   "discardDraftMessage": "Draf akan dihapus permanen dari perangkat ini.",
-  "backupSkippedDrafts": "Draf lokal yang dilewati cadangan: {count}. Buka Kunci Catatan untuk memulihkan atau membuangnya."
+  "backupSkippedDrafts": "Draf lokal yang dilewati cadangan: {count}. Buka Kunci Catatan untuk memulihkan atau membuangnya.",
+  "thai": "ไทย",
+  "localBackupIntro": "Cadangkan catatan dan lampiran di perangkat Anda.",
+  "localBackupRestoreHelp": "Buat cadangan atau pulihkan catatan dari file cadangan.",
+  "lockedNoteStatus": "Terkunci"
 }

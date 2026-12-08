@@ -272,6 +272,18 @@ class _FontPage extends StatelessWidget {
               step: snap.requireData,
               save: store.setFontStep,
               font: font.requireData,
+              scales: noteFontScales,
+              openFont: () => openSettingsPage(
+                context,
+                SelectionPage(
+                  context.l10n.font,
+                  store.watchDefaultNoteFont,
+                  font.requireData,
+                  {for (final value in NoteFont.values) value: value.localizedLabel(context.l10n)},
+                  store.setDefaultNoteFont,
+                  footer: context.l10n.appliesToNewNotes,
+                ),
+              ),
             ),
           );
         },
@@ -280,11 +292,74 @@ class _FontPage extends StatelessWidget {
   }
 }
 
+/// Shares the preview with Appearance while keeping the choices local to this note.
+class NoteFontSizePage extends StatefulWidget {
+  const NoteFontSizePage({
+    super.key,
+    required this.initialFont,
+    required this.initialSize,
+    required this.fontStep,
+    required this.onChanged,
+  });
+
+  final NoteFont initialFont;
+  final NoteTextSize initialSize;
+  final int fontStep;
+  final void Function(NoteFont, NoteTextSize) onChanged;
+
+  @override
+  State<NoteFontSizePage> createState() => _NoteFontSizePageState();
+}
+
+class _NoteFontSizePageState extends State<NoteFontSizePage> {
+  late NoteFont _font = widget.initialFont;
+  late NoteTextSize _size = widget.initialSize;
+
+  Future<void> _chooseFont() async {
+    final font = await Navigator.of(context).push<NoteFont>(
+      CupertinoPageRoute(
+        builder: (context) => SettingsPage(context.l10n.font, [
+          ChoiceGroup(
+            current: _font,
+            options: {for (final font in NoteFont.values) font: font.localizedLabel(context.l10n)},
+            onChanged: (font) => Navigator.of(context).pop(font),
+          ),
+        ]),
+      ),
+    );
+    if (!mounted || font == null) return;
+    setState(() => _font = font);
+    widget.onChanged(_font, _size);
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingsPage(context.l10n.fontAndSize, [
+    _SizePreview(
+      step: _size.index,
+      save: (step) {
+        setState(() => _size = NoteTextSize.values[step]);
+        widget.onChanged(_font, _size);
+      },
+      font: _font,
+      openFont: _chooseFont,
+      scales: [for (final size in NoteTextSize.values) effectiveNoteScale(size, widget.fontStep)],
+    ),
+  ]);
+}
+
 class _SizePreview extends StatefulWidget {
-  const _SizePreview({required this.step, required this.save, required this.font});
+  const _SizePreview({
+    required this.step,
+    required this.save,
+    required this.font,
+    required this.scales,
+    required this.openFont,
+  });
   final NoteFont font;
   final int step;
   final ValueChanged<int> save;
+  final List<double> scales;
+  final VoidCallback openFont;
   @override
   State<_SizePreview> createState() => _SizePreviewState();
 }
@@ -293,7 +368,7 @@ class _SizePreviewState extends State<_SizePreview> {
   int? _drag;
   @override
   Widget build(BuildContext context) {
-    final step = _drag ?? widget.step, scale = noteFontScales[step];
+    final step = _drag ?? widget.step, scale = widget.scales[step];
     final colors = NotesColors.of(context);
     return Column(
       children: [
@@ -337,20 +412,7 @@ class _SizePreviewState extends State<_SizePreview> {
               child: ListRow(
                 title: context.l10n.font,
                 value: widget.font.localizedLabel(context.l10n),
-                onTap: () {
-                  final store = AppScope.of(context).store;
-                  openSettingsPage(
-                    context,
-                    SelectionPage(
-                      context.l10n.font,
-                      store.watchDefaultNoteFont,
-                      widget.font,
-                      {for (final font in NoteFont.values) font: font.localizedLabel(context.l10n)},
-                      store.setDefaultNoteFont,
-                      footer: context.l10n.appliesToNewNotes,
-                    ),
-                  );
-                },
+                onTap: widget.openFont,
               ),
             ),
           ],
@@ -366,11 +428,11 @@ class _SizePreviewState extends State<_SizePreview> {
                     child: Semantics(
                       label: context.l10n.textSize,
                       child: Slider(
-                        divisions: 6,
-                        min: 0,
-                        max: 6,
+                        divisions: widget.scales.length - 1,
+                        max: (widget.scales.length - 1).toDouble(),
                         value: step.toDouble(),
-                        semanticFormatterCallback: (_) => '${(17 * scale).round()} points',
+                        semanticFormatterCallback: (value) =>
+                            context.decimal((17 * widget.scales[value.round()]).round()),
                         onChanged: (v) => setState(() => _drag = v.round()),
                         onChangeEnd: (v) {
                           widget.save(v.round());

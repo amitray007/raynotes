@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Tristate;
 
 import 'package:appflowy_editor/appflowy_editor.dart';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show Slider;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/app.dart';
+import 'package:raynotes/data/models.dart' show NoteFont, NoteTextSize;
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
@@ -25,7 +28,7 @@ import 'package:sembast/sembast_memory.dart' show newDatabaseFactoryMemory;
 Finder _icon(String label) =>
     find.byWidgetPredicate((widget) => widget is GlassIconButton && widget.label == label);
 
-Future<NotesStore> _launch(WidgetTester tester) async {
+Future<NotesStore> _launch(WidgetTester tester, {bool configurePassword = true}) async {
   final (db, store) = (await tester.runAsync(() async {
     final db = await newDatabaseFactoryMemory().openDatabase('list.db');
     final store = await NotesStore.open(db);
@@ -37,7 +40,9 @@ Future<NotesStore> _launch(WidgetTester tester) async {
   }))!;
   // A configured notes password, as Settings > Note Lock leaves it.
   final locker = NoteLocker(iterations: 1);
-  await tester.runAsync(() => locker.configurePassword(store, 'test-notes-password'));
+  if (configurePassword) {
+    await tester.runAsync(() => locker.configurePassword(store, 'test-notes-password'));
+  }
   final sync = SyncEngine(store);
   addTearDown(() async {
     sync.dispose();
@@ -80,7 +85,9 @@ void main() {
 
     final resting = titleStyles().single;
     final gesture = await tester.startGesture(tester.getCenter(title));
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(pressedFill, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 104));
     expect(pressedFill, findsOneWidget);
     // Like iOS, the menu lifts and opens while the finger is still down.
     for (var frame = 0; frame < 32; frame++) {
@@ -256,6 +263,53 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('editor Note Options opens the font preview and keeps changes on this note', (
+    tester,
+  ) async {
+    final store = await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, find.text('Trip Photos'));
+    await _tap(tester, find.byWidgetPredicate((w) => w is BarIcon && w.label == 'More'));
+    await _tap(tester, find.text('Note Options'));
+    await _tap(tester, find.text('Font & Size'));
+    expect(find.text('Your notes will look like this'), findsOneWidget);
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChangeEnd!(NoteTextSize.large.index.toDouble());
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Font'));
+    await _tap(tester, find.text('Serif'));
+    await _tap(tester, _icon('Back'));
+    final notes = (await tester.runAsync(() => store.watchNotes().first))!;
+    final note = notes.firstWhere((note) => note.title == 'Trip Photos');
+    final other = notes.firstWhere((note) => note.title == 'Trip Budget');
+    expect((note.font, note.textSize), (NoteFont.serif, NoteTextSize.large));
+    expect((other.font, other.textSize), (NoteFont.inter, NoteTextSize.standard));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Page Cover and first-time Lock open sheets from the editor', (tester) async {
+    await _launch(tester, configurePassword: false);
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, find.text('Trip Photos'));
+    final more = find.byWidgetPredicate((w) => w is BarIcon && w.label == 'More');
+    await _tap(tester, more);
+    await _tap(tester, find.text('Note Options'));
+    await _tap(tester, find.text('Page Cover'));
+    expect(find.text('Choose from Gallery'), findsOneWidget);
+    expect(find.text('Image Link'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Page Cover')).dy, greaterThan(300));
+    await _tap(tester, _icon('Close'));
+
+    await _tap(tester, more);
+    await _tap(tester, find.text('Lock'));
+    expect(find.text('Note Lock'), findsOneWidget);
+    expect(find.text('Create Password'), findsOneWidget);
+    expect(find.text('Set Password'), findsNothing);
+    await _tap(tester, _icon('Close'));
+    expect(find.byType(NoteEditorScreen), findsOneWidget);
+  });
+
   testWidgets('a rejected locked note leaves a notice that opens recovery', (tester) async {
     Future<void> waitFor(Finder finder) async {
       // Store streams and key derivation finish on real async time.
@@ -355,6 +409,19 @@ void main() {
     expect(tester.getBottomRight(close).dy, closeTo(844 - 320 - 8, 0.01));
 
     final field = find.byType(CupertinoSearchTextField);
+    final semantics = tester.ensureSemantics();
+    try {
+      final editable = find.descendant(of: field, matching: find.byType(EditableText));
+      expect(tester.getSemantics(editable).flagsCollection.isEnabled, Tristate.isTrue);
+      final focus = tester.widget<CupertinoSearchTextField>(field).focusNode!;
+      focus.unfocus();
+      await tester.pump();
+      await tester.tap(editable);
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+    } finally {
+      semantics.dispose();
+    }
     await tester.enterText(field, 'Trip');
     await tester.pump();
     expect(find.text('Recent Notes'), findsOneWidget);
@@ -387,6 +454,11 @@ void main() {
     await _tap(tester, _icon('More'));
     expect(find.text('Import Markdown…'), findsNothing);
     await _tap(tester, find.text('Select Notes'));
+    await _tap(tester, _icon('More'));
+    expect(find.text('Export'), findsOneWidget);
+    expect(find.text('Lock'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await _tap(tester, find.text('Trip Photos'));
     await _tap(tester, find.text('Trip Budget'));
     expect(find.text('2 Selected'), findsWidgets);

@@ -553,5 +553,9 @@
   "discardDraft": "Elimina bozza",
   "discardDraftTitle": "Eliminare la bozza?",
   "discardDraftMessage": "La bozza verrà rimossa definitivamente da questo dispositivo.",
-  "backupSkippedDrafts": "Bozze locali escluse dal backup: {count}. Apri Blocco note per recuperarle o eliminarle."
+  "backupSkippedDrafts": "Bozze locali escluse dal backup: {count}. Apri Blocco note per recuperarle o eliminarle.",
+  "thai": "ไทย",
+  "localBackupIntro": "Salva una copia di note e allegati sul tuo dispositivo.",
+  "localBackupRestoreHelp": "Crea un backup o ripristina le note da un file di backup.",
+  "lockedNoteStatus": "Bloccata"
 }

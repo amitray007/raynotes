@@ -553,5 +553,9 @@
   "discardDraft": "Itapon ang Draft",
   "discardDraftTitle": "Itapon ang draft?",
   "discardDraftMessage": "Permanenteng aalisin ang draft sa device na ito.",
-  "backupSkippedDrafts": "Mga lokal na draft na nilaktawan ng backup: {count}. Buksan ang Note Lock para i-recover o itapon ang mga ito."
+  "backupSkippedDrafts": "Mga lokal na draft na nilaktawan ng backup: {count}. Buksan ang Note Lock para i-recover o itapon ang mga ito.",
+  "thai": "ไทย",
+  "localBackupIntro": "Mag-backup ng mga tala at attachment sa iyong device.",
+  "localBackupRestoreHelp": "Gumawa ng backup o ibalik ang mga tala mula sa backup file.",
+  "lockedNoteStatus": "Naka-lock"
 }

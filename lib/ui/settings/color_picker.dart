@@ -7,6 +7,7 @@ import '../../l10n/strings.dart';
 import '../../data/preferences.dart';
 import '../../data/store.dart';
 import '../../theme/tokens.dart';
+import '../widgets/glass.dart';
 import 'color_values.dart';
 import 'color_surface_stub.dart' if (dart.library.js_interop) 'color_surface_web.dart';
 
@@ -50,6 +51,32 @@ class _PickerState extends State<_Picker> {
     });
   }
 
+  Widget _presetRow(Brightness brightness, List<AccentPreset> presets, {bool custom = false}) {
+    return Row(
+      children: [
+        for (final preset in presets)
+          Expanded(
+            child: _Swatch(
+              color: preset.on(brightness),
+              label: preset.localizedLabel(context.l10n),
+              selected: _chosen == preset,
+              onTap: () => setState(() => _chosen = preset),
+            ),
+          ),
+        if (custom)
+          Expanded(
+            child: _Swatch(
+              color: _chosen.on(brightness),
+              label: context.l10n.customColor,
+              selected: _chosen is CustomAccent || _chosen == AccentPreset.teal,
+              onTap: () => _openCustom(brightness),
+              custom: true,
+            ),
+          ),
+      ],
+    );
+  }
+
   void _openCustom(Brightness brightness) {
     _custom = true;
     _setColor(_chosen.on(brightness));
@@ -79,13 +106,10 @@ class _PickerState extends State<_Picker> {
                 children: [
                   Row(
                     children: [
-                      CupertinoButton(
+                      GlassIconButton(
+                        icon: CupertinoIcons.xmark,
+                        label: context.l10n.cancel,
                         onPressed: () => Navigator.pop(context),
-                        child: Icon(
-                          CupertinoIcons.xmark,
-                          color: colors.label,
-                          semanticLabel: context.l10n.cancel,
-                        ),
                       ),
                       Expanded(
                         child: Text(
@@ -94,37 +118,31 @@ class _PickerState extends State<_Picker> {
                           style: NotesText.headline,
                         ),
                       ),
-                      CupertinoButton(
+                      GlassIconButton(
+                        icon: CupertinoIcons.checkmark,
+                        label: context.l10n.done,
+                        filled: true,
                         onPressed: _valid ? () => Navigator.pop(context, _chosen) : null,
-                        child: Icon(
-                          CupertinoIcons.check_mark_circled_solid,
-                          color: _valid ? colors.accent : colors.tertiaryLabel,
-                          semanticLabel: context.l10n.done,
-                        ),
                       ),
                     ],
                   ),
-                  if (!_custom)
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      children: [
-                        for (final preset in AccentPreset.values)
-                          _Swatch(
-                            color: preset.on(brightness),
-                            label: preset.localizedLabel(context.l10n),
-                            selected: _chosen == preset,
-                            onTap: () => setState(() => _chosen = preset),
-                          ),
-                        _Swatch(
-                          color: _chosen.on(brightness),
-                          label: context.l10n.customColor,
-                          selected: _chosen is CustomAccent,
-                          onTap: () => _openCustom(brightness),
-                          custom: true,
-                        ),
-                      ],
-                    )
-                  else ...[
+                  if (!_custom) ...[
+                    const SizedBox(height: 12),
+                    _presetRow(brightness, const [
+                      AccentPreset.yellow,
+                      AccentPreset.orange,
+                      AccentPreset.green,
+                      AccentPreset.cyan,
+                      AccentPreset.blue,
+                    ]),
+                    const SizedBox(height: 8),
+                    _presetRow(brightness, const [
+                      AccentPreset.indigo,
+                      AccentPreset.purple,
+                      AccentPreset.pink,
+                      AccentPreset.red,
+                    ], custom: true),
+                  ] else ...[
                     SizedBox(
                       width: double.infinity,
                       child: CupertinoSlidingSegmentedControl<ColorTab>(

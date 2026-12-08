@@ -32,9 +32,17 @@ Future<(NotesStore, Future<void> Function())> _launch(
     await db.close();
   });
   Future<void> launch() async {
-    final initial = (await tester.runAsync(() => store.startupPreferences(readAppLock: false)))!;
+    final (initial, language) = (await tester.runAsync(
+      () => (store.startupPreferences(readAppLock: false), store.readLanguageName()).wait,
+    ))!;
     await tester.pumpWidget(
-      RaynotesApp(store: store, sync: sync, locker: locker, initialDisplay: initial.display),
+      RaynotesApp(
+        store: store,
+        sync: sync,
+        locker: locker,
+        initialDisplay: initial.display,
+        initialLanguageName: language,
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -72,6 +80,22 @@ void main() {
     await _tap(tester, find.text(systemLabel));
     expect(find.text('Kieli'), findsOneWidget);
     expect(await tester.runAsync(() => store.watchLanguage().first), AppLanguage.system);
+  });
+
+  testWidgets('Thai applies immediately and survives a fresh app', (tester) async {
+    final (store, launch) = await _launch(tester, AppLanguage.english);
+    await _tap(tester, find.text('Settings'));
+    await _tap(tester, find.text('Language'));
+    final thai = find.text('ไทย');
+    await tester.scrollUntilVisible(thai, 350);
+    await _tap(tester, thai);
+    expect(find.text('ภาษา'), findsOneWidget);
+    expect(await tester.runAsync(store.readLanguageName), thaiLanguage);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await launch();
+    expect(find.text('โฟลเดอร์'), findsWidgets);
+    expect(lookupAppLocalizations(const Locale('th')).noteCount(2), '2 โน้ต');
   });
 
   test('Russian note counts distinguish one, few and many', () {

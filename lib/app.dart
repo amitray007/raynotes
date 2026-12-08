@@ -51,12 +51,14 @@ class RaynotesApp extends StatefulWidget {
     this.androidEntries = false,
     this.initialDisplay = defaultDisplayPreferences,
     this.initialAppLock,
+    this.initialLanguageName,
   });
 
   /// Share targets, the Quick Note tile and widgets route into the app.
   final bool androidEntries;
   final DisplayPreferences initialDisplay;
   final bool? initialAppLock;
+  final String? initialLanguageName;
   final NotesStore store;
   final SyncEngine sync;
   final NoteLocker locker;
@@ -67,6 +69,13 @@ class RaynotesApp extends StatefulWidget {
 
 class _RaynotesAppState extends State<RaynotesApp> {
   late var _display = _watchDisplay();
+  late var _language = _watchLanguage();
+
+  Stream<String> _watchLanguage() {
+    final store = widget.store;
+    return Stream<void>.fromFuture(WidgetsBinding.instance.endOfFrame)
+        .asyncExpand((_) => store.watchLanguageName());
+  }
 
   Stream<DisplayPreferences> _watchDisplay() {
     final store = widget.store;
@@ -83,7 +92,6 @@ class _RaynotesAppState extends State<RaynotesApp> {
   // need not rebuild the MaterialApp and every route above the gate.
   static bool _sameAppearance(DisplayPreferences a, DisplayPreferences b) =>
       a.mode == b.mode &&
-      a.language == b.language &&
       a.accent.on(Brightness.light) == b.accent.on(Brightness.light) &&
       a.accent.on(Brightness.dark) == b.accent.on(Brightness.dark) &&
       a.glass == b.glass &&
@@ -95,6 +103,7 @@ class _RaynotesAppState extends State<RaynotesApp> {
     if (widget.store != oldWidget.store || widget.initialDisplay != oldWidget.initialDisplay) {
       _display = _watchDisplay();
     }
+    if (widget.store != oldWidget.store) _language = _watchLanguage();
   }
 
   @override
@@ -110,60 +119,64 @@ class _RaynotesAppState extends State<RaynotesApp> {
         builder: (context, snapshot) {
           final settings = snapshot.data ?? widget.initialDisplay;
           final glass = settings.glass != GlassStylePref.classic;
-          return MaterialApp(
-            onGenerateTitle: (context) => context.l10n.appName,
-            locale: settings.language.locale,
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            debugShowCheckedModeBanner: false,
-            theme: notesTheme(Brightness.light, accent: settings.accent),
-            darkTheme: notesTheme(Brightness.dark, accent: settings.accent),
-            themeMode: settings.mode,
-            navigatorKey: _navigator,
-            navigatorObservers: [chromeBar],
-            builder: (context, child) => AnnotatedRegion(
-              value: _systemBars(Theme.of(context).brightness),
-              child: LiquidGlassWidgets.wrap(
-                adaptiveQuality: true,
-                adaptiveConfig: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                    ? const GlassAdaptiveScopeConfig(initialQuality: GlassQuality.standard)
-                    : null,
-                respectSystemAccessibility: true,
-                brightnessResolver: Theme.maybeBrightnessOf,
-                theme: _tinted(
-                  glass ? const GlassThemeData.ios27() : const GlassThemeData.classic(),
-                  NotesColors.of(context).accent,
-                ),
-                child: GlassAccessibilityScope(
-                  reduceTransparency: settings.reduceTransparency ? true : null,
-                  child: GlassGate(
-                    adaptive: glass,
-                    frosted: settings.adaptiveGlassFrosted,
-                    onDecision: store.setAdaptiveGlassFrosted,
-                    child: AppLockGate(
-                      store: store,
-                      initiallyEnabled: widget.initialAppLock,
-                      wrapChild: widget.androidEntries
-                          ? (locked, child) => AndroidEntries(
-                              locked: locked,
-                              navigator: _navigator,
-                              store: store,
-                              child: child,
-                            )
-                          : null,
-                      child: AppShortcuts(
-                        navigator: _navigator,
-                        child: ChromeBarHost(navigator: _navigator, child: child!),
+          return StreamBuilder<String>(
+            stream: _language,
+            initialData: widget.initialLanguageName ?? settings.language.name,
+            builder: (context, language) => MaterialApp(
+              onGenerateTitle: (context) => context.l10n.appName,
+              locale: language.requireData.appLocale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              debugShowCheckedModeBanner: false,
+              theme: notesTheme(Brightness.light, accent: settings.accent),
+              darkTheme: notesTheme(Brightness.dark, accent: settings.accent),
+              themeMode: settings.mode,
+              navigatorKey: _navigator,
+              navigatorObservers: [chromeBar],
+              builder: (context, child) => AnnotatedRegion(
+                value: _systemBars(Theme.of(context).brightness),
+                child: LiquidGlassWidgets.wrap(
+                  adaptiveQuality: true,
+                  adaptiveConfig: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                      ? const GlassAdaptiveScopeConfig(initialQuality: GlassQuality.standard)
+                      : null,
+                  respectSystemAccessibility: true,
+                  brightnessResolver: Theme.maybeBrightnessOf,
+                  theme: _tinted(
+                    glass ? const GlassThemeData.ios27() : const GlassThemeData.classic(),
+                    NotesColors.of(context).accent,
+                  ),
+                  child: GlassAccessibilityScope(
+                    reduceTransparency: settings.reduceTransparency ? true : null,
+                    child: GlassGate(
+                      adaptive: glass,
+                      frosted: settings.adaptiveGlassFrosted,
+                      onDecision: store.setAdaptiveGlassFrosted,
+                      child: AppLockGate(
+                        store: store,
+                        initiallyEnabled: widget.initialAppLock,
+                        wrapChild: widget.androidEntries
+                            ? (locked, child) => AndroidEntries(
+                                locked: locked,
+                                navigator: _navigator,
+                                store: store,
+                                child: child,
+                              )
+                            : null,
+                        child: AppShortcuts(
+                          navigator: _navigator,
+                          child: ChromeBarHost(navigator: _navigator, child: child!),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            initialRoute: '/',
-            onGenerateRoute: (_) => MaterialPageRoute<void>(
-              settings: const RouteSettings(name: '/', arguments: ChromeBarSpec()),
-              builder: (_) => const FoldersScreen(),
+              initialRoute: '/',
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                settings: const RouteSettings(name: '/', arguments: ChromeBarSpec()),
+                builder: (_) => const FoldersScreen(),
+              ),
             ),
           );
         },

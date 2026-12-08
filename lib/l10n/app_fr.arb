@@ -553,5 +553,9 @@
   "discardDraft": "Supprimer le brouillon",
   "discardDraftTitle": "Supprimer le brouillon ?",
   "discardDraftMessage": "Le brouillon sera définitivement supprimé de cet appareil.",
-  "backupSkippedDrafts": "Brouillons locaux ignorés par la sauvegarde : {count}. Ouvrez Verrouillage des notes pour les récupérer ou les supprimer."
+  "backupSkippedDrafts": "Brouillons locaux ignorés par la sauvegarde : {count}. Ouvrez Verrouillage des notes pour les récupérer ou les supprimer.",
+  "thai": "ไทย",
+  "localBackupIntro": "Sauvegardez vos notes et pièces jointes sur votre appareil.",
+  "localBackupRestoreHelp": "Créez une sauvegarde ou restaurez vos notes à partir d’un fichier de sauvegarde.",
+  "lockedNoteStatus": "Verrouillée"
 }

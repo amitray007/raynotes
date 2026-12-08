@@ -553,5 +553,9 @@
   "discardDraft": "Bỏ bản nháp",
   "discardDraftTitle": "Bỏ bản nháp?",
   "discardDraftMessage": "Bản nháp sẽ bị xóa vĩnh viễn khỏi thiết bị này.",
-  "backupSkippedDrafts": "Số bản nháp cục bộ bị bỏ qua khi sao lưu: {count}. Mở Khóa ghi chú để khôi phục hoặc bỏ chúng."
+  "backupSkippedDrafts": "Số bản nháp cục bộ bị bỏ qua khi sao lưu: {count}. Mở Khóa ghi chú để khôi phục hoặc bỏ chúng.",
+  "thai": "ไทย",
+  "localBackupIntro": "Sao lưu ghi chú và tệp đính kèm trên thiết bị của bạn.",
+  "localBackupRestoreHelp": "Tạo bản sao lưu hoặc khôi phục ghi chú từ tệp sao lưu.",
+  "lockedNoteStatus": "Đã khóa"
 }

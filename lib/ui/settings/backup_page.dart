@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' show GlassSwitch;
 
 import '../../l10n/strings.dart';
 import '../../app.dart';
@@ -153,36 +154,85 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
     final omittedDrafts = _backups?.lastOmittedDrafts ?? 0;
     return SettingsPage(context.l10n.localBackup, [
       InsetGroup(
-        header: SettingsSectionLabel(context.l10n.schedule),
-        separatorIndent: 16,
-        footer:
-            _backups?.automaticError ??
-            (omittedDrafts > 0
-                ? backupDraftNotice(context.l10n, omittedDrafts)
-                : context.l10n.localBackupRetention(localBackupLimit)),
         children: [
-          StreamBuilder(
-            stream: store.watchBackupSchedule(),
-            initialData: BackupSchedule.off,
-            builder: (_, snap) => ListRow(
-              title: context.l10n.automaticBackup,
-              value: snap.requireData.localizedLabel(context.l10n),
-              onTap: () => openSettingsPage(
-                context,
-                SelectionPage(
-                  context.l10n.automaticBackup,
-                  store.watchBackupSchedule,
-                  snap.requireData,
-                  {
-                    for (final option in BackupSchedule.values)
-                      option: option.localizedLabel(context.l10n),
-                  },
-                  store.setBackupSchedule,
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: colors.accent,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Icon(
+                      CupertinoIcons.folder_fill,
+                      color: const Color(0xffffffff),
+                      size: 37,
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(height: 16),
+                Text(
+                  context.l10n.localBackup,
+                  style: NotesText.title2.copyWith(color: colors.label),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  context.l10n.localBackupIntro,
+                  style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+                ),
+              ],
             ),
           ),
         ],
+      ),
+      StreamBuilder(
+        stream: store.watchBackupSchedule(),
+        initialData: BackupSchedule.off,
+        builder: (_, snap) {
+          final schedule = snap.requireData;
+          final automatic = schedule != BackupSchedule.off;
+          return InsetGroup(
+            separatorIndent: 16,
+            footer:
+                _backups?.automaticError ??
+                (omittedDrafts > 0
+                    ? backupDraftNotice(context.l10n, omittedDrafts)
+                    : context.l10n.localBackupRetention(localBackupLimit)),
+            children: [
+              ListRow(
+                title: context.l10n.automaticBackup,
+                chevron: false,
+                trailing: GlassSwitch(
+                  semanticLabel: context.l10n.automaticBackup,
+                  activeColor: CupertinoColors.systemGreen,
+                  value: automatic,
+                  onChanged: _saving
+                      ? null
+                      : (on) =>
+                            store.setBackupSchedule(on ? BackupSchedule.daily : BackupSchedule.off),
+                ),
+              ),
+              if (automatic)
+                ListRow(
+                  title: context.l10n.schedule,
+                  value: schedule.localizedLabel(context.l10n),
+                  onTap: () => openSettingsPage(
+                    context,
+                    SelectionPage(context.l10n.schedule, store.watchBackupSchedule, schedule, {
+                      BackupSchedule.daily: context.l10n.daily,
+                      BackupSchedule.weekly: context.l10n.weekly,
+                    }, store.setBackupSchedule),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
       InsetGroup(
         separatorIndent: 16,
@@ -233,6 +283,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
               : null;
           return InsetGroup(
             separatorIndent: 16,
+            footer: context.l10n.localBackupRestoreHelp,
             children: [
               ListRow(title: context.l10n.lastBackup, value: status, chevron: false),
               ListRow(

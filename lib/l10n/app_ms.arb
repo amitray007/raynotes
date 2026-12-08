@@ -553,5 +553,9 @@
   "discardDraft": "Buang Draf",
   "discardDraftTitle": "Buang draf?",
   "discardDraftMessage": "Draf akan dipadam secara kekal daripada peranti ini.",
-  "backupSkippedDrafts": "Draf setempat yang dilangkau sandaran: {count}. Buka Kunci Nota untuk memulihkan atau membuangnya."
+  "backupSkippedDrafts": "Draf setempat yang dilangkau sandaran: {count}. Buka Kunci Nota untuk memulihkan atau membuangnya.",
+  "thai": "ไทย",
+  "localBackupIntro": "Sandarkan nota dan lampiran pada peranti anda.",
+  "localBackupRestoreHelp": "Buat sandaran atau pulihkan nota daripada fail sandaran.",
+  "lockedNoteStatus": "Dikunci"
 }

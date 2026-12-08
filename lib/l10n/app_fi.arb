@@ -553,5 +553,9 @@
   "discardDraft": "Hylkää luonnos",
   "discardDraftTitle": "Hylätäänkö luonnos?",
   "discardDraftMessage": "Luonnos poistetaan pysyvästi tältä laitteelta.",
-  "backupSkippedDrafts": "Varmuuskopiosta ohitetut paikalliset luonnokset: {count}. Avaa Muistiinpanojen lukitus palauttaaksesi tai hylätäksesi ne."
+  "backupSkippedDrafts": "Varmuuskopiosta ohitetut paikalliset luonnokset: {count}. Avaa Muistiinpanojen lukitus palauttaaksesi tai hylätäksesi ne.",
+  "thai": "ไทย",
+  "localBackupIntro": "Varmuuskopioi muistiinpanot ja liitteet laitteellesi.",
+  "localBackupRestoreHelp": "Luo varmuuskopio tai palauta muistiinpanot varmuuskopiotiedostosta.",
+  "lockedNoteStatus": "Lukittu"
 }

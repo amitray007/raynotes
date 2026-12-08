@@ -91,11 +91,13 @@ class ChoiceGroup<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.footer,
+    this.leading,
     super.key,
   });
   final T current;
   final Map<T, String> options;
   final ValueChanged<T> onChanged;
+  final Widget? Function(T)? leading;
   final String? footer;
   @override
   Widget build(BuildContext context) => InsetGroup(
@@ -107,6 +109,7 @@ class ChoiceGroup<T> extends StatelessWidget {
           selected: current == option.key,
           child: ListRow(
             title: option.value,
+            leading: leading?.call(option.key),
             chevron: false,
             trailing: current == option.key
                 ? Icon(CupertinoIcons.check_mark, color: NotesColors.of(context).accent, size: 20)

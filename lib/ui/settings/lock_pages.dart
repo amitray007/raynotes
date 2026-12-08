@@ -14,7 +14,9 @@ import 'page.dart';
 import '../folder_editor.dart';
 
 class NoteLockSettings extends StatefulWidget {
-  const NoteLockSettings({super.key});
+  const NoteLockSettings({super.key, this.closeAfterSetup = false});
+
+  final bool closeAfterSetup;
   @override
   State<NoteLockSettings> createState() => _NoteLockSettingsState();
 }
@@ -41,7 +43,7 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
             if (!state.hasData) return const Center(child: CupertinoActivityIndicator());
             return InsetGroup(
               separatorIndent: 16,
-              footer: context.l10n.passwordWarningSettings,
+              footer: state.requireData ? context.l10n.passwordWarningSettings : null,
               children: [
                 if (!state.requireData) ...[
                   Padding(
@@ -66,6 +68,11 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                           context.l10n.createAPasswordToProtectYourNotes,
                           style: NotesText.title2.copyWith(color: colors.label),
                         ),
+                        const SizedBox(height: 8),
+                        Text(
+                          context.l10n.passwordWarningSettings,
+                          style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
+                        ),
                       ],
                     ),
                   ),
@@ -78,7 +85,11 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                       titleColor: colors.accent,
                       onTap: () async {
                         if (await ensureNotesPassword(context) && mounted) {
-                          setState(() => _configured = Future.value(true));
+                          if (widget.closeAfterSetup) {
+                            Navigator.of(this.context).pop(true);
+                          } else {
+                            setState(() => _configured = Future.value(true));
+                          }
                         }
                       },
                     ),
@@ -87,7 +98,7 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                     stream: scope.store.watchQuarantinedNotes(),
                     builder: (_, state) => state.data == true
                         ? ListRow(
-                            title: 'Recover Locked Notes',
+                            title: context.l10n.recoverLockedNotes,
                             onTap: () => recoverLockedNotes(context),
                           )
                         : const SizedBox.shrink(),

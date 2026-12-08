@@ -113,8 +113,21 @@ void main() {
     await tester.pumpAndSettle();
 
     Future<void> hold(String name, PointerDeviceKind kind) async {
+      final row = find.ancestor(of: find.text(name), matching: find.byType(ListRow)).first;
+      final pressed = NotesColors.of(tester.element(row)).cellPressed;
       final gesture = await tester.startGesture(tester.getCenter(find.text(name)), kind: kind);
-      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox && widget.decoration == BoxDecoration(color: pressed),
+          ),
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(milliseconds: 164));
       await tester.pump(const Duration(milliseconds: 300));
       await gesture.up();
       await tester.pumpAndSettle();

@@ -307,6 +307,8 @@ class _NotesScreenState extends State<NotesScreen> {
                           child: _SelectionBar(
                             enabled: targets.isNotEmpty && !_selectionBusy,
                             all: all,
+                            busy: _selectionBusy,
+                            hasSelection: picked.isNotEmpty,
                             onMove: () =>
                                 _runSelectionAction(() => moveNotesToFolder(context, targets)),
                             onExport: () => _runSelectionAction(() => exportNotes(context, picked)),
@@ -716,6 +718,8 @@ class _SelectionBar extends StatelessWidget {
   const _SelectionBar({
     required this.all,
     required this.enabled,
+    required this.busy,
+    required this.hasSelection,
     required this.onMove,
     required this.onExport,
     required this.onLock,
@@ -724,6 +728,8 @@ class _SelectionBar extends StatelessWidget {
 
   final bool all;
   final bool enabled;
+  final bool busy;
+  final bool hasSelection;
   final VoidCallback onMove;
   final VoidCallback onExport;
   final VoidCallback onLock;
@@ -732,27 +738,39 @@ class _SelectionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: NotesMetrics.barHeight,
-    child: Stack(
-      alignment: Alignment.center,
+    child: Row(
+      spacing: 8,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: _SelectionButton(
-            label: all ? context.l10n.moveAll : context.l10n.move,
-            onPressed: enabled ? onMove : null,
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _SelectionButton(
+              label: all ? context.l10n.moveAll : context.l10n.move,
+              onPressed: enabled ? onMove : null,
+            ),
           ),
         ),
         ActionMenu<_BulkAction>(
           alignment: lg.GlassMenuAlignment.center,
           actions: [
-            MenuAction(_BulkAction.export, context.l10n.export, icon: NotesIcons.share),
-            MenuAction(_BulkAction.lock, context.l10n.lock, icon: CupertinoIcons.lock),
+            MenuAction(
+              _BulkAction.export,
+              context.l10n.export,
+              icon: NotesIcons.share,
+              enabled: hasSelection,
+            ),
+            MenuAction(
+              _BulkAction.lock,
+              context.l10n.lock,
+              icon: CupertinoIcons.lock,
+              enabled: hasSelection,
+            ),
           ],
           builder: (_, open) => GlassIconButton(
             icon: NotesIcons.more,
             label: context.l10n.more,
             size: NotesMetrics.barHeight,
-            onPressed: enabled && !all ? open : null,
+            onPressed: busy ? null : open,
           ),
           onSelected: (action) {
             switch (action) {
@@ -763,11 +781,13 @@ class _SelectionBar extends StatelessWidget {
             }
           },
         ),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: _SelectionButton(
-            label: all ? context.l10n.deleteAll : context.l10n.delete,
-            onPressed: enabled ? onDelete : null,
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _SelectionButton(
+              label: all ? context.l10n.deleteAll : context.l10n.delete,
+              onPressed: enabled ? onDelete : null,
+            ),
           ),
         ),
       ],
@@ -800,10 +820,14 @@ class _SelectionButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 18),
             child: Center(
               widthFactor: 1,
-              child: Text(
-                label,
-                style: NotesText.body.copyWith(
-                  color: onPressed == null ? colors.tertiaryLabel : colors.label,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: NotesText.body.copyWith(
+                    color: onPressed == null ? colors.tertiaryLabel : colors.label,
+                  ),
                 ),
               ),
             ),

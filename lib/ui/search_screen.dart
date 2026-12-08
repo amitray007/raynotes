@@ -90,6 +90,7 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   static const _queryDelay = Duration(milliseconds: 120);
   final _input = TextEditingController();
+  final _focus = FocusNode();
   final _query = ValueNotifier('');
   final _scroll = ScrollController();
   Timer? _debounce;
@@ -99,6 +100,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     _debounce?.cancel();
     _input.dispose();
+    _focus.dispose();
     _query.dispose();
     _scroll.dispose();
     super.dispose();
@@ -156,16 +158,46 @@ class _SearchScreenState extends State<SearchScreen> {
                           showEdge: true,
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           child: RepaintBoundary(
-                            child: CupertinoSearchTextField(
-                              controller: _input,
-                              autofocus: true,
-                              decoration: const BoxDecoration(),
-                              style: NotesText.body.copyWith(color: colors.label),
-                              placeholderStyle: NotesText.body.copyWith(
-                                color: colors.secondaryLabel,
-                              ),
-                              onChanged: _changeQuery,
-                              suffixMode: OverlayVisibilityMode.always,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  // The editable node must inherit the enabled flag on web.
+                                  child: MergeSemantics(
+                                    child: Semantics(
+                                      enabled: true,
+                                      child: CupertinoSearchTextField(
+                                        controller: _input,
+                                        focusNode: _focus,
+                                        autofocus: true,
+                                        placeholder: context.l10n.search,
+                                        decoration: const BoxDecoration(),
+                                        style: NotesText.body.copyWith(color: colors.label),
+                                        placeholderStyle: NotesText.body.copyWith(
+                                          color: colors.secondaryLabel,
+                                        ),
+                                        onChanged: _changeQuery,
+                                        suffixMode: OverlayVisibilityMode.never,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                CupertinoButton(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(44, 44),
+                                  onPressed: () {
+                                    _input.clear();
+                                    _changeQuery('');
+                                    _focus.requestFocus();
+                                  },
+                                  child: Icon(
+                                    CupertinoIcons.xmark_circle_fill,
+                                    color: colors.secondaryLabel,
+                                    size: 18,
+                                    semanticLabel: CupertinoLocalizations.of(context)
+                                        .clearButtonLabel,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

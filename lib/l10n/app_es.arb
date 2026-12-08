@@ -553,5 +553,9 @@
   "discardDraft": "Descartar borrador",
   "discardDraftTitle": "¿Descartar borrador?",
   "discardDraftMessage": "El borrador se eliminará de forma permanente de este dispositivo.",
-  "backupSkippedDrafts": "Borradores locales omitidos en la copia: {count}. Abre Bloqueo de notas para recuperarlos o descartarlos."
+  "backupSkippedDrafts": "Borradores locales omitidos en la copia: {count}. Abre Bloqueo de notas para recuperarlos o descartarlos.",
+  "thai": "ไทย",
+  "localBackupIntro": "Guarda una copia de tus notas y archivos adjuntos en tu dispositivo.",
+  "localBackupRestoreHelp": "Crea una copia de seguridad o restaura tus notas desde un archivo de copia de seguridad.",
+  "lockedNoteStatus": "Bloqueada"
 }

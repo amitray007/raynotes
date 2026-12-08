@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:appflowy_editor/appflowy_editor.dart' show Node;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -58,26 +59,7 @@ List<MenuAction<String>> noteOptions(
           ),
       ],
     ),
-  MenuAction(
-    'fontAndSize',
-    context.l10n.fontAndSize,
-    icon: CupertinoIcons.textformat,
-    submenu: [
-      for (final font in NoteFont.values)
-        MenuAction(
-          'font:${font.name}',
-          font.localizedLabel(context.l10n),
-          checked: note.font == font,
-        ),
-      for (final size in NoteTextSize.values)
-        MenuAction(
-          'size:${size.name}',
-          size.localizedLabel(context.l10n),
-          checked: note.textSize == size,
-          dividerBefore: size == NoteTextSize.values.first,
-        ),
-    ],
-  ),
+  MenuAction('fontAndSize', context.l10n.fontAndSize, icon: CupertinoIcons.textformat),
   MenuAction('readOnly', context.l10n.readOnly, icon: CupertinoIcons.eye, checked: note.readOnly),
 ];
 
@@ -85,18 +67,77 @@ List<MenuAction<String>> noteOptions(
 Future<({String? photo})?> choosePageCover(BuildContext context, Node root) async {
   final photos = notePhotos(root.toJson()).toSet().toList(growable: false);
   final current = root.attributes[pageCoverAttribute];
-  final source = await showActionMenu<String>(
-    context,
-    title: context.l10n.pageCover,
-    actions: [
-      if (current != null)
-        MenuAction('remove', context.l10n.removeCover, icon: CupertinoIcons.xmark),
-      if (photos.isNotEmpty)
-        MenuAction('note', context.l10n.chooseFromNote, icon: CupertinoIcons.photo_on_rectangle),
-      MenuAction('gallery', context.l10n.chooseFromGallery, icon: CupertinoIcons.photo),
-      MenuAction('imageUrl', context.l10n.imageLink, icon: CupertinoIcons.link),
-      MenuAction('webpage', context.l10n.webpagePreviewImage, icon: CupertinoIcons.globe),
-    ],
+  final colors = NotesColors.of(context);
+  final actions = [
+    if (current != null)
+      MenuAction('remove', context.l10n.removeCover, icon: CupertinoIcons.xmark, destructive: true),
+    if (photos.isNotEmpty)
+      MenuAction('note', context.l10n.chooseFromNote, icon: CupertinoIcons.photo_on_rectangle),
+    MenuAction('gallery', context.l10n.chooseFromGallery, icon: CupertinoIcons.photo),
+    MenuAction('imageUrl', context.l10n.imageLink, icon: CupertinoIcons.link),
+    MenuAction('webpage', context.l10n.webpagePreviewImage, icon: CupertinoIcons.globe),
+  ];
+  final source = await lg.GlassModalSheet.show<String>(
+    context: context,
+    detents: const {lg.GlassSheetDetent.fitted},
+    surfaceStyle: lg.GlassSurfaceStyle.solid,
+    expandedColor: colors.groupedBackground,
+    expandedDarkColor: colors.groupedBackground,
+    padding: EdgeInsets.zero,
+    builder: (context) => SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Row(
+              children: [
+                GlassIconButton(
+                  icon: NotesIcons.close,
+                  label: context.l10n.close,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+                Expanded(
+                  child: Text(
+                    context.l10n.pageCover,
+                    textAlign: TextAlign.center,
+                    style: NotesText.headline.copyWith(color: colors.label),
+                  ),
+                ),
+                const SizedBox(width: NotesMetrics.iconButton),
+              ],
+            ),
+          ),
+          Flexible(
+            child: Builder(
+              builder: (context) {
+                final sheet = lg.ScrollControllerProvider.of(context)!;
+                return ListView(
+                  shrinkWrap: true,
+                  controller: sheet.controller,
+                  physics: sheet.physics,
+                  children: [
+                    InsetGroup(
+                      children: [
+                        for (final action in actions)
+                          ListRow(
+                            title: action.label,
+                            icon: action.icon,
+                            chevron: false,
+                            titleColor: action.destructive ? CupertinoColors.systemRed : null,
+                            onTap: () => Navigator.of(context).pop(action.value),
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
   );
   if (!context.mounted || source == null) return null;
   if (source == 'remove') return (photo: null);

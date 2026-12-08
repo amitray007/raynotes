@@ -16,6 +16,7 @@ import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
 import 'platform/attachment_open.dart';
+import 'l10n/strings.dart';
 import 'sync/sync_engine.dart';
 import 'ui/onboarding/welcome.dart' deferred as onboarding;
 
@@ -40,7 +41,10 @@ Future<void> _initialize() async {
 
 Future<void> _launch(NotesStore store) async {
   final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  final initial = await store.startupPreferences(readAppLock: true);
+  final (initial, language) = await (
+    store.startupPreferences(readAppLock: true),
+    store.readLanguageName(),
+  ).wait;
   if (benchEnabled) markStartup('preferences_ready');
   final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
@@ -51,6 +55,7 @@ Future<void> _launch(NotesStore store) async {
       sync: sync,
       locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
       initialDisplay: initial.display,
+      initialLanguageName: language,
       initialAppLock: initial.appLock,
       androidEntries: android,
     ),
