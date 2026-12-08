@@ -212,26 +212,36 @@ void main() {
 
   testWidgets('temporary draft key error offers Try Again and never Discard', (tester) async {
     final storage = _IntermittentDraftStorage();
-    final db = await newDatabaseFactoryMemory().openDatabase('draft-settings');
-    addTearDown(db.close);
-    store = await NotesStore.open(db, draftStorage: storage);
     await tester.runAsync(() async {
+      // Sembast's cooperative timers never fire under the fake test clock.
+      final db = await newDatabaseFactoryMemory().openDatabase('draft-settings');
+      addTearDown(db.close);
+      store = await NotesStore.open(db, draftStorage: storage);
+
       final note = await store.createNote(document: noteDocumentFromLines(['Draft title']));
       await locker.quarantineDraft(store, note, noteDocumentFromLines(['Draft body']), null);
     });
     storage.unavailable = true;
     await open(tester, const NoteLockSettings());
+    // Storage and store reads finish on real async time; a spinner would keep
+    // pumpAndSettle from ever returning while they wait.
+    Future<void> waitFor(Finder finder) async {
+      for (var i = 0; i < 100 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(finder, findsOneWidget);
+    }
+
     await tester.tap(find.text('Recover Locked Notes'));
-    await tester.pumpAndSettle();
+    await waitFor(find.text('Draft title'));
     await tester.tap(find.text('Draft title'));
-    await tester.pumpAndSettle();
-    expect(find.text('The draft key is temporarily unavailable.'), findsOneWidget);
+    await waitFor(find.text('The draft key is temporarily unavailable.'));
     expect(find.text('Discard Draft'), findsNothing);
 
     storage.unavailable = false;
     await tester.tap(find.text('Try Again'));
-    await tester.pumpAndSettle();
-    expect(find.text('Recover Draft'), findsOneWidget);
+    await waitFor(find.text('Recover Draft'));
     expect(find.text('Discard Draft'), findsNothing);
     expect(await tester.runAsync(store.lockRecoveries), hasLength(1));
   });

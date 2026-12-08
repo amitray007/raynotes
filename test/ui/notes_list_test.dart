@@ -149,6 +149,20 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a slow tap shorter than the hold opens the note, not its menu', (tester) async {
+    await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    final gesture = await tester.startGesture(tester.getCenter(find.text('Trip Budget')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Pin Note'), findsNothing);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(NoteEditorScreen), findsOneWidget);
+    expect(find.text('Pin Note'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('the entrance paints the same document blocks that remain after the slide', (
     tester,
   ) async {

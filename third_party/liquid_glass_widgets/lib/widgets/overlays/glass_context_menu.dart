@@ -456,10 +456,10 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
       return widget.child;
     }
 
-    final recognizerDuration =
-        widget.longPressDuration < const Duration(milliseconds: 200)
-            ? widget.longPressDuration
-            : const Duration(milliseconds: 180);
+    // The menu engages only after the full hold. Pushing the menu route
+    // cancels the pointer, so a release after an early lift could never be
+    // turned back into a tap: anything shorter than the hold stays a tap.
+    final recognizerDuration = widget.longPressDuration;
 
     return RawGestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -473,7 +473,7 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
           (instance) {
             instance
               ..onLongPressStart = (_) {
-                _openContextMenu(isInteractive: true);
+                _openContextMenu();
               }
               ..onLongPressMoveUpdate = (details) {
                 if (_isRouteOpen && _routeStaticKey != null) {
