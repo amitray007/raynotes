@@ -175,8 +175,17 @@ class _NotesScreenState extends State<NotesScreen> {
     }
   }
 
-  Future<bool> _trashSelected(List<Note> notes) async {
+  Future<bool> _trashSelected(List<Note> notes, {required bool all}) async {
     final app = AppScope.of(context);
+    if (all &&
+        !await confirmDestructive(
+          context,
+          title: 'Delete All?',
+          message: 'Move ${noteCountLabel(notes.length)} to Recently Deleted?',
+          actionLabel: 'Delete All',
+        )) {
+      return false;
+    }
     for (final note in notes) {
       await app.store.trashNote(note.id);
       app.sync.noteLocalChange();
@@ -228,9 +237,12 @@ class _NotesScreenState extends State<NotesScreen> {
               final picked = _selecting && _selected.isNotEmpty
                   ? notes.where((note) => _selected.contains(note.id)).toList()
                   : const <Note>[];
+              final all = picked.isEmpty;
+              final targets = all ? notes : picked;
               return HideChromeBar(
                 active: _selecting,
                 child: NotesPage(
+                  titleInset: NotesMetrics.gutter,
                   scrollCacheExtent: const ScrollCacheExtent.pixels(120),
                   title: _selecting && picked.isNotEmpty ? '${picked.length} Selected' : _title,
                   subtitle: _subtitle(trashFolders, notes.length),
@@ -260,12 +272,14 @@ class _NotesScreenState extends State<NotesScreen> {
                       ? Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           child: _SelectionBar(
-                            enabled: picked.isNotEmpty && !_selectionBusy,
+                            enabled: targets.isNotEmpty && !_selectionBusy,
+                            all: all,
                             onMove: () =>
-                                _runSelectionAction(() => moveNotesToFolder(context, picked)),
+                                _runSelectionAction(() => moveNotesToFolder(context, targets)),
                             onExport: () => _runSelectionAction(() => exportNotes(context, picked)),
                             onLock: () => _runSelectionAction(() => lockNotes(context, picked)),
-                            onDelete: () => _runSelectionAction(() => _trashSelected(picked)),
+                            onDelete: () =>
+                                _runSelectionAction(() => _trashSelected(targets, all: all)),
                           ),
                         )
                       : null,
@@ -613,6 +627,7 @@ class _CachedRow {
               note.preview == next.preview &&
               _sameJson(note.document, next.document) &&
               _sameJson(note.lock, next.lock) &&
+              note.pageBackground == next.pageBackground &&
               note.textSize == next.textSize));
 }
 
@@ -636,6 +651,7 @@ enum _BulkAction { export, lock }
 
 class _SelectionBar extends StatelessWidget {
   const _SelectionBar({
+    required this.all,
     required this.enabled,
     required this.onMove,
     required this.onExport,
@@ -643,6 +659,7 @@ class _SelectionBar extends StatelessWidget {
     required this.onDelete,
   });
 
+  final bool all;
   final bool enabled;
   final VoidCallback onMove;
   final VoidCallback onExport;
@@ -657,7 +674,10 @@ class _SelectionBar extends StatelessWidget {
       children: [
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: _SelectionButton(label: 'Move', onPressed: enabled ? onMove : null),
+          child: _SelectionButton(
+            label: all ? 'Move All' : 'Move',
+            onPressed: enabled ? onMove : null,
+          ),
         ),
         ActionMenu<_BulkAction>(
           itemInset: 0,
@@ -670,7 +690,7 @@ class _SelectionBar extends StatelessWidget {
             icon: NotesIcons.more,
             label: 'More',
             size: NotesMetrics.barHeight,
-            onPressed: enabled ? open : null,
+            onPressed: enabled && !all ? open : null,
           ),
           onSelected: (action) {
             switch (action) {
@@ -683,7 +703,10 @@ class _SelectionBar extends StatelessWidget {
         ),
         Align(
           alignment: AlignmentDirectional.centerEnd,
-          child: _SelectionButton(label: 'Delete', onPressed: enabled ? onDelete : null),
+          child: _SelectionButton(
+            label: all ? 'Delete All' : 'Delete',
+            onPressed: enabled ? onDelete : null,
+          ),
         ),
       ],
     ),

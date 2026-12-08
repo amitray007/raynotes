@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -12,6 +13,8 @@ import 'store.dart';
 
 const localBackupLimit = 5;
 final _byStore = Expando<LocalBackups>();
+const _folderKey = 'localBackup.folder';
+const _folderChannel = MethodChannel('raynotes/backup-folder');
 final _backupName = RegExp(r'^(\d+)\.raynotes$');
 
 LocalBackups localBackups(NotesStore store) => _byStore[store] ??= LocalBackups(store);
@@ -22,9 +25,10 @@ Future<Directory> _backupDirectory() async {
 }
 
 class LocalBackup {
-  const LocalBackup._(this._file, this.createdAt);
+  const LocalBackup._(this._location, this.createdAt, {this.shared = false});
 
-  final File _file;
+  final String _location;
+  final bool shared;
   final DateTime createdAt;
 }
 
@@ -38,40 +42,86 @@ class LocalBackups {
   ValueListenable<int> get revision => _revision;
 
   Future<LocalBackup?>? _pending;
+  String? _activeTree;
   bool _started = false;
 
-  Future<List<LocalBackup>> list() async {
-    final directory = await _directory();
-    if (!await directory.exists()) return [];
+  Future<Map?> get _destination => _store.readMeta<Map>(_folderKey);
+
+  Future<String> destinationLabel() async =>
+      (await _destination)?['name'] as String? ?? 'App Folder';
+
+  Future<void> chooseFolder() async {
+    final picked = await _folderChannel.invokeMapMethod<String, String>('pick');
+    if (picked == null) return;
+    await _store.writeMeta(_folderKey, picked);
+    _revision.value++;
+  }
+
+  Future<void> useAppFolder() async {
+    await _store.deleteMeta(_folderKey);
+    _revision.value++;
+  }
+
+  Future<List<LocalBackup>> list() async => _list((await _destination)?['uri'] as String?);
+
+  Future<List<LocalBackup>> _list(String? tree) async {
+    final files = <String, String>{};
+    if (tree != null) {
+      files.addAll((await _folderChannel.invokeMapMethod<String, String>('list', tree))!);
+    } else {
+      final directory = await _directory();
+      if (!await directory.exists()) return [];
+      await for (final file in directory.list(followLinks: false)) {
+        if (file is File) files[file.uri.pathSegments.last] = file.path;
+      }
+    }
     final backups = <LocalBackup>[];
-    await for (final file in directory.list(followLinks: false)) {
-      if (file is! File) continue;
-      final match = _backupName.firstMatch(file.uri.pathSegments.last);
+    for (final entry in files.entries) {
+      final match = _backupName.firstMatch(entry.key);
       final stamp = int.tryParse(match?.group(1) ?? '');
-      if (stamp == null) continue;
-      backups.add(LocalBackup._(file, DateTime.fromMillisecondsSinceEpoch(stamp)));
+      if (stamp == null || stamp > 8640000000000000) continue;
+      backups.add(
+        LocalBackup._(
+          entry.value,
+          DateTime.fromMillisecondsSinceEpoch(stamp),
+          shared: tree != null,
+        ),
+      );
     }
     return backups..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
   Future<LocalBackup> backupNow(DateTime now) async {
-    final saved = await (_pending ?? _start(now));
-    return saved ?? backupNow(now);
+    final tree = (await _destination)?['uri'] as String?;
+    return (await _enqueue(tree, now))!;
   }
 
-  Future<LocalBackup?> backupIfDue(BackupSchedule schedule, DateTime now) {
+  Future<LocalBackup?> backupIfDue(BackupSchedule schedule, DateTime now) async {
     final interval = schedule.interval;
-    if (interval == null) return Future.value();
-    return _pending ?? _start(now, interval: interval);
+    if (interval == null) return null;
+    return _enqueue((await _destination)?['uri'] as String?, now, interval: interval);
   }
 
-  Future<LocalBackup?> _start(DateTime now, {Duration? interval}) {
-    final write = _write(now, interval: interval);
-    return _pending = write.whenComplete(() => _pending = null);
+  Future<LocalBackup?> _enqueue(String? tree, DateTime now, {Duration? interval}) async {
+    while (_pending != null) {
+      if (_activeTree == tree) {
+        final saved = await _pending;
+        if (saved != null || interval != null) return saved;
+      } else {
+        // A different destination owns the staging file until its write completes.
+        try {
+          await _pending;
+        } on Exception {
+          // An inaccessible old folder must not block a write to the new one.
+        }
+      }
+    }
+    _activeTree = tree;
+    return _pending = _write(tree, now, interval: interval).whenComplete(() => _pending = null);
   }
 
-  Future<LocalBackup?> _write(DateTime now, {Duration? interval}) async {
-    final old = await list();
+  Future<LocalBackup?> _write(String? tree, DateTime now, {Duration? interval}) async {
+    final old = await _list(tree);
     final latest = old.firstOrNull?.createdAt;
     if (interval != null && latest != null && now.isBefore(latest.add(interval))) return null;
 
@@ -84,28 +134,43 @@ class LocalBackups {
     final text = await createBackup(_store, now: now);
     try {
       await staging.writeAsString(text, flush: true);
-      final file = await staging.rename(path);
-      final saved = LocalBackup._(file, DateTime.fromMillisecondsSinceEpoch(uniqueStamp));
+      final location = tree == null
+          ? (await staging.rename(path)).path
+          : (await _folderChannel.invokeMethod<String>('write', {
+              'tree': tree,
+              'name': '$uniqueStamp.$backupExtension',
+              'file': staging.path,
+            }))!;
+      final saved = LocalBackup._(
+        location,
+        DateTime.fromMillisecondsSinceEpoch(uniqueStamp),
+        shared: tree != null,
+      );
       for (final expired in old.skip(localBackupLimit - 1)) {
         try {
-          await expired._file.delete();
-        } on FileSystemException catch (error) {
-          debugPrint('Couldn’t remove an expired backup: ${error.message}');
+          if (expired.shared) {
+            await _folderChannel.invokeMethod<void>('delete', expired._location);
+          } else {
+            await File(expired._location).delete();
+          }
+        } on Exception catch (error) {
+          debugPrint('Couldn’t remove an expired backup: $error');
         }
       }
       _revision.value++;
       return saved;
-    } on Object {
+    } finally {
       try {
         if (await staging.exists()) await staging.delete();
       } on FileSystemException {
         // A later backup can replace an incomplete staging file.
       }
-      rethrow;
     }
   }
 
-  Future<String> read(LocalBackup backup) => backup._file.readAsString();
+  Future<String> read(LocalBackup backup) async => backup.shared
+      ? (await _folderChannel.invokeMethod<String>('read', backup._location))!
+      : File(backup._location).readAsString();
 
   Future<int> restore(LocalBackup backup) async => restoreBackup(_store, await read(backup));
 

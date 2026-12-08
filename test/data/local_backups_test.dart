@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/data/backup.dart';
 import 'package:raynotes/data/local_backups.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/preferences.dart';
@@ -8,6 +11,7 @@ import 'package:raynotes/data/store.dart';
 import 'package:sembast/sembast_memory.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
   late NotesStore store;
   late LocalBackups backups;
@@ -55,6 +59,50 @@ void main() {
     expect(files, hasLength(localBackupLimit));
     expect(files.first.createdAt.toUtc(), first.add(const Duration(days: 6)));
     expect(files.last.createdAt.toUtc(), first.add(const Duration(days: 2)));
+  });
+
+  test('chosen folder persists and is used for manual and scheduled backups', () async {
+    const channel = MethodChannel('raynotes/backup-folder');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final files = <String, String>{};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'pick':
+          return {'name': 'Documents', 'uri': 'tree'};
+        case 'list':
+          expect(call.arguments, 'tree');
+          return {for (final name in files.keys) name: name};
+        case 'write':
+          expect(call.arguments['tree'], 'tree');
+          final name = call.arguments['name'] as String;
+          files[name] = await File(call.arguments['file'] as String).readAsString();
+          return name;
+        case 'read':
+          return files[call.arguments];
+        default:
+          throw StateError(call.method);
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await store.createNote(document: noteDocumentFromLines(['A photo journal']));
+    final size = await backupSize(store);
+    expect(size.notes, 1);
+    expect(await backups.destinationLabel(), 'App Folder');
+    final original = await backups.backupNow(first);
+    await backups.chooseFolder();
+    final reopened = LocalBackups(store, directory: () async => directory);
+    expect(await reopened.destinationLabel(), 'Documents');
+    expect(await reopened.list(), isEmpty);
+    await reopened.backupNow(first);
+    await reopened.backupIfDue(BackupSchedule.daily, first.add(const Duration(days: 1)));
+    final shared = await reopened.list();
+    expect(shared, hasLength(2));
+    final text = await reopened.read(shared.first);
+    expect(text, contains('A photo journal'));
+    expect((size.bytes - utf8.encode(text).length).abs(), lessThan(6));
+    await reopened.useAppFolder();
+    expect((await reopened.list()).single.createdAt, original.createdAt);
+    expect(files, hasLength(2));
   });
 
   test('restoring a local backup recovers missing notes and keeps newer versions', () async {

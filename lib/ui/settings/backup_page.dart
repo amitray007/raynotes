@@ -4,9 +4,12 @@ import 'package:intl/intl.dart';
 
 import '../../app.dart';
 import '../../data/local_backups.dart';
+import '../../data/backup.dart';
+import '../../data/note_groups.dart';
 import '../../data/preferences.dart';
 import '../../theme/tokens.dart';
 import '../backup_actions.dart';
+import '../storage_screen.dart' show formatBytes;
 import '../import_markdown.dart';
 import '../note_actions.dart' show showToast;
 import '../widgets/dialogs.dart';
@@ -70,6 +73,8 @@ class _LocalBackupPage extends StatefulWidget {
 class _LocalBackupPageState extends State<_LocalBackupPage> {
   LocalBackups? _backups;
   Future<List<LocalBackup>>? _files;
+  Future<({int notes, int bytes})>? _size;
+  Future<String>? _folder;
   bool _saving = false;
 
   @override
@@ -80,6 +85,8 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
     _backups?.revision.removeListener(_reload);
     _backups = backups;
     _files = backups.list();
+    _folder = backups.destinationLabel();
+    _size = backupSize(AppScope.of(context).store);
     backups.revision.addListener(_reload);
   }
 
@@ -89,7 +96,35 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
     super.dispose();
   }
 
-  void _reload() => setState(() => _files = _backups!.list());
+  void _reload() => setState(() {
+    _files = _backups!.list();
+    _folder = _backups!.destinationLabel();
+    _size = backupSize(AppScope.of(context).store);
+  });
+
+  Future<void> _chooseFolder() async {
+    final choice = await showActionMenu<String>(
+      context,
+      title: 'Backup Folder',
+      actions: const [
+        MenuAction('pick', 'Choose Folder…', icon: CupertinoIcons.folder),
+        MenuAction('app', 'Use App Folder', icon: CupertinoIcons.device_phone_portrait),
+      ],
+    );
+    if (choice == null || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      if (choice == 'pick') {
+        await _backups!.chooseFolder();
+      } else {
+        await _backups!.useAppFolder();
+      }
+    } catch (_) {
+      if (mounted) await showNotice(context, title: 'Couldn’t Use Folder');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   Future<void> _backupNow() async {
     setState(() => _saving = true);
@@ -128,6 +163,35 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
                 }, store.setBackupSchedule),
               ),
             ),
+          ),
+        ],
+      ),
+      InsetGroup(
+        separatorIndent: 16,
+        footer: 'Choose a folder outside the app to keep backups when Raynotes is uninstalled.',
+        children: [
+          FutureBuilder(
+            future: _folder,
+            builder: (_, snap) => ListRow(
+              title: 'Backup Folder',
+              value: snap.data,
+              onTap: _saving ? null : _chooseFolder,
+            ),
+          ),
+          FutureBuilder(
+            future: _size,
+            builder: (_, snap) {
+              final size = snap.data;
+              return ListRow(
+                title: size == null ? 'Backup Size' : noteCountLabel(size.notes),
+                value: size != null
+                    ? formatBytes(size.bytes)
+                    : snap.hasError
+                    ? 'Unavailable'
+                    : '…',
+                chevron: false,
+              );
+            },
           ),
           ListRow(
             title: 'Back Up Now',

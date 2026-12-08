@@ -12,6 +12,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val entries = ArrayDeque<Intent>()
     private val attachmentOpens by lazy { AttachmentOpens(this) }
     private val reader = Executors.newSingleThreadExecutor()
+    private val backupFolder = BackupFolder(this, reader)
+    private var backupChannel: MethodChannel? = null
     private var channel: MethodChannel? = null
     private var returnAfterWidgetUpdate = false
 
@@ -50,6 +52,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        backupChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "raynotes/backup-folder").apply {
+            setMethodCallHandler(backupFolder::handle)
+        }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "raynotes/android").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -104,6 +109,7 @@ class MainActivity : FlutterFragmentActivity() {
         attachmentOpens.closeAll()
         channel?.setMethodCallHandler(null)
         channel = null
+        backupChannel?.setMethodCallHandler(null)
         reader.shutdown()
         super.cleanUpFlutterEngine(flutterEngine)
     }

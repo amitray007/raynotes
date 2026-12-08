@@ -20,6 +20,7 @@ import '../note_sharing.dart';
 import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
+import '../widgets/note_photo_image.dart';
 import 'attachments.dart';
 import 'collapsible.dart';
 import 'editor_commands.dart';
@@ -610,6 +611,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           : Stack(
               children: [
                 Positioned.fill(
+                  child: ListenableBuilder(
+                    listenable: editor.document.root,
+                    builder: (_, _) {
+                      final photo = editor.document.root.attributes[pagePhotoAttribute];
+                      return photo is Map ? PagePhotoImage(photo) : const SizedBox.shrink();
+                    },
+                  ),
+                ),
+                Positioned.fill(
                   child: RepaintBoundary(
                     child: AppFlowyEditor(
                       key: ObjectKey(editor),
@@ -938,7 +948,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       'options',
       'Note Options',
       icon: CupertinoIcons.slider_horizontal_3,
-      submenu: noteOptions(note),
+      submenu: noteOptions(
+        note,
+        hasPhoto: _editor?.document.root.attributes[pagePhotoAttribute] is Map,
+      ),
     ),
     MenuAction(
       'attachment',
@@ -1036,20 +1049,31 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     });
   }
 
-  Future<void> _setPageCover() async {
+  Future<void> _setPageImage({required bool background, bool clear = false}) async {
     final editor = _editor;
     if (editor == null || _note?.readOnly == true) return;
     final root = editor.document.root;
-    final cover = await choosePageCover(context, root);
-    if (!mounted || !identical(editor, _editor) || _note?.readOnly != false || cover == null) {
+    final attribute = background ? pagePhotoAttribute : pageCoverAttribute;
+    Object? value;
+    if (!clear) {
+      if (background) {
+        value = await choosePagePhoto(context, root.attributes[attribute]);
+        if (value == null) return;
+      } else {
+        final cover = await choosePageCover(context, root);
+        if (cover == null) return;
+        value = cover.photo;
+      }
+    }
+    if (!mounted || !identical(editor, _editor) || _note?.readOnly != false) {
       return;
     }
-    if (root.attributes[pageCoverAttribute] == cover.photo) return;
+    if (root.attributes[attribute] == value) return;
     final history = editor.undoManager.undoStack;
     if (history.isNonEmpty) history.last.seal();
     await editor.apply(
       editor.transaction
-        ..updateNode(root, {pageCoverAttribute: cover.photo})
+        ..updateNode(root, {attribute: value})
         ..afterSelection = editor.selection,
       skipHistoryDebounce: true,
     );
@@ -1079,8 +1103,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       case 'overview':
         await showNoteOverview(context, _currentNote());
       case 'pageCover':
-        await _setPageCover();
+        await _setPageImage(background: false);
+      case 'backgroundPhoto':
+        await _setPageImage(background: true);
       case _ when choice.startsWith('background:'):
+        if (_editor?.document.root.attributes[pagePhotoAttribute] != null) {
+          await _setPageImage(background: true, clear: true);
+          if (!mounted || _editor?.document.root.attributes[pagePhotoAttribute] != null) return;
+        }
         await _setOptions(pageBackground: PageBackground.values.byName(choice.substring(11)));
       case 'readOnly':
         await _setOptions(readOnly: !note.readOnly);
@@ -1170,6 +1200,7 @@ class _TopBar extends StatelessWidget {
           position: DecorationPosition.foreground,
           decoration: edge,
           child: GlassButtonGroup(
+            endInset: 0,
             children: [
               if (editing) ...[
                 BarIcon(
@@ -1200,8 +1231,10 @@ class _TopBar extends StatelessWidget {
                 actions: menuActions,
                 header: headerActions,
                 onSelected: onMenuChoice,
-                builder: (context, open) =>
-                    BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),
+                builder: (context, open) => Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 4),
+                  child: BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),
+                ),
               ),
             ],
           ),

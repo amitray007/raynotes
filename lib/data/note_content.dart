@@ -69,6 +69,12 @@ const attachmentBlockType = 'attachment';
 
 /// The cover is stored inside the editable document so Note Lock seals it.
 const pageCoverAttribute = 'raynotesPageCover';
+const pagePhotoAttribute = 'raynotesPageBackgroundPhoto';
+
+Map? readPagePhoto(Map<String, Object?> document) => switch (document['document']) {
+  {'data': {pagePhotoAttribute: final Map photo}} => photo,
+  _ => null,
+};
 
 String? readPageCover(Map<String, Object?> document) => switch (document['document']) {
   {'data': {pageCoverAttribute: final String cover}} => cover,
@@ -77,6 +83,7 @@ String? readPageCover(Map<String, Object?> document) => switch (document['docume
 
 bool hasNoteContent(Map<String, Object?> document) =>
     readPageCover(document)?.isNotEmpty == true ||
+    readPagePhoto(document) != null ||
     readNoteText(document).plainText.trim().isNotEmpty ||
     _anyNode(
       document,

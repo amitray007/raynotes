@@ -19,10 +19,30 @@ String backupFileName(DateTime day) {
 
 /// A backup as JSON text. Photos live inside note documents as base64, so they
 /// travel with their notes. A locked note stays sealed: only its envelope is stored.
-Future<String> createBackup(NotesStore store, {required DateTime now}) async =>
-    compute(_encodeBackup, (now: now, rows: await store.backupRows()));
+Future<String> createBackup(NotesStore store, {required DateTime now}) async => compute(
+  (input) => jsonEncode(_backupPayload(input)),
+  (now: now, rows: await store.backupRows()),
+);
 
-String _encodeBackup(({DateTime now, BackupRows rows}) input) => jsonEncode({
+Future<({int notes, int bytes})> backupSize(NotesStore store) async => compute((input) {
+  final counter = _ByteCount();
+  JsonUtf8Encoder().startChunkedConversion(counter)
+    ..add(_backupPayload(input))
+    ..close();
+  return (notes: input.rows.notes.length, bytes: counter.bytes);
+}, (now: DateTime.now(), rows: await store.backupRows()));
+
+class _ByteCount implements Sink<List<int>> {
+  int bytes = 0;
+
+  @override
+  void add(List<int> chunk) => bytes += chunk.length;
+
+  @override
+  void close() {}
+}
+
+Map<String, Object?> _backupPayload(({DateTime now, BackupRows rows}) input) => {
   'format': _format,
   'version': _version,
   'exportedAt': input.now.toUtc().toIso8601String(),
@@ -33,7 +53,7 @@ String _encodeBackup(({DateTime now, BackupRows rows}) input) => jsonEncode({
     for (final entry in input.rows.settings.entries)
       if (!entry.key.startsWith('pref.appLock')) entry.key: entry.value,
   },
-});
+};
 
 /// Reads a backup and merges it into [store]: by id, the newer version wins.
 /// Returns how many records changed. Throws a [FormatException] when [text] is not a Raynotes backup.

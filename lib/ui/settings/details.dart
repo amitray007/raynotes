@@ -66,7 +66,11 @@ class _AboutPageState extends State<AboutPage> {
               builder: (_, info) {
                 final version = info.data?.version;
                 return Text(
-                  version == null ? 'Version unavailable' : 'Version $version',
+                  info.hasError
+                      ? 'Version unavailable'
+                      : version == null
+                      ? ' '
+                      : 'Version $version',
                   style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
                 );
               },

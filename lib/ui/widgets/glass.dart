@@ -68,9 +68,10 @@ class GlassIconButton extends StatelessWidget {
 
 /// Several actions in one glass capsule, like the iOS 27 trailing bar group.
 class GlassButtonGroup extends StatelessWidget {
-  const GlassButtonGroup({super.key, required this.children});
+  const GlassButtonGroup({super.key, required this.children, this.endInset = 4});
 
   final List<Widget> children;
+  final double endInset;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +79,10 @@ class GlassButtonGroup extends StatelessWidget {
       height: NotesMetrics.iconButton,
       child: GlassSurface(
         radius: NotesMetrics.iconButton / 2,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: EdgeInsetsDirectional.only(
+          start: 4,
+          end: endInset,
+        ).resolve(Directionality.of(context)),
         child: Row(mainAxisSize: MainAxisSize.min, children: children),
       ),
     );

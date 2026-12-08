@@ -159,6 +159,38 @@ void main() {
     expect(moved.map((note) => note.title), unorderedEquals(['Trip Photos', 'Trip Budget']));
   });
 
+  testWidgets('Move All and confirmed Delete All target only pinned notes', (tester) async {
+    final store = await _launch(tester);
+    final (pinned, folder) = (await tester.runAsync(() async {
+      final notes = await store.watchNotes().first;
+      final pinned = notes.where((note) => note.title.startsWith('Trip')).toList();
+      for (final note in pinned) {
+        await store.setPinned(note.id, true);
+      }
+      return (pinned, await store.createFolder('Destination'));
+    }))!;
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Pinned').first);
+    Future<void> select() async {
+      await _tap(tester, _icon('More'));
+      await _tap(tester, find.text('Select Notes'));
+    }
+
+    await select();
+    await _tap(tester, find.text('Move All'));
+    await _tap(tester, find.text('Destination').hitTestable());
+    final moved = (await tester.runAsync(() => store.watchNotes(folderId: folder.id).first))!;
+    expect(moved.map((n) => n.id), unorderedEquals(pinned.map((n) => n.id)));
+    await select();
+    await _tap(tester, find.text('Delete All'));
+    expect(find.text('Move 2 Notes to Recently Deleted?'), findsOneWidget);
+    await _tap(tester, find.text('Cancel'));
+    expect((await tester.runAsync(() => store.watchNotes().first))!, hasLength(3));
+    await _tap(tester, find.text('Delete All'));
+    await _tap(tester, find.text('Delete All').hitTestable().last);
+    expect((await tester.runAsync(() => store.watchNotes().first))!.single.title, 'Groceries');
+  });
+
   testWidgets('auto save off keeps edits until the editor closes', (tester) async {
     final store = await _launch(tester);
     final note = (await tester.runAsync(() async {

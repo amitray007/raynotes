@@ -14,6 +14,7 @@ import '../../theme/tokens.dart';
 import 'chrome_bar.dart';
 import 'glass.dart';
 import 'inset_group.dart';
+import 'note_photo_image.dart';
 
 const _rowHeight = 80.0;
 
@@ -465,42 +466,101 @@ class _NotePreview extends StatelessWidget {
           };
     });
     final blocks = note.locked ? const <Widget>[] : _blocks(colors);
+    final photo = note.locked ? null : readPagePhoto(note.document);
+    final cover = note.locked ? null : readPageCover(note.document);
     return Container(
       width: media.size.width - 2 * NotesMetrics.gutter,
       constraints: BoxConstraints(maxHeight: min(height * 0.55, max(0, height - menuHeight))),
       child: Material(
-        color: colors.cell,
-        child: SingleChildScrollView(
-          primary: false,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-          child: blocks.isEmpty
-              ? Text(
-                  note.title.isNotEmpty ? note.title : (note.locked ? 'Locked Note' : 'New Note'),
-                  style: NotesText.title3.copyWith(color: colors.label),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                )
-              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: blocks),
+        color: pageBackgroundColor(context, note.pageBackground),
+        child: Stack(
+          children: [
+            if (photo != null) Positioned.fill(child: PagePhotoImage(photo)),
+            SingleChildScrollView(
+              primary: false,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (cover != null) _previewPhoto(cover),
+                  if (blocks.isEmpty)
+                    Text(
+                      note.title.isNotEmpty
+                          ? note.title
+                          : (note.locked ? 'Locked Note' : 'New Note'),
+                      style: NotesText.title3.copyWith(color: colors.label),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  else
+                    ...blocks,
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
+  Widget _previewPhoto(Object? photo) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: double.infinity,
+        height: 92,
+        child: photo is String && photo.length <= 2 * 1024 * 1024
+            ? NotePhotoImage(photo)
+            : const Center(child: Icon(CupertinoIcons.photo)),
+      ),
+    ),
+  );
+
   List<Widget> _blocks(NotesColors colors) {
     final root = note.document['document'];
     if (root is! Map || root['children'] is! List) return const [];
     final blocks = <Widget>[];
+    var visited = 0;
+    var photos = 0;
 
     void visit(List<Object?> children, int depth) {
       var number = 0;
       for (final block in children.take(_maxBlocks)) {
-        if (blocks.length == _maxBlocks) return;
+        if (blocks.length == _maxBlocks || visited++ >= 24) return;
         if (block is! Map) continue;
         final type = block['type'];
         final data = block['data'];
         number = type == 'numbered_list' ? number + 1 : 0;
-        if (data is Map && data['delta'] is List) {
+        if (type == 'image') {
+          blocks.add(_previewPhoto(photos++ < 2 && data is Map ? data['url'] : null));
+        } else if (type == 'divider') {
+          blocks.add(
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Container(height: 1, color: colors.separator),
+            ),
+          );
+        } else if (type == attachmentBlockType) {
+          final name = data is Map ? data['name'] : null;
+          blocks.add(
+            Row(
+              children: [
+                Icon(CupertinoIcons.paperclip, size: 18, color: colors.secondaryLabel),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    name is String ? name : 'Attachment',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: NotesText.footnote.copyWith(color: colors.label),
+                  ),
+                ),
+              ],
+            ),
+          );
+        } else if (data is Map && data['delta'] is List) {
           blocks.add(_line(type, data, colors, depth, number));
         }
         final nested = block['children'];
