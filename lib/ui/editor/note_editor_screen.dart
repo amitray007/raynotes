@@ -74,13 +74,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   final _editedAt = ValueNotifier(0);
   final _attachmentView = ValueNotifier(AttachmentView.large);
   final _math = ValueNotifier<MathSuggestion?>(null);
-  bool _loadStarted = false;
+  bool _initialized = false;
+  Animation<double>? _entrance;
+  Completer<void>? _entranceReady;
 
   /// Set while Find in Note is open.
   FindController? _find;
 
   /// The key of a locked note while it is open. Saves seal the note with it.
   NoteKey? _key;
+  int _lockRevision = 0;
   late AppScope _scope;
 
   @override
@@ -93,11 +96,34 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scope = AppScope.of(context);
-    if (!_loadStarted) {
-      _loadStarted = true;
+    if (!_initialized) {
+      _initialized = true;
       _scope.locker.addListener(_onLockChanged);
+      // A new note is empty and can open with its keyboard immediately.
+      final entrance = ModalRoute.of(context)?.animation;
+      if (!widget.isNew && entrance != null && !entrance.isCompleted) {
+        _entrance = entrance;
+        _entranceReady = Completer<void>();
+        entrance.addStatusListener(_openAfterEntrance);
+      }
       _load();
     }
+  }
+
+  void _openAfterEntrance(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    // The store can deliver the note as the route enters. Build the document
+    // model and mount editor blocks after the final slide frame has painted.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _entrance?.isCompleted == false) return;
+      _entrance?.removeStatusListener(_openAfterEntrance);
+      _finishEntrance();
+    });
+  }
+
+  void _finishEntrance() {
+    _entranceReady?.complete();
+    _entranceReady = null;
   }
 
   bool _autoSave = true;
@@ -138,6 +164,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (note.locked) {
       await _openLocked(note);
     } else {
+      if (_entranceReady case final ready?) await ready.future;
+      if (!mounted) return;
       _attach(note);
     }
     if (!mounted) return;
@@ -153,6 +181,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   Future<void> _openLocked(Note note, {bool ask = false}) async {
     final locker = _scope.locker;
     final envelope = note.lock!;
+    var lockRevision = _lockRevision;
     var key = await locker.keyFor(envelope);
     var document = key == null ? null : await locker.open(envelope, key);
     if (document == null && ask && mounted) {
@@ -163,11 +192,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         if (mounted) await showWrongPassword(context);
         return;
       }
+      lockRevision = _lockRevision;
       document = await locker.open(envelope, key);
     }
+    if (_entranceReady case final ready?) await ready.future;
+    if (!mounted) return;
     final latest = await _scope.store.note(widget.noteId);
     if (!mounted || latest == null || !sameEditBase(latest, note)) return;
-    if (document == null) {
+    if ((_note?.updatedAt ?? 0) > note.updatedAt) return;
+    if (document == null || lockRevision != _lockRevision) {
       _hideLockedEditor(note);
       return;
     }
@@ -252,6 +285,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// Hides an open locked note when the session locks, after saving it.
   void _onLockChanged() {
+    _lockRevision++;
     final note = _note;
     if (!mounted || note == null || !note.locked || _editor == null) return;
     if (_scope.locker.isUnlocked) return;
@@ -546,6 +580,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   void dispose() {
     _disposing = true;
     WidgetsBinding.instance.removeObserver(this);
+    _entrance?.removeStatusListener(_openAfterEntrance);
+    _finishEntrance();
     _scope.locker.removeListener(_onLockChanged);
     _saveTimer?.cancel();
     unawaited(_discardEmptyOnExit());
@@ -599,98 +635,98 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final page = Scaffold(
       backgroundColor: background,
       resizeToAvoidBottomInset: false,
-      body: note == null
-          ? const SizedBox.shrink()
-          : editor == null
-          ? (note.locked || _lockedDraft != null
-                ? _LockedView(
-                    onBack: () => Navigator.of(context).maybePop(),
-                    onView: _viewLockedNote,
-                  )
-                : const SizedBox.shrink())
+      body: editor == null && (note?.locked == true || _lockedDraft != null)
+          ? _LockedView(
+              onBack: () => Navigator.of(context).maybePop(),
+              onView: _viewLockedNote,
+            )
           : Stack(
               children: [
-                Positioned.fill(
-                  child: ListenableBuilder(
-                    listenable: editor.document.root,
-                    builder: (_, _) {
-                      final photo = editor.document.root.attributes[pagePhotoAttribute];
-                      return photo is Map ? PagePhotoImage(photo) : const SizedBox.shrink();
-                    },
-                  ),
-                ),
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: AppFlowyEditor(
-                      key: ObjectKey(editor),
-                      editorState: editor,
-                      editable: !note.readOnly,
-                      editorScrollController: _editorScroll,
-                      editorStyle: notesEditorStyle(
-                        colors,
-                        links: notesLinkDecorator(),
-                        find: find,
-                        scale: scale,
-                        font: note.font,
-                        dark: Theme.of(context).brightness == Brightness.dark,
-                      ),
-                      commandShortcutEvents: notesCommandShortcuts(
-                        onLink: () => editLinkAtSelection(context, editor),
-                      ),
-                      characterShortcutEvents: [
-                        quickNoteLinkEvent(
-                          () => editLinkAtSelection(
-                            context,
-                            editor,
-                            pickNote: true,
-                            currentNoteId: widget.noteId,
-                          ),
-                        ),
-                        if (note.mathResults == MathResults.insert) insertMathResultEvent,
-                        ...standardCharacterShortcutEvents,
-                      ],
-                      blockComponentBuilders: notesBlockBuilders(
-                        colors,
-                        editor: editor,
-                        onChecked: (item) {
-                          if (_checkedSort == CheckedSort.automatic) sinkCheckedItem(editor, item);
+                  if (editor != null && note != null)
+                    Positioned.fill(
+                      child: ListenableBuilder(
+                        listenable: editor.document.root,
+                        builder: (_, _) {
+                          final photo = editor.document.root.attributes[pagePhotoAttribute];
+                          return photo is Map ? PagePhotoImage(photo) : const SizedBox.shrink();
                         },
                       ),
-                      autoScrollTopInset: media.padding.top + 64,
-                      blockWrapper: (context, {required node, required child}) {
-                        if (node.type == ImageBlockKeys.type) {
-                          child = NotePhoto(view: _attachmentView, node: node, child: child);
-                        }
-                        if (node.type == TableBlockKeys.type) {
-                          child = TableEdges(editor: editor, table: node, child: child);
-                        }
-                        return _folds!.wrap(context, node: node, child: child);
-                      },
-                      header: Column(
-                        children: [
-                          ValueListenableBuilder(
-                            valueListenable: _editedAt,
-                            builder: (context, date, _) => _DateLine(
-                              text: editorDate(date),
-                              readOnly: note.readOnly,
-                              top: media.padding.top + 64,
-                              colors: colors,
+                    ),
+                if (editor != null && note != null)
+                  Positioned.fill(
+                    child: RepaintBoundary(
+                      child: AppFlowyEditor(
+                        key: ObjectKey(editor),
+                        editorState: editor,
+                        editable: !note.readOnly,
+                        editorScrollController: _editorScroll,
+                        editorStyle: notesEditorStyle(
+                          colors,
+                          links: notesLinkDecorator(),
+                          find: find,
+                          scale: scale,
+                          font: note.font,
+                          dark: Theme.of(context).brightness == Brightness.dark,
+                        ),
+                        commandShortcutEvents: notesCommandShortcuts(
+                          onLink: () => editLinkAtSelection(context, editor),
+                        ),
+                        characterShortcutEvents: [
+                          quickNoteLinkEvent(
+                            () => editLinkAtSelection(
+                              context,
+                              editor,
+                              pickNote: true,
+                              currentNoteId: widget.noteId,
                             ),
                           ),
-                          PageCoverHeader(root: editor.document.root),
+                          if (note.mathResults == MathResults.insert) insertMathResultEvent,
+                          ...standardCharacterShortcutEvents,
                         ],
-                      ),
-                      footer: Listener(
-                        behavior: HitTestBehavior.opaque,
-                        // A raw listener: the editor's own gestures clear the
-                        // selection on this tap, so the caret is placed after them.
-                        onPointerUp: (_) =>
-                            WidgetsBinding.instance.addPostFrameCallback((_) => _editAtEnd()),
-                        child: SizedBox(height: keyboard + 160 + media.size.height / 2),
+                        blockComponentBuilders: notesBlockBuilders(
+                          colors,
+                          editor: editor,
+                          onChecked: (item) {
+                            if (_checkedSort == CheckedSort.automatic) {
+                              sinkCheckedItem(editor, item);
+                            }
+                          },
+                        ),
+                        autoScrollTopInset: media.padding.top + 64,
+                        blockWrapper: (context, {required node, required child}) {
+                          if (node.type == ImageBlockKeys.type) {
+                            child = NotePhoto(view: _attachmentView, node: node, child: child);
+                          }
+                          if (node.type == TableBlockKeys.type) {
+                            child = TableEdges(editor: editor, table: node, child: child);
+                          }
+                          return _folds!.wrap(context, node: node, child: child);
+                        },
+                        header: Column(
+                          children: [
+                            ValueListenableBuilder(
+                              valueListenable: _editedAt,
+                              builder: (context, date, _) => _DateLine(
+                                text: editorDate(date),
+                                readOnly: note.readOnly,
+                                top: media.padding.top + 64,
+                                colors: colors,
+                              ),
+                            ),
+                            PageCoverHeader(root: editor.document.root),
+                          ],
+                        ),
+                        footer: Listener(
+                          behavior: HitTestBehavior.opaque,
+                          // A raw listener: the editor's own gestures clear the
+                          // selection on this tap, so the caret is placed after them.
+                          onPointerUp: (_) =>
+                              WidgetsBinding.instance.addPostFrameCallback((_) => _editAtEnd()),
+                          child: SizedBox(height: keyboard + 160 + media.size.height / 2),
+                        ),
                       ),
                     ),
                   ),
-                ),
                 _TopFade(height: media.padding.top + 64, color: background),
                 Positioned(
                   top: media.padding.top + 8,
@@ -705,15 +741,19 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                         canRedo: _history.value.redo,
                         editor: editor,
                         onBack: () => Navigator.of(context).maybePop(),
-                        menuActions: _menuActions(note),
-                        headerActions: _headerActions(note),
+                        menuActions: note == null ? const [] : _menuActions(note),
+                        headerActions: note == null ? const [] : _headerActions(note),
                         onMenuChoice: (choice) => _onMenuChoice(choice, _note!),
                         onDone: _done,
                       ),
                     ),
                   ),
                 ),
-                if (find == null && !note.readOnly && note.mathResults == MathResults.suggest)
+                if (find == null &&
+                    editor != null &&
+                    note != null &&
+                    !note.readOnly &&
+                    note.mathResults == MathResults.suggest)
                   Positioned.fill(
                     child: ValueListenableBuilder(
                       valueListenable: _math,
@@ -733,11 +773,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                   right: NotesMetrics.gutter / 2,
                   bottom: keyboard > 0 ? keyboard + 6 : media.padding.bottom + 12,
                   child: RepaintBoundary(
-                    child: find != null
+                    child: find != null && note != null
                         ? FindBar(controller: find, onDone: _closeFind, readOnly: note.readOnly)
                         : ValueListenableBuilder(
                             valueListenable: _editing,
-                            builder: (context, editing, _) => editing
+                            builder: (context, editing, _) => editing && editor != null
                                 ? KeyboardToolbar(
                                     key: ObjectKey(editor),
                                     editor: editor,
@@ -747,12 +787,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                                     onAttach: (source) =>
                                         _addAttachment(editor, source, caret: _attachCaret),
                                   )
-                                : IdleToolbar(
-                                    editable: !note.readOnly,
-                                    onChecklist: () => _startEditingThen(toggleChecklist),
-                                    onAttach: (source) => _addAttachment(editor, source),
-                                    onCompose: () =>
-                                        createAndOpenNote(context, folderId: note.folderId),
+                                : IgnorePointer(
+                                    ignoring: note == null || editor == null,
+                                    child: IdleToolbar(
+                                      editable: note?.readOnly != true,
+                                      onChecklist: () => _startEditingThen(toggleChecklist),
+                                      onAttach: (source) => _addAttachment(editor!, source),
+                                      onCompose: () =>
+                                          createAndOpenNote(context, folderId: note?.folderId),
+                                    ),
                                   ),
                           ),
                   ),
@@ -1175,7 +1218,7 @@ class _TopBar extends StatelessWidget {
   });
 
   final bool editing;
-  final EditorState editor;
+  final EditorState? editor;
   final bool canUndo;
   final bool canRedo;
   final VoidCallback onBack;
@@ -1184,9 +1227,12 @@ class _TopBar extends StatelessWidget {
   final ValueChanged<String> onMenuChoice;
   final VoidCallback onDone;
 
+  // The chrome looks the same while the route ignores these two controls.
+  static void _ignoreTap() {}
+
   @override
   Widget build(BuildContext context) {
-    final undo = editor.undoManager;
+    final undo = editor?.undoManager;
     final edge = ShapeDecoration(shape: StadiumBorder(side: editorOverlayBorder(context)));
     return Row(
       children: [
@@ -1199,44 +1245,52 @@ class _TopBar extends StatelessWidget {
         DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: edge,
-          child: GlassButtonGroup(
-            endInset: 0,
-            children: [
-              if (editing) ...[
-                BarIcon(
-                  icon: NotesIcons.undo,
-                  label: 'Undo',
-                  onPressed: canUndo ? undo.undo : null,
-                ),
-                BarIcon(
-                  icon: NotesIcons.redo,
-                  label: 'Redo',
-                  onPressed: canRedo ? undo.redo : null,
-                ),
+          child: IgnorePointer(
+            ignoring: editor == null,
+            child: GlassButtonGroup(
+                endInset: 0,
+              children: [
+                if (editing) ...[
+                  BarIcon(
+                    icon: NotesIcons.undo,
+                    label: 'Undo',
+                    onPressed: canUndo ? undo?.undo : null,
+                  ),
+                  BarIcon(
+                    icon: NotesIcons.redo,
+                    label: 'Redo',
+                    onPressed: canRedo ? undo?.redo : null,
+                  ),
+                ],
+                if (editor == null) ...[
+                  BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: _ignoreTap),
+                  BarIcon(icon: NotesIcons.more, label: 'More', onPressed: _ignoreTap),
+                ] else ...[
+                  // Share As grows out of the share button, like the More menu.
+                  ActionMenu<String>(
+                    itemInset: 0,
+                    border: editorOverlayBorder(context),
+                    surfaceColor: editorOverlayColor(context),
+                    actions: _shareActions,
+                    onSelected: onMenuChoice,
+                    builder: (context, open) =>
+                        BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
+                  ),
+                  ActionMenu<String>(
+                    itemInset: 0,
+                    border: editorOverlayBorder(context),
+                    surfaceColor: editorOverlayColor(context),
+                    actions: menuActions,
+                    header: headerActions,
+                    onSelected: onMenuChoice,
+                    builder: (context, open) => Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 4),
+                      child: BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),
+                    ),
+                  ),
+                ],
               ],
-              // Share As grows out of the share button, like the More menu.
-              ActionMenu<String>(
-                itemInset: 0,
-                border: editorOverlayBorder(context),
-                surfaceColor: editorOverlayColor(context),
-                actions: _shareActions,
-                onSelected: onMenuChoice,
-                builder: (context, open) =>
-                    BarIcon(icon: NotesIcons.share, label: 'Share', onPressed: open),
-              ),
-              ActionMenu<String>(
-                itemInset: 0,
-                border: editorOverlayBorder(context),
-                surfaceColor: editorOverlayColor(context),
-                actions: menuActions,
-                header: headerActions,
-                onSelected: onMenuChoice,
-                builder: (context, open) => Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 4),
-                  child: BarIcon(icon: NotesIcons.more, label: 'More', onPressed: open),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         if (editing) ...[

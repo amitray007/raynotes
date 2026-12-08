@@ -9,6 +9,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 const glassGateFrames = 24;
 
 const _sampleLimit = 5 * glassGateFrames;
+const _recoverySampleLimit = 5 * _sampleLimit;
+const _recoveryLimit = Duration(milliseconds: 12);
 
 const glassGateLimit = Duration(milliseconds: 20);
 const _severelySlowFrames = 6;
@@ -48,10 +50,13 @@ class GlassGate extends StatefulWidget {
 class _GlassGateState extends State<GlassGate> {
   final _raster = <Duration>[];
   int _framesSampled = 0;
+  int _goodFrostedFrames = 0;
+  bool _recoveryUsed = false;
+  bool _probing = false;
   bool _watching = false;
   bool _skipStartupFrame = true;
   bool? _sessionDecision;
-  bool? get _frosted => _sessionDecision ?? widget.frosted;
+  bool? get _frosted => _probing ? false : _sessionDecision ?? widget.frosted;
 
   @override
   void didChangeDependencies() {
@@ -62,12 +67,13 @@ class _GlassGateState extends State<GlassGate> {
   @override
   void didUpdateWidget(GlassGate oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.frosted != widget.frosted || oldWidget.adaptive != widget.adaptive) {
+    if (oldWidget.adaptive != widget.adaptive) {
       _sessionDecision = null;
-      _framesSampled = 0;
-      _raster.clear();
-      _updateWatch();
+      _probing = false;
+      _recoveryUsed = false;
+      _resetSamples();
     }
+    _updateWatch();
   }
 
   void _updateWatch() {
@@ -75,15 +81,14 @@ class _GlassGateState extends State<GlassGate> {
     final shouldWatch =
         widget.adaptive &&
         !reduced &&
-        _frosted != true &&
+        (_frosted != true || !_recoveryUsed) &&
         (kIsWeb || defaultTargetPlatform == TargetPlatform.android);
     if (shouldWatch && !_watching) {
       _watching = true;
       SchedulerBinding.instance.addTimingsCallback(_onTimings);
     } else if (!shouldWatch && _watching) {
       _stop();
-      _raster.clear();
-      _framesSampled = 0;
+      _resetSamples();
     }
   }
 
@@ -94,25 +99,67 @@ class _GlassGateState extends State<GlassGate> {
         _skipStartupFrame = false;
         continue;
       }
-      _raster.add(timing.rasterDuration);
+      final duration = timing.rasterDuration;
+      if (_frosted == true) {
+        if (_sampleRecovery(duration)) return;
+        continue;
+      }
+      _raster.add(duration);
       final frosted = glassStalled(_raster) || glassTooSlow(_raster);
       if (!frosted && _raster.length < glassGateFrames) continue;
       _raster.clear();
       if (frosted) {
         _stop();
-        setState(() => _sessionDecision = true);
-        unawaited(_persist(true));
+        _recoveryUsed = true;
+        setState(() {
+          _probing = false;
+          _sessionDecision = true;
+        });
+        if (widget.frosted != true) unawaited(_persist(true));
         if (kProfileMode) debugPrint('Raynotes: switched to frosted chrome');
         return;
       }
-      if (_frosted == null) {
+      if (_frosted == null || _probing) {
         _framesSampled += glassGateFrames;
         if (_framesSampled >= _sampleLimit) {
-          _sessionDecision = false;
+          // Keep the saved fallback through an interrupted trial.
+          if (_probing) {
+            setState(() {
+              _probing = false;
+              _sessionDecision = false;
+            });
+          } else {
+            _sessionDecision = false;
+          }
           unawaited(_persist(false));
         }
       }
     }
+  }
+
+  // Test live glass once per launch after a run of fast frosted frames.
+  // These are existing frames, so an idle page never schedules probe traffic.
+  bool _sampleRecovery(Duration raster) {
+    _framesSampled++;
+    _goodFrostedFrames = raster <= _recoveryLimit ? _goodFrostedFrames + 1 : 0;
+    if (_goodFrostedFrames >= _sampleLimit) {
+      _recoveryUsed = true;
+      _resetSamples();
+      setState(() => _probing = true);
+      return true;
+    }
+    if (_framesSampled >= _recoverySampleLimit) {
+      _recoveryUsed = true;
+      _stop();
+      return true;
+    }
+    return false;
+  }
+
+  void _resetSamples() {
+    _framesSampled = 0;
+    _goodFrostedFrames = 0;
+    _raster.clear();
   }
 
   Future<void> _persist(bool frosted) async {

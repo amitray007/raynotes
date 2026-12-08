@@ -727,10 +727,15 @@ class _StaticFrostedFill extends StatelessWidget {
       child: GlassControlledOpacity(opacity: visibility, child: child),
     );
 
-    return DecoratedBox(
+    final radius = shape.toBorderRadius();
+    final shadows = dark ? const <BoxShadow>[] : settings.effectiveShadow;
+    final surface = DecoratedBox(
       decoration: ShapeDecoration(
         shape: outline.copyWith(
-          side: BorderSide(color: border.withValues(alpha: border.a * visibility), width: 0.7),
+          side: BorderSide(
+            color: border.withValues(alpha: border.a * visibility),
+            width: 0.7,
+          ),
         ),
         color: opaque ? tint.withValues(alpha: visibility) : null,
         gradient: opaque
@@ -743,9 +748,16 @@ class _StaticFrostedFill extends StatelessWidget {
                   bottom.withValues(alpha: alpha * visibility),
                 ],
               ),
-        shadows: dark ? null : settings.effectiveShadow,
+        shadows: radius == null ? shadows : null,
       ),
       child: clipped,
+    );
+    if (radius == null) return surface;
+    // The rounded-rect blur lets the renderer reuse the shadow mask as the
+    // platter resizes. The fill, rim, and clip keep their original outline.
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: radius, boxShadow: shadows),
+      child: surface,
     );
   }
 }

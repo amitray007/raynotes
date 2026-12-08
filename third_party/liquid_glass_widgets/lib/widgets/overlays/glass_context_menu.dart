@@ -1064,6 +1064,56 @@ class _GlassContextMenuRouteStaticState
       final Color effectivePlatterBorder =
           platterBorder.withValues(alpha: platterBorder.a * effectiveGlass);
 
+      final content = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(widget.borderRadius),
+            side: BorderSide(color: effectivePlatterBorder, width: 0.5),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: _kPlatterInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (int i = 0; i < widget.actions.length; i++)
+                Padding(
+                  key: isMeasurement ? null : _actionKeys[i],
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: _kPlatterInset),
+                  child: ClipRRect(
+                    borderRadius: highlightRadius,
+                    child: ColoredBox(
+                      color: !isMeasurement && _hoveredIndex == i
+                          ? (widget.actions[i] is GlassContextMenuAction &&
+                                  (widget.actions[i]
+                                          as GlassContextMenuAction)
+                                      .isDestructive
+                              ? CupertinoColors.destructiveRed
+                                  .withValues(alpha: 0.16)
+                              : (isDark
+                                      ? CupertinoColors.white
+                                      : CupertinoColors.black)
+                                  .withValues(alpha: isDark ? 0.12 : 0.08))
+                          : const Color(0x00000000),
+                      child: widget.actions[i],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+      // The vector surface already clips its child to this outline.
+      final platterChild = vectorPlatter && !opaque
+          ? content
+          : ClipRSuperellipse(
+              borderRadius: BorderRadius.circular(widget.borderRadius),
+              child: content,
+            );
+
       final Widget platterCard = GlassContainer.card(
         isOverlay: true,
         useOwnLayer: !opaque,
@@ -1074,51 +1124,7 @@ class _GlassContextMenuRouteStaticState
         quality: opaque ? null : effectivePlatterQuality,
         surfaceStyle:
             opaque ? GlassSurfaceStyle.solid : GlassSurfaceStyle.glass,
-        child: ClipRSuperellipse(
-          borderRadius: BorderRadius.circular(widget.borderRadius),
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: ShapeDecoration(
-              shape: RoundedSuperellipseBorder(
-                borderRadius: BorderRadius.circular(widget.borderRadius),
-                side: BorderSide(color: effectivePlatterBorder, width: 0.5),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: _kPlatterInset),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (int i = 0; i < widget.actions.length; i++)
-                    Padding(
-                      key: isMeasurement ? null : _actionKeys[i],
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: _kPlatterInset),
-                      child: ClipRRect(
-                        borderRadius: highlightRadius,
-                        child: ColoredBox(
-                          color: !isMeasurement && _hoveredIndex == i
-                              ? (widget.actions[i] is GlassContextMenuAction &&
-                                      (widget.actions[i]
-                                              as GlassContextMenuAction)
-                                          .isDestructive
-                                  ? CupertinoColors.destructiveRed
-                                      .withValues(alpha: 0.16)
-                                  : (isDark
-                                          ? CupertinoColors.white
-                                          : CupertinoColors.black)
-                                      .withValues(alpha: isDark ? 0.12 : 0.08))
-                              : const Color(0x00000000),
-                          child: widget.actions[i],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        child: platterChild,
       );
 
       final Widget scopedPlatter = isMeasurement
@@ -1489,9 +1495,9 @@ class _GlassContextMenuRouteStaticState
                 onTap: () => Navigator.of(context, rootNavigator: true).pop(),
                 behavior: HitTestBehavior.opaque,
                 child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    shape: RoundedSuperellipseBorder(borderRadius: cardRadii),
-                    shadows: cardShadows,
+                  decoration: BoxDecoration(
+                    borderRadius: cardRadii,
+                    boxShadow: cardShadows,
                   ),
                   child: ClipRSuperellipse(
                     borderRadius: cardRadii,

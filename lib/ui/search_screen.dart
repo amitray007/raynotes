@@ -153,14 +153,18 @@ class _SearchScreenState extends State<SearchScreen> {
                         height: NotesMetrics.barHeight,
                         child: GlassSurface(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: CupertinoSearchTextField(
-                            controller: _input,
-                            autofocus: true,
-                            decoration: const BoxDecoration(),
-                            style: NotesText.body.copyWith(color: colors.label),
-                            placeholderStyle: NotesText.body.copyWith(color: colors.secondaryLabel),
-                            onChanged: _changeQuery,
-                            suffixMode: OverlayVisibilityMode.always,
+                          child: RepaintBoundary(
+                            child: CupertinoSearchTextField(
+                              controller: _input,
+                              autofocus: true,
+                              decoration: const BoxDecoration(),
+                              style: NotesText.body.copyWith(color: colors.label),
+                              placeholderStyle: NotesText.body.copyWith(
+                                color: colors.secondaryLabel,
+                              ),
+                              onChanged: _changeQuery,
+                              suffixMode: OverlayVisibilityMode.always,
+                            ),
                           ),
                         ),
                       ),

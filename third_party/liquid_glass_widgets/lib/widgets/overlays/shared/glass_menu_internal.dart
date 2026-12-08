@@ -1340,6 +1340,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     final hasBorder = border != null && border.style != BorderStyle.none;
     if (opaqueColor == null && !hasBorder) return glass(child);
     final outline = shape.toOutlinedBorder();
+    final radius = shape.toBorderRadius() ?? BorderRadius.zero;
     final Widget surface = opaqueColor == null
         ? glass(child)
         : SizedBox(
@@ -1349,24 +1350,24 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
               fit: StackFit.expand,
               children: [
                 DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: opaqueColor.withValues(
-                      alpha: surfaceOpacity * opaqueColor.a,
-                    ),
-                    shadows: [
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    boxShadow: [
                       BoxShadow(
                         color: const Color(0xFF000000).withValues(alpha: 0.12 * surfaceOpacity),
                         blurRadius: 16,
                         offset: const Offset(0, 4),
                       ),
                     ],
-                    shape: outline,
+                  ),
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: opaqueColor.withValues(alpha: surfaceOpacity * opaqueColor.a),
+                      shape: outline,
+                    ),
                   ),
                 ),
-                ClipRRect(
-                  borderRadius: shape.toBorderRadius() ?? BorderRadius.zero,
-                  child: child,
-                ),
+                ClipRRect(borderRadius: radius, child: child),
               ],
             ),
           );
@@ -1376,11 +1377,12 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         surface,
         Positioned.fill(
           child: IgnorePointer(
-            child: Opacity(
-              opacity: surfaceOpacity,
-              child: DecoratedBox(
-                decoration: ShapeDecoration(
-                  shape: outline.copyWith(side: border),
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: outline.copyWith(
+                  side: border.copyWith(
+                    color: border.color.withValues(alpha: border.color.a * surfaceOpacity),
+                  ),
                 ),
               ),
             ),

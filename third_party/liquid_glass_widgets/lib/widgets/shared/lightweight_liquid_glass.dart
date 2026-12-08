@@ -3,7 +3,8 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show debugPrint, defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -460,19 +461,24 @@ class _LightweightLiquidGlassState extends State<LightweightLiquidGlass>
     }
   }
 
-  void _initShader() {
+  Future<void> _initShader() async {
     final program = LightweightLiquidGlass._cachedProgram;
     if (program != null) {
       if (kIsWeb) _webShader = program.fragmentShader();
       return;
     }
 
-    LightweightLiquidGlass.preWarm().then((_) {
-      final loaded = LightweightLiquidGlass._cachedProgram;
-      if (!mounted || _isDisposed || loaded == null) return;
-      setState(() {
-        if (kIsWeb) _webShader = loaded.fragmentShader();
-      });
+    // FragmentProgram loading queues work on the raster thread. Let Android
+    // paint the first route with the existing tint fallback before that work.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+      if (!mounted || _isDisposed) return;
+    }
+    await LightweightLiquidGlass.preWarm();
+    final loaded = LightweightLiquidGlass._cachedProgram;
+    if (!mounted || _isDisposed || loaded == null) return;
+    setState(() {
+      if (kIsWeb) _webShader = loaded.fragmentShader();
     });
   }
 

@@ -78,24 +78,28 @@ class _NotesPageState extends State<NotesPage> {
       backgroundColor: colors.groupedBackground,
       body: Stack(
         children: [
-          CustomScrollView(
-            controller: _scroll,
-            scrollCacheExtent: widget.scrollCacheExtent,
-            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-            slivers: [
-              SliverToBoxAdapter(
-                child: SizedBox(height: padding.top + barTop + NotesMetrics.iconButton + 8),
-              ),
-              SliverToBoxAdapter(
-                child: _LargeTitle(
-                  title: widget.title,
-                  subtitle: widget.subtitle,
-                  inset: widget.titleInset,
+          // A menu trigger or scroll-edge change can repaint independently
+          // of the visible rows.
+          RepaintBoundary(
+            child: CustomScrollView(
+              controller: _scroll,
+              scrollCacheExtent: widget.scrollCacheExtent,
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SizedBox(height: padding.top + barTop + NotesMetrics.iconButton + 8),
                 ),
-              ),
-              ...widget.slivers,
-              SliverToBoxAdapter(child: SizedBox(height: padding.bottom + 120)),
-            ],
+                SliverToBoxAdapter(
+                  child: _LargeTitle(
+                    title: widget.title,
+                    subtitle: widget.subtitle,
+                    inset: widget.titleInset,
+                  ),
+                ),
+                ...widget.slivers,
+                SliverToBoxAdapter(child: SizedBox(height: padding.bottom + 120)),
+              ],
+            ),
           ),
           ValueListenableBuilder(
             valueListenable: _contentUnderBar,

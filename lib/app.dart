@@ -71,9 +71,21 @@ class _RaynotesAppState extends State<RaynotesApp> {
     final store = widget.store;
     final initial = widget.initialDisplay;
     return Stream<void>.fromFuture(WidgetsBinding.instance.endOfFrame).asyncExpand(
-      (_) => store.watchDisplayPreferences().skipWhile((settings) => settings == initial),
+      (_) => store
+          .watchDisplayPreferences()
+          .skipWhile((settings) => _sameAppearance(initial, settings))
+          .distinct(_sameAppearance),
     );
   }
+
+  // GlassGate already applied the tier before saving it. A tier write alone
+  // need not rebuild the MaterialApp and every route above the gate.
+  static bool _sameAppearance(DisplayPreferences a, DisplayPreferences b) =>
+      a.mode == b.mode &&
+      a.accent.on(Brightness.light) == b.accent.on(Brightness.light) &&
+      a.accent.on(Brightness.dark) == b.accent.on(Brightness.dark) &&
+      a.glass == b.glass &&
+      a.reduceTransparency == b.reduceTransparency;
 
   @override
   void didUpdateWidget(RaynotesApp oldWidget) {
