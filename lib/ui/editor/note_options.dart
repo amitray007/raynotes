@@ -448,38 +448,41 @@ class _PhotoSettingsState extends State<_PhotoSettings> {
       ),
     ),
     child: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: SizedBox(height: 220, child: PagePhotoImage(_photo)),
-          ),
-          CupertinoButton(
-            onPressed: _working ? null : () => _render(replace: true),
-            child: const Text('Choose Photo'),
-          ),
-          const Text('Blur'),
-          Semantics(
-            label: 'Blur',
-            child: CupertinoSlider(
-              value: _blur,
-              max: 20,
-              divisions: 20,
-              onChanged: _working ? null : (v) => setState(() => _blur = v),
-              onChangeEnd: (_) => _render(),
+      child: DefaultTextStyle(
+        style: NotesText.body.copyWith(color: NotesColors.of(context).label),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: SizedBox(height: 220, child: PagePhotoImage(_photo)),
             ),
-          ),
-          const Text('Darkness'),
-          Semantics(
-            label: 'Darkness',
-            child: CupertinoSlider(
-              value: _darkness,
-              divisions: 20,
-              onChanged: (v) => setState(() => _darkness = v),
+            CupertinoButton(
+              onPressed: _working ? null : () => _render(replace: true),
+              child: const Text('Choose Photo'),
             ),
-          ),
-        ],
+            const Text('Blur'),
+            Semantics(
+              label: 'Blur',
+              child: CupertinoSlider(
+                value: _blur,
+                max: 20,
+                divisions: 20,
+                onChanged: _working ? null : (v) => setState(() => _blur = v),
+                onChangeEnd: (_) => _render(),
+              ),
+            ),
+            const Text('Darkness'),
+            Semantics(
+              label: 'Darkness',
+              child: CupertinoSlider(
+                value: _darkness,
+                divisions: 20,
+                onChanged: (v) => setState(() => _darkness = v),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
