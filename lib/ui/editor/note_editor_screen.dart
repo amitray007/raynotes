@@ -659,16 +659,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           ? _LockedView(onBack: () => Navigator.of(context).maybePop(), onView: _viewLockedNote)
           : Stack(
               children: [
-                  if (editor != null && note != null)
-                    Positioned.fill(
-                      child: ListenableBuilder(
-                        listenable: editor.document.root,
-                        builder: (_, _) {
-                          final photo = editor.document.root.attributes[pagePhotoAttribute];
-                          return photo is Map ? PagePhotoImage(photo) : const SizedBox.shrink();
-                        },
-                      ),
+                if (editor != null && note != null)
+                  Positioned.fill(
+                    child: ListenableBuilder(
+                      listenable: editor.document.root,
+                      builder: (_, _) {
+                        final photo = editor.document.root.attributes[pagePhotoAttribute];
+                        return photo is Map ? PagePhotoImage(photo) : const SizedBox.shrink();
+                      },
                     ),
+                  ),
                 if (editor != null && note != null)
                   Positioned.fill(
                     child: RepaintBoundary(
@@ -1265,7 +1265,7 @@ class _TopBar extends StatelessWidget {
           child: IgnorePointer(
             ignoring: editor == null,
             child: GlassButtonGroup(
-                endInset: 0,
+              endInset: 0,
               children: [
                 if (editing) ...[
                   BarIcon(
