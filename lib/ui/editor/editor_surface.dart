@@ -1,7 +1,10 @@
+import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../theme/tokens.dart';
+import '../widgets/action_menu.dart';
+import '../widgets/dialogs.dart';
 
 BorderSide editorOverlayBorder(BuildContext context) =>
     BorderSide(color: NotesColors.of(context).separator, width: 0.7);
@@ -59,4 +62,63 @@ class EditorSurface extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keeps the document selection alive while a menu holds keyboard focus.
+class EditorActionMenu<T> extends StatefulWidget {
+  const EditorActionMenu({
+    super.key,
+    required this.actions,
+    required this.onSelected,
+    required this.builder,
+    this.header = const [],
+    this.keepFocus = true,
+    this.onOpen,
+  });
+
+  final List<MenuAction<T>> actions;
+  final List<MenuAction<T>> header;
+  final ValueChanged<T> onSelected;
+  final Widget Function(BuildContext, VoidCallback) builder;
+  final bool keepFocus;
+  final VoidCallback? onOpen;
+
+  @override
+  State<EditorActionMenu<T>> createState() => _EditorActionMenuState<T>();
+}
+
+class _EditorActionMenuState<T> extends State<EditorActionMenu<T>> {
+  bool _holdingFocus = false;
+
+  void _open() {
+    if (widget.keepFocus && !_holdingFocus) {
+      _holdingFocus = true;
+      keepEditorFocusNotifier.increase();
+    }
+    widget.onOpen?.call();
+  }
+
+  void _close() {
+    if (!_holdingFocus) return;
+    _holdingFocus = false;
+    keepEditorFocusNotifier.decrease();
+  }
+
+  @override
+  void dispose() {
+    _close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ActionMenu<T>(
+    border: editorOverlayBorder(context),
+    surfaceColor: editorOverlayColor(context),
+    actions: widget.actions,
+    header: widget.header,
+    onOpen: _open,
+    onClose: _close,
+    onSelected: widget.onSelected,
+    builder: widget.builder,
+  );
 }

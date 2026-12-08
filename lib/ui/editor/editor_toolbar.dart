@@ -164,9 +164,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
       ValueListenableBuilder(
         valueListenable: _inChecklist,
         builder: (context, inChecklist, child) => inChecklist
-            ? ActionMenu<ChecklistAction>(
-                border: editorOverlayBorder(context),
-                surfaceColor: editorOverlayColor(context),
+            ? EditorActionMenu<ChecklistAction>(
                 actions: [
                   MenuAction(ChecklistAction.changeStyle, context.l10n.removeChecklistStyle),
                   MenuAction(ChecklistAction.uncheckAll, context.l10n.uncheckAll),
@@ -192,9 +190,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
           () => insertTable(editor),
         ),
       ),
-      ActionMenu<AttachSource>(
-        border: editorOverlayBorder(context),
-        surfaceColor: editorOverlayColor(context),
+      EditorActionMenu<AttachSource>(
         actions: attachmentSources(context),
         onSelected: widget.onAttach,
         onOpen: widget.onAttachOpen,
@@ -297,9 +293,7 @@ class _SelectionTools extends StatelessWidget {
       ),
       ValueListenableBuilder(
         valueListenable: colors,
-        builder: (context, checked, _) => ActionMenu<TextColorOption>(
-          border: editorOverlayBorder(context),
-          surfaceColor: editorOverlayColor(context),
+        builder: (context, checked, _) => EditorActionMenu<TextColorOption>(
           actions: [
             for (final (i, option) in textColors.indexed)
               MenuAction(option, option.label(context.l10n), checked: checked[i]),
@@ -333,7 +327,6 @@ class _ListStyleButton extends StatefulWidget {
 class _ListStyleButtonState extends State<_ListStyleButton> {
   /// The caret when the menu opened; the menu may clear the selection.
   Selection? _caret;
-  bool _keepsEditorFocus = false;
 
   static const _icons = {
     ListStyle.bulleted: CupertinoIcons.list_bullet,
@@ -344,33 +337,12 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
     ListStyle.divider: CupertinoIcons.minus,
   };
 
-  void _onOpen() {
-    _caret = widget.editor.selection;
-    if (_keepsEditorFocus) return;
-    _keepsEditorFocus = true;
-    keepEditorFocusNotifier.increase();
-  }
-
-  void _onClose() {
-    if (!_keepsEditorFocus) return;
-    _keepsEditorFocus = false;
-    keepEditorFocusNotifier.decrease();
-  }
-
-  @override
-  void dispose() {
-    _onClose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final editor = widget.editor;
     final node = currentNode(editor);
     final heading = node?.type == HeadingBlockKeys.type && node?.path.length == 1 ? node : null;
-    return ActionMenu<Object>(
-      border: editorOverlayBorder(context),
-      surfaceColor: editorOverlayColor(context),
+    return EditorActionMenu<Object>(
       actions: [
         for (final style in ListStyle.values)
           MenuAction(
@@ -385,8 +357,7 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
         if (heading != null && heading.attributes[collapsedKey] != true)
           MenuAction('fold', context.l10n.collapseSection, icon: CupertinoIcons.chevron_down),
       ],
-      onOpen: _onOpen,
-      onClose: _onClose,
+      onOpen: () => _caret = editor.selection,
       onSelected: (style) {
         editor.selection ??= _caret;
         switch (style) {
@@ -621,9 +592,7 @@ class _TableToolsButtonState extends State<_TableToolsButton> {
   TableSpot? _cell;
 
   @override
-  Widget build(BuildContext context) => ActionMenu<TableEdit>(
-    border: editorOverlayBorder(context),
-    surfaceColor: editorOverlayColor(context),
+  Widget build(BuildContext context) => EditorActionMenu<TableEdit>(
     actions: tableMenuActions(context),
     onOpen: () => _cell = tableCellAt(widget.editor),
     onSelected: (edit) {

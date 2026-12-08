@@ -17,7 +17,6 @@ import '../../data/store.dart' show LockRecovery, sameEditBase;
 import '../lock_ui.dart';
 import '../note_actions.dart';
 import '../note_sharing.dart';
-import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
 import '../widgets/note_photo_image.dart';
@@ -1335,9 +1334,8 @@ class _TopBar extends StatelessWidget {
         endInset: 8,
         children: [
           const SizedBox(width: 4),
-          ActionMenu<String>(
-            border: editorOverlayBorder(context),
-            surfaceColor: editorOverlayColor(context),
+          EditorActionMenu<String>(
+            keepFocus: editing,
             actions: _shareActions(context),
             onSelected: onMenuChoice,
             builder: (context, open) => BarIcon(
@@ -1346,9 +1344,8 @@ class _TopBar extends StatelessWidget {
               onPressed: hasNote ? open : null,
             ),
           ),
-          ActionMenu<String>(
-            border: editorOverlayBorder(context),
-            surfaceColor: editorOverlayColor(context),
+          EditorActionMenu<String>(
+            keepFocus: editing,
             actions: menuActions,
             header: headerActions,
             onSelected: onMenuChoice,

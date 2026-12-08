@@ -71,6 +71,7 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       menuWidth: width.clamp(0.0, MediaQuery.sizeOf(context).width),
       menuSemanticLabel: strings.menu,
       autoAdjustToScreen: true,
+      menuPadding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       revealContentWithPlatter: true,
       useRootOverlay: true,
       menuAlignment: widget.alignment,

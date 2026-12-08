@@ -153,6 +153,30 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     if (widget.morphSpeed != oldWidget.morphSpeed) {
       _morphController.setSpeed(widget.morphSpeed);
     }
+    if (widget.menuPadding != oldWidget.menuPadding &&
+        _overlayController.isShowing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            !_overlayController.isShowing ||
+            _morphController.isClosing ||
+            !_captureTriggerGeometry()) {
+          return;
+        }
+        setState(() {
+          if (_submenuStack.isEmpty) {
+            final clamp = _computeClampOffsets(_calculateMenuHeight());
+            _horizontalOffset = clamp.dx;
+            _verticalOffset = clamp.dy;
+          } else {
+            _reclampStack();
+            _horizontalOffset =
+                _contentMorphFromHOffset = _contentMorphToHOffset;
+            _verticalOffset =
+                _contentMorphFromVOffset = _contentMorphToVOffset;
+          }
+        });
+      });
+    }
   }
 
   Alignment _morphAlignment = Alignment.topLeft;
@@ -770,29 +794,31 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
     setState(() => _followOffset = offset);
   }
 
-  void _openMenu() {
-    _updateRouteListener();
-    // Capture geometry and screen position for morphing
+  bool _captureTriggerGeometry() {
     final renderBox = context.findRenderObject() as RenderBox?;
-    if (renderBox == null || !renderBox.hasSize) {
-      // Safety: Cannot open menu if render box is not ready.
-      // Also clear the pointer ID so stray move/up events from the same
-      // finger don't try to hit-test against a menu that never opened.
-      _openedOnPointerDown = false;
-      _swipePointerId = null;
-      return;
-    }
+    if (renderBox == null || !renderBox.hasSize) return false;
 
     _triggerSize = renderBox.size;
     _triggerBorderRadius = _triggerSize!.shortestSide / 2;
-    _triggerGlobalPosition =
-        renderBox.localToGlobal(Offset.zero); // store for screen bounds
+    _triggerGlobalPosition = renderBox.localToGlobal(Offset.zero);
     final overlay =
         Overlay.maybeOf(context, rootOverlay: widget.useRootOverlay);
     final overlayBox = overlay?.context.findRenderObject() as RenderBox?;
     _triggerOverlayPosition = overlayBox != null
         ? renderBox.localToGlobal(Offset.zero, ancestor: overlayBox)
         : _triggerGlobalPosition;
+    return true;
+  }
+
+  void _openMenu() {
+    _updateRouteListener();
+    if (!_captureTriggerGeometry()) {
+      // Ignore remaining events for a trigger that could not open.
+      _openedOnPointerDown = false;
+      _swipePointerId = null;
+      return;
+    }
+
     // A fresh open must never inherit a previous open's live anchor nudge.
     _followOffset = Offset.zero;
     // ...nor a previous open's submenu level.
@@ -825,13 +851,11 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
       final th = _triggerSize!.height;
       final triggerCenterX = position.dx + tw * 0.5;
 
-      // Vertical alignment: check if menu would overflow bottom
-      final spaceBelow = screenHeight.isFinite
-          ? screenHeight - (position.dy + th)
-          : double.infinity;
+      final bottomInset =
+          widget.autoAdjustToScreen ? widget.menuPadding.bottom : 0.0;
+      final spaceBelow = screenHeight - (position.dy + th) - bottomInset;
       final spaceAbove = screenHeight.isFinite ? position.dy : double.infinity;
-
-      // Prefer downward opening unless insufficient space
+      // Prefer downward opening when the menu fits above any bottom inset.
       final shouldFlipVertical =
           spaceBelow < menuHeight && spaceAbove > menuHeight;
       final double alignY = shouldFlipVertical ? 1.0 : -1.0;

@@ -1,5 +1,9 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:raynotes/theme/tokens.dart';
+import 'package:raynotes/ui/editor/editor_toolbar.dart';
 import 'package:raynotes/ui/editor/table_tools.dart';
 
 EditorState withTable() {
@@ -34,6 +38,70 @@ Future<void> edit(EditorState e, TableEdit edit) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Table Actions keeps the cell selection and works on the first tap', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(tester.view.reset);
+    final editor = withTable()..selection = null;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: notesTheme(Brightness.light),
+        builder: (_, child) => lg.GlassFrostedScope(chrome: true, overlays: true, child: child!),
+        home: Scaffold(
+          resizeToAvoidBottomInset: false,
+          body: Stack(
+            children: [
+              AppFlowyEditor(editorState: editor),
+              Builder(
+                builder: (context) => Positioned(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom + 6,
+                  left: 0,
+                  right: 0,
+                  child: ValueListenableBuilder(
+                    valueListenable: editor.selectionNotifier,
+                    builder: (_, selection, _) => selection == null
+                        ? const SizedBox.shrink()
+                        : KeyboardToolbar(
+                            editor: editor,
+                            onDismiss: () {},
+                            onAttach: (_) {},
+                            onChecklistAction: (_) {},
+                          ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    editor.selection = Selection.collapsed(Position(path: [0, 0, 0]));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    final actions = find.bySemanticsLabel('Table Actions');
+    Future<void> choose(String label) async {
+      await tester.tap(actions);
+      await tester.pumpAndSettle();
+      final row = find.text(label);
+      expect(tester.getRect(row).bottom, lessThanOrEqualTo(524));
+      expect(tableCellAt(editor), isNotNull);
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Add Row Below');
+    expect(grid(editor), hasLength(3));
+    await choose('Add Column Right');
+    expect(grid(editor).first, hasLength(3));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    editor.dispose();
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 
   test('the caret in a cell finds its row and column', () {
     final e = withTable();

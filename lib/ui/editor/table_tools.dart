@@ -3,7 +3,6 @@ import 'package:flutter/cupertino.dart';
 
 import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
-import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
 import 'editor_surface.dart';
 
@@ -153,9 +152,7 @@ class _TableEdgesState extends State<TableEdges> {
     return start + size(index) / 2 - 22;
   }
 
-  Widget _handle(TableSpot cell, NotesColors colors, {required bool row}) => ActionMenu<TableEdit>(
-    border: editorOverlayBorder(context),
-    surfaceColor: editorOverlayColor(context),
+  Widget _handle(TableSpot cell, NotesColors colors, {required bool row}) => EditorActionMenu<TableEdit>(
     actions: row
         ? [
             MenuAction(TableEdit.rowAbove, context.l10n.addRowAbove),

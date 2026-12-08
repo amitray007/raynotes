@@ -400,6 +400,7 @@ class _FindBarState extends State<FindBar> {
             style: NotesText.body.copyWith(color: colors.label),
             placeholderStyle: NotesText.body.copyWith(color: colors.tertiaryLabel),
             cursorColor: colors.accent,
+            onTapOutside: (_) {},
             onSubmitted: (_) => controller.replaceCurrent(_replacement.text),
           ),
         ),

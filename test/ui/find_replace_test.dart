@@ -60,6 +60,81 @@ void main() {
     editor.dispose();
   });
 
+  testWidgets('Find options and replacement stay above an open keyboard', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(tester.view.reset);
+
+    final editor = editorWith([paragraphNode(text: 'Cat cat scatter')]);
+    final search = FindController(editor);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: notesTheme(Brightness.light),
+        builder: (_, child) => lg.GlassFrostedScope(chrome: true, overlays: true, child: child!),
+        home: Scaffold(
+          resizeToAvoidBottomInset: false,
+          body: Builder(
+            builder: (context) => Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom + 6),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FindBar(controller: search, onDone: () {}),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final fields = find.byType(CupertinoTextField);
+    final options = find.byIcon(CupertinoIcons.search);
+    Future<void> openOptions() async {
+      await tester.tap(options);
+      await tester.pumpAndSettle();
+    }
+
+    void expectOptionsAbove(double keyboardTop) {
+      for (final label in ['Match Case', 'Whole Words', 'Replace']) {
+        final item = find.byWidgetPredicate(
+          (widget) => widget is lg.GlassMenuItem && widget.title == label,
+        );
+        expect(tester.getRect(item).bottom, lessThanOrEqualTo(keyboardTop));
+      }
+    }
+
+    await tester.enterText(fields, 'cat');
+    await openOptions();
+    expectOptionsAbove(524);
+    // The keyboard can change height while the options are open.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 500);
+    await tester.pumpAndSettle();
+    expectOptionsAbove(344);
+    await tester.tap(find.text('Match Case'));
+    await tester.pumpAndSettle();
+    expect(search.matchCase, isTrue);
+
+    await openOptions();
+    await tester.tap(find.text('Whole Words'));
+    await tester.pumpAndSettle();
+    expect(search.matches, hasLength(1));
+
+    await openOptions();
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
+    expect(fields, findsNWidgets(2));
+    expect(tester.getRect(fields.last).bottom, lessThanOrEqualTo(344));
+    await tester.enterText(fields.last, 'dog');
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
+    expect(textAt(editor, 0), 'Cat dog scatter');
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    search.dispose();
+    editor.dispose();
+  });
+
   test('Replace All rewrites every match in every text node', () async {
     final editor = editorWith([
       mixed(),
