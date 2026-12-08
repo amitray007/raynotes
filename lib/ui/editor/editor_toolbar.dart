@@ -12,6 +12,7 @@ import '../widgets/glass.dart';
 import 'attachments.dart';
 import 'editor_commands.dart';
 import 'table_tools.dart';
+import 'toolbar_icons.dart';
 import 'links.dart';
 import 'editor_surface.dart';
 
@@ -117,7 +118,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
   Widget build(BuildContext context) {
     final editor = widget.editor;
     return EditorSurface(
-      radius: 22,
+      radius: 24,
       padding: EdgeInsets.zero,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -131,7 +132,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
             ),
           ),
           SizedBox(
-            height: 38,
+            height: 48,
             child: ValueListenableBuilder(
               valueListenable: _hasRange,
               builder: (context, selected, child) => selected
@@ -156,6 +157,10 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
           child: Text(
             'Aa',
             style: NotesText.headline.copyWith(
+              fontSize: 25,
+              fontWeight: FontWeight.w400,
+              height: 1,
+              letterSpacing: -0.4,
               color: open ? const Color(0xFFFFFFFF) : NotesColors.of(context).label,
             ),
           ),
@@ -172,11 +177,11 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
                 ],
                 onSelected: widget.onChecklistAction,
                 builder: (context, open) =>
-                    _ToolButton.icon(CupertinoIcons.checkmark_circle, context.l10n.checklist, open),
+                    _ToolButton.glyph(ToolbarGlyph.checklist, context.l10n.checklist, open),
               )
             : child!,
-        child: _ToolButton.icon(
-          CupertinoIcons.checkmark_circle,
+        child: _ToolButton.glyph(
+          ToolbarGlyph.checklist,
           context.l10n.checklist,
           () => toggleChecklist(editor),
         ),
@@ -184,11 +189,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
       ValueListenableBuilder(
         valueListenable: _inTable,
         builder: (context, inTable, child) => inTable ? _TableToolsButton(editor: editor) : child!,
-        child: _ToolButton.icon(
-          CupertinoIcons.table,
-          context.l10n.table,
-          () => insertTable(editor),
-        ),
+        child: _ToolButton.glyph(ToolbarGlyph.table, context.l10n.table, () => insertTable(editor)),
       ),
       EditorActionMenu<AttachSource>(
         actions: attachmentSources(context),
@@ -377,7 +378,7 @@ class _ListStyleButtonState extends State<_ListStyleButton> {
         }
       },
       builder: (context, open) =>
-          _ToolButton.icon(CupertinoIcons.list_bullet, context.l10n.listStyle, open),
+          _ToolButton.glyph(ToolbarGlyph.bulletList, context.l10n.listStyle, open),
     );
   }
 }
@@ -458,19 +459,32 @@ class _MarkButton extends StatelessWidget {
       label: mark.label(context.l10n),
       active: active,
       onPressed: () => toggleMark(editor, mark),
-      child: Icon(
-        _icon,
-        size: 20,
-        color: active ? const Color(0xFFFFFFFF) : NotesColors.of(context).label,
+      child: Text(
+        _letter,
+        textScaler: TextScaler.noScaling,
+        style: NotesText.headline.copyWith(
+          fontSize: 25,
+          height: 1,
+          fontWeight: mark == TextMark.bold ? FontWeight.w700 : FontWeight.w400,
+          fontStyle: mark == TextMark.italic ? FontStyle.italic : FontStyle.normal,
+          decoration: switch (mark) {
+            TextMark.underline => TextDecoration.underline,
+            TextMark.strikethrough => TextDecoration.lineThrough,
+            _ => TextDecoration.none,
+          },
+          decorationThickness: 1.6,
+          color: active ? const Color(0xFFFFFFFF) : NotesColors.of(context).label,
+        ),
       ),
     );
   }
 
-  IconData get _icon => switch (mark) {
-    TextMark.bold => CupertinoIcons.bold,
-    TextMark.italic => CupertinoIcons.italic,
-    TextMark.underline => CupertinoIcons.underline,
-    TextMark.strikethrough => CupertinoIcons.strikethrough,
+  // The reference bar shows the letters themselves, styled as they apply.
+  String get _letter => switch (mark) {
+    TextMark.bold => 'B',
+    TextMark.italic => 'I',
+    TextMark.underline => 'U',
+    TextMark.strikethrough => 'S',
   };
 }
 
@@ -484,6 +498,9 @@ class _ToolButton extends StatelessWidget {
 
   _ToolButton.icon(IconData icon, String label, VoidCallback onPressed)
     : this(label: label, onPressed: onPressed, child: _ThemedIcon(icon));
+
+  _ToolButton.glyph(ToolbarGlyph glyph, String label, VoidCallback onPressed)
+    : this(label: label, onPressed: onPressed, child: _ThemedGlyph(glyph));
 
   final String label;
   final VoidCallback onPressed;
@@ -499,15 +516,20 @@ class _ToolButton extends StatelessWidget {
       label: label,
       child: PressScale(
         onPressed: onPressed,
-        child: Container(
+        child: SizedBox(
           width: 48,
-          height: 38,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: active ? colors.accent : null,
-            borderRadius: BorderRadius.circular(19),
+          height: 48,
+          child: Center(
+            child: Container(
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: active
+                  ? BoxDecoration(color: colors.accent, shape: BoxShape.circle)
+                  : null,
+              child: child,
+            ),
           ),
-          child: child,
         ),
       ),
     );
@@ -520,7 +542,16 @@ class _ThemedIcon extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) => Icon(icon, size: 22, color: NotesColors.of(context).label);
+  Widget build(BuildContext context) => HeavyIcon(icon, color: NotesColors.of(context).label);
+}
+
+class _ThemedGlyph extends StatelessWidget {
+  const _ThemedGlyph(this.glyph);
+
+  final ToolbarGlyph glyph;
+
+  @override
+  Widget build(BuildContext context) => ToolbarIcon(glyph, color: NotesColors.of(context).label);
 }
 
 class _StyleChip extends StatelessWidget {

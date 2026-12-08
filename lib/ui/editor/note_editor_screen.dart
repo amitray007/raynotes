@@ -828,14 +828,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                               suggestion: suggestion,
                               scrollOffset: _editorScroll!.offsetNotifier,
                               topInset: media.padding.top + 64,
-                              bottomInset: keyboard + 54,
+                              bottomInset: keyboard + 66,
                             ),
                     ),
                   ),
                 Positioned(
                   left: NotesMetrics.gutter / 2,
                   right: NotesMetrics.gutter / 2,
-                  bottom: keyboard > 0 ? keyboard + 6 : media.padding.bottom + 12,
+                  bottom: keyboard > 0 ? keyboard + 9 : media.padding.bottom + 12,
                   child: RepaintBoundary(
                     child: find != null && note != null
                         ? FindBar(controller: find, onDone: _closeFind, readOnly: note.readOnly)
