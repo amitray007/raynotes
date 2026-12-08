@@ -5,15 +5,18 @@ import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
+import 'package:raynotes/l10n/app_localizations_ru.dart';
 import 'package:raynotes/l10n/strings.dart';
 import 'package:raynotes/sync/sync_engine.dart';
+import 'package:raynotes/ui/folders_screen.dart';
 import 'package:raynotes/ui/widgets/glass.dart';
 import 'package:sembast/sembast_memory.dart' show newDatabaseFactoryMemory;
 
 Future<(NotesStore, Future<void> Function())> _launch(
   WidgetTester tester,
-  AppLanguage language,
-) async {
+  AppLanguage language, {
+  VoidCallback? afterInitialPump,
+}) async {
   await tester.binding.setSurfaceSize(const Size(390, 844));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final (db, store) = (await tester.runAsync(() async {
@@ -44,6 +47,7 @@ Future<(NotesStore, Future<void> Function())> _launch(
         initialLanguageName: language,
       ),
     );
+    afterInitialPump?.call();
     await tester.pumpAndSettle();
   }
 
@@ -59,6 +63,18 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  testWidgets('German system language appears without an English startup frame', (tester) async {
+    tester.binding.platformDispatcher.localesTestValue = const [Locale('de', 'DE')];
+    addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
+
+    await _launch(
+      tester,
+      AppLanguage.system,
+      afterInitialPump: () => expect(find.text('Folders'), findsNothing),
+    );
+    expect(find.text('Ordner'), findsWidgets);
+  });
+
   testWidgets('language choice applies on the open page and survives a fresh app', (tester) async {
     tester.binding.platformDispatcher.localesTestValue = const [Locale('fi', 'FI')];
     addTearDown(tester.binding.platformDispatcher.clearLocalesTestValue);
@@ -76,7 +92,7 @@ void main() {
 
     await _tap(tester, find.text('Einstellungen'));
     await _tap(tester, find.text('Sprache'));
-    final systemLabel = AppLanguage.system.endonym(lookupAppLocalizations(const Locale('de')));
+    final systemLabel = tester.element(find.text('Sprache')).l10n.systemLanguage;
     await _tap(tester, find.text(systemLabel));
     expect(find.text('Kieli'), findsOneWidget);
     expect(await tester.runAsync(() => store.watchLanguage().first), AppLanguage.system);
@@ -95,11 +111,11 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await launch();
     expect(find.text('โฟลเดอร์'), findsWidgets);
-    expect(lookupAppLocalizations(const Locale('th')).noteCount(2), '2 โน้ต');
+    expect(tester.element(find.byType(FoldersScreen)).l10n.noteCount(2), '2 โน้ต');
   });
 
   test('Russian note counts distinguish one, few and many', () {
-    final strings = lookupAppLocalizations(const Locale('ru'));
+    final strings = AppLocalizationsRu();
     expect(strings.noteCount(1), '1 заметка');
     expect(strings.noteCount(2), '2 заметки');
     expect(strings.noteCount(5), '5 заметок');
@@ -108,7 +124,8 @@ void main() {
   for (final language in [AppLanguage.german, AppLanguage.french, AppLanguage.arabic]) {
     testWidgets('${language.name} list, editor menu and Settings fit at 390 px', (tester) async {
       await _launch(tester, language);
-      final strings = lookupAppLocalizations(language.locale!);
+      final strings = tester.element(find.byType(FoldersScreen)).l10n;
+      expect(strings.localeName, language.locale!.languageCode);
       final direction = language == AppLanguage.arabic ? TextDirection.rtl : TextDirection.ltr;
       expect(Directionality.of(tester.element(find.text(strings.folders).first)), direction);
       await _tap(tester, find.text(strings.allNotes));

@@ -64,13 +64,7 @@ Future<void> _launch(NotesStore store) async {
   unawaited(
     afterFirstFrame(() async {
       if (benchEnabled) markStartup('post_framework_frame');
-      final rasterized = WidgetsBinding.instance.waitUntilFirstFrameRasterized;
-      // CanvasKit can buffer timing feedback while the first page is idle.
-      if (kIsWeb) {
-        await rasterized.timeout(const Duration(seconds: 1), onTimeout: () {});
-      } else {
-        await rasterized;
-      }
+      await _waitForFirstPaint();
       await Future.wait([
         _whenIdle('warm shaders', () => LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true)),
         if (android) _whenIdle('clean attachment cache', attachmentOpens.clearStale),
@@ -84,6 +78,24 @@ Future<void> _launch(NotesStore store) async {
       ]);
     }),
   );
+}
+
+Future<void> _waitForFirstPaint() async {
+  final binding = WidgetsBinding.instance;
+  // CanvasKit can buffer timing feedback until another frame arrives.
+  // Wait for localization to allow painting before requesting an extra frame.
+  final retry = kIsWeb && !benchEnabled && !binding.firstFrameRasterized
+      ? Timer.periodic(const Duration(milliseconds: 150), (_) {
+          if (binding.sendFramesToEngine && !binding.firstFrameRasterized) {
+            binding.scheduleFrame();
+          }
+        })
+      : null;
+  try {
+    await binding.waitUntilFirstFrameRasterized;
+  } finally {
+    retry?.cancel();
+  }
 }
 
 Future<void> _whenIdle(String operation, Future<void> Function() start) =>

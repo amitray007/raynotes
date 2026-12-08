@@ -1,5 +1,40 @@
 # Raynotes release size
 
+## Round 7 builds
+
+Flutter 3.50.2 built every revision on the same box used for the [cold-start
+runs](CURRENT.md#round-7-cold-start). The profile bundles contain the benchmark
+driver. The Web release builds use `flutter build web --release` without the
+driver. All sizes are bytes. Gzip uses `gzip -n -9`. Total JavaScript includes
+`main.dart.js` and all its deferred parts.
+
+| Revision | Profile `main.dart.js` | Release `main.dart.js` | Release main, gzip | Release JS total | Deferred parts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v0.3.0 `7ff0726` | 16,628,446 | 5,293,871 | 1,561,591 | 5,293,871 | 0 |
+| Round 5 `d469613` | 16,595,952 | 5,195,503 | 1,515,111 | 6,163,421 | 5 |
+| Before localization `5355ac9` | 16,580,622 | 5,190,521 | 1,512,972 | 6,158,420 | 5 |
+| Round 6 `d6de2f2` | 18,368,761 | 6,199,723 | 1,718,781 | 7,168,496 | 5 |
+| Round 7 | 16,363,555 | 5,137,474 | 1,495,967 | 7,187,127 | 23 |
+
+From round 6 to round 7, the main release bundle shrank by 1,062,249 bytes
+(17.1%), or 222,814 bytes with gzip (13.0%). JavaScript across all chunks grew
+by 18,631 bytes. English ships in the main bundle. Other app translations,
+Flutter's translated controls and date data, and Settings load on demand.
+
+Android release builds use `flutter build apk --release --split-per-abi`.
+Gradle uses a 4 GiB heap and up to two workers on this box.
+
+| Revision | ARM64 | ARMv7 | x86_64 |
+| --- | ---: | ---: | ---: |
+| v0.3.0 `7ff0726` | 26,056,830 | 24,676,220 | 27,488,857 |
+| Round 5 `d469613` | 28,406,430 | 27,060,178 | 30,013,626 |
+| Before localization `5355ac9` | 28,406,430 | 27,060,178 | 30,013,626 |
+| Round 6 `d6de2f2` | 29,717,190 | 28,649,466 | 31,258,850 |
+| Round 7 | 29,717,190 | 28,649,466 | 31,258,850 |
+
+Round 7 kept the same split APK file lengths as round 6. Each split contains
+a Dart snapshot with a different checksum.
+
 ## Android
 
 | APK (bytes) | Before | After |

@@ -1,9 +1,12 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show MaterialPageRoute;
 
+import '../l10n/delegates.dart' show prepareLocale;
 import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/models.dart';
 import '../data/preferences.dart';
+import '../data/store.dart' show NotesStore;
 import 'widgets/notes_page.dart';
 import 'settings/appearance.dart';
 import 'settings/backup_page.dart';
@@ -14,10 +17,14 @@ import 'settings/math_page.dart';
 import 'settings/sync_page.dart';
 import 'storage_screen.dart';
 import 'folder_editor.dart';
+import 'note_actions.dart' show showToast;
 import 'widgets/inset_group.dart';
 
 const _blue = Color(0xff2488f8);
 const _purple = Color(0xff8764dc);
+
+Future<void> openSettings(BuildContext context) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -245,9 +252,27 @@ const _languageFlags = {
   thaiLanguage: '🇹🇭',
 };
 
-class _LanguagePage extends StatelessWidget {
+class _LanguagePage extends StatefulWidget {
   const _LanguagePage(this.initial);
   final String initial;
+
+  @override
+  State<_LanguagePage> createState() => _LanguagePageState();
+}
+
+class _LanguagePageState extends State<_LanguagePage> {
+  int _request = 0;
+
+  Future<void> _select(NotesStore store, String name) async {
+    final request = ++_request;
+    try {
+      await prepareLocale(name.appLocale);
+      if (!mounted || request != _request) return;
+      await store.setLanguageName(name);
+    } catch (_) {
+      if (mounted && request == _request) showToast(context, context.l10n.couldntOpenThisItem);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -256,14 +281,14 @@ class _LanguagePage extends StatelessWidget {
     return SettingsPage(strings.language, [
       StreamBuilder(
         stream: store.watchLanguageName(),
-        initialData: initial,
+        initialData: widget.initial,
         builder: (_, snapshot) => ChoiceGroup(
           current: snapshot.requireData,
           options: {
             for (final name in [AppLanguage.system.name, ..._languageFlags.keys])
               name: name.languageName(strings),
           },
-          onChanged: store.setLanguageName,
+          onChanged: (name) => _select(store, name),
           leading: (name) {
             final flag = _languageFlags[name];
             if (flag == null) return null;

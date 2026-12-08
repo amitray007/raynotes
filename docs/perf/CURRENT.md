@@ -1,5 +1,91 @@
 # Raynotes performance
 
+## Round 7 cold start
+
+Flutter 3.50.2 built and ran each revision on one Ubuntu 24.04.4 box with four
+AMD EPYC vCPUs and 7.8 GiB of RAM. Chrome 151 used local CanvasKit, SwiftShader,
+6× CDP CPU throttling and a 390 × 844 viewport at DPR 2. Each timed navigation
+opened a fresh page with the HTTP cache disabled. Android used a read-only
+API 35 x86_64 AVD, emulator 37.3.10, two guest cores, 2 GiB of RAM, 720 × 1600
+at 280 dpi, Mesa llvmpipe and Vulkan disabled. Every measured Activity
+reported a cold process launch.
+
+A setup launch seeded 300 notes in 20 folders before each timed English
+profile run. The interactive endpoint was the Notes folder row with its count
+of 15. The v0.3.0 adapter attached the same fixture and startup marks to that
+revision's initialization path. Release sizes use the original app without
+the adapter. [Build sizes](SIZE.md#round-7-builds)
+
+Three baseline trials per revision ran in rotating order. Values are the
+median and [min–max] in milliseconds. Android Activity time includes process
+and engine startup. Android Dart to interactive starts at Dart entry.
+
+| Revision | Web nav to Dart | Web nav to first frame | Web nav to interactive | Android Activity | Android Dart to interactive |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v0.3.0 `7ff0726` | 5331 [4174–5948] | 10435 [8642–12700] | 11966 [9921–14428] | 2729 [1679–7755] | 1014 [652–3229] |
+| Round 5 `d469613` | 5779 [4330–5842] | 12363 [8551–13799] | 13332 [9370–15265] | 1542 [1531–3010] | 439 [430–778] |
+| Before localization `5355ac9` | 4950 [4436–5457] | 11586 [9549–12648] | 12552 [9580–13957] | 2376 [1519–3126] | 733 [382–898] |
+| Round 6 `d6de2f2` | 5156 [4938–7329] | 10860 [10644–12444] | 12018 [10895–13102] | 1933 [1330–2482] | 627 [350–911] |
+
+The round-6 council compared v0.3.0 with `dc413bd` and measured 9.63 → 11.18 s
+from Web navigation to interactive. This sweep measured 11.97 → 12.02 s.
+The Web ranges overlap, while the pre-localization to round-6 profile bundle
+grew by 1.79 MB. Android Activity and Dart-to-interactive medians rose from
+round 5 to round 6 with overlapping ranges. The round-5 council measured
+5.98 s for that revision on another box. The same-box round-5 runs provide
+the startup comparison here.
+
+English startup uses Flutter's built-in English delegates. On Web, the app
+loads other app translations by locale and fetches Flutter's translated
+controls and date data on demand. Flutter holds its first visible frame until
+the selected locale is ready. The language picker loads the chosen locale
+before saving it. Settings loads when opened from Folders or the note list.
+Android resolves its bundled locales synchronously. Folders reuses number
+formatters, and a language update reuses the display theme.
+
+The candidate and the two round controls then alternated for three runs per
+revision. The median and [min–max] are in milliseconds.
+
+| Revision | Web nav to Dart | Web nav to first frame | Web nav to interactive | Android Activity | Android Dart to interactive |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Round 5 | 6628 [4840–6725] | 14025 [10521–16646] | 14973 [11859–17874] | 2017 [1947–5362] | 629 [600–2667] |
+| Round 6 | 5989 [5838–6587] | 14110 [13215–14893] | 15600 [14817–16119] | 2063 [2000–3823] | 663 [625–977] |
+| Round 7 | 5900 [5364–6087] | 13071 [12951–14500] | 14355 [13832–16545] | 2337 [1892–4004] | 706 [567–1234] |
+
+On Web, round 7's median to populated Folders was 618 ms below round 5 and
+1245 ms below round 6. The ranges overlap. Both controls ran slower in this
+sweep than in the initial sweep. On Android, the round-7 median took 320 ms
+longer than round 5 to draw the Activity and 77 ms longer from Dart entry to
+interactive. The first framework frame took a median of 57 ms after `runApp`
+in round 7 and 60 ms in round 5.
+
+Three more Android trials per revision reversed the rotation. The table shows
+this repeat and the pooled results from both candidate sweeps. Every launch
+reported `COLD`. Values are the median and [min–max] in milliseconds.
+
+| Revision | Activity, repeat | Dart to interactive, repeat | Activity, 6 runs | Dart to interactive, 6 runs |
+| --- | ---: | ---: | ---: | ---: |
+| Round 5 | 3243 [1672–4276] | 938 [844–1410] | 2630 [1672–5362] | 891 [600–2667] |
+| Round 6 | 2298 [2006–3191] | 679 [627–1112] | 2180 [2000–3823] | 671 [625–1112] |
+| Round 7 | 2208 [1863–4381] | 751 [497–1243] | 2272 [1863–4381] | 728 [497–1243] |
+
+The pooled Android medians fell below the round-5 controls by 358 ms for
+Activity launch and 163 ms from Dart entry to interactive. The two sweeps
+ranked rounds 5 and 7 differently, and the ranges overlap. Round 6 retained
+lower pooled Android medians for both timings.
+
+In release Chrome with `de-DE`, the app started in English, opened Settings
+on demand, and switched to System Language. A fresh page kept that preference.
+Chrome held the app blank while its German chunks were blocked for 1.25 s.
+The first captured app frame showed **Ordner**. English startup requested no
+German app or Flutter translation chunks. The Web profile runner completed
+all 14 scenarios, including the note list's Settings entry, Appearance and
+the Sync Server dialog.
+
+`dart format lib test` and `heavy mise run check` passed on the box. The check
+ran 217 passing tests. Four live Worker tests skipped because the endpoint
+was unset.
+
 ## Round 4 menu and editor work
 
 Baseline source is `bc1af83`. Both builds keep the morphing platter. Opaque

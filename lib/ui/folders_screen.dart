@@ -16,7 +16,7 @@ import 'folder_editor.dart';
 import 'folder_move.dart';
 import 'note_actions.dart';
 import 'notes_screen.dart';
-import 'settings_screen.dart';
+import 'settings/open.dart';
 import 'widgets/action_menu.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/folder_glyph.dart';
@@ -186,9 +186,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
                               ListRow(
                                 title: context.l10n.settings,
                                 icon: NotesIcons.settings,
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-                                ),
+                                onTap: () => openSettings(context),
                               ),
                             ),
                             _dim(

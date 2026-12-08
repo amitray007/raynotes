@@ -7,12 +7,11 @@ import '../ui/editor/note_editor_screen.dart';
 import '../ui/folders_screen.dart';
 import '../ui/notes_screen.dart';
 import '../ui/search_screen.dart';
-import '../ui/settings/appearance.dart';
-import '../ui/settings/sync_page.dart';
-import '../ui/settings_screen.dart';
+import '../ui/settings/page.dart';
 import '../ui/widgets/glass.dart';
 import '../ui/widgets/inset_group.dart';
 import '../ui/widgets/note_row.dart';
+import '../ui/widgets/notes_page.dart';
 import 'driver.dart';
 import 'fixture.dart';
 import 'metrics.dart';
@@ -90,20 +89,23 @@ class BenchScenarios {
 
     await driver.tap('More', _button('More'));
     await driver.tap('Settings', _text('Settings'));
-    bool settingsPage(Widget widget) => widget is SettingsScreen;
+    bool settingsPage(Widget widget) => widget is NotesPage && widget.title == 'Settings';
     await driver.widget('settings page', settingsPage);
     await driver.pause(380);
     await _revealRow('Appearance', settingsPage);
     await metrics.measure('settings_popup', () async {
       await driver.tap('Appearance', _row('Appearance'));
-      await driver.widget('appearance page', (widget) => widget is AppearancePage);
+      await driver.widget(
+        'appearance page',
+        (widget) => widget is SettingsPage && widget.title == 'Appearance',
+      );
       await driver.widget('Dark theme preview', _text('Dark'), hittable: true);
       await driver.pause(380);
       await _backTo(settingsPage);
     });
     await _revealRow('Sync', settingsPage);
     await driver.tap('Sync', _row('Sync'));
-    await driver.widget('sync page', (widget) => widget is SyncPage);
+    await driver.widget('sync page', (widget) => widget is SettingsPage && widget.title == 'Sync');
     await driver.pause(380);
     await metrics.measure('glass_dialog', () async {
       await driver.tap('Server', _row('Server'));

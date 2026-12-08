@@ -21,16 +21,21 @@ extension LocalizedContext on BuildContext {
   String decimal(num value, {int? digits}) => l10n.decimal(value, digits: digits);
 }
 
+final _decimalFormats = <(String, int?), NumberFormat>{};
+
 extension LocalizedFormats on AppLocalizations {
   // intl ships en_US date data before Flutter loads its locale data.
   String get dateLocale => localeName == 'en' ? 'en_US' : localeName;
 
   String decimal(num value, {int? digits}) {
-    final format = NumberFormat.decimalPattern(localeName);
-    if (digits != null) {
-      format.minimumFractionDigits = digits;
-      format.maximumFractionDigits = digits;
-    }
+    final format = _decimalFormats.putIfAbsent((localeName, digits), () {
+      final format = NumberFormat.decimalPattern(localeName);
+      if (digits != null) {
+        format.minimumFractionDigits = digits;
+        format.maximumFractionDigits = digits;
+      }
+      return format;
+    });
     return format.format(value);
   }
 }

@@ -14,7 +14,7 @@ import '../theme/tokens.dart';
 import 'lock_ui.dart' show recoverLockedNotes;
 import 'note_actions.dart';
 import 'note_sharing.dart';
-import 'settings_screen.dart';
+import 'settings/open.dart';
 import 'widgets/action_menu.dart';
 import 'widgets/chrome_bar.dart';
 import 'widgets/dialogs.dart';
@@ -640,8 +640,7 @@ class _NotesScreenState extends State<NotesScreen> {
           case _More.select:
             _startSelecting();
           case _More.settings:
-            Navigator.of(context)
-                .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+            unawaited(openSettings(context));
           default:
         }
       },
