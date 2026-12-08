@@ -167,14 +167,7 @@ class PageCoverHeader extends StatelessWidget {
     listenable: root,
     builder: (context, _) {
       final cover = root.attributes[pageCoverAttribute];
-      if (cover is! String) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 6, NotesMetrics.gutter, 12),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: SizedBox(width: double.infinity, height: 144, child: NotePhotoImage(cover)),
-        ),
-      );
+      return cover is String ? NoteCoverImage(cover) : const SizedBox.shrink();
     },
   );
 }

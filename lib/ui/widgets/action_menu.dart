@@ -162,23 +162,38 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
     );
   }
 
-  List<Widget> _items(List<MenuAction<T>> actions, Color separator) => [
-    for (final action in actions) ...[
-      if (action.dividerBefore) lg.GlassMenuDivider(height: 21, indent: 16, color: separator),
-      lg.GlassMenuItem(
-        title: action.label,
-        enabled: action.enabled,
-        subtitle: action.subtitle,
-        height: action.subtitle == null ? 42 : 60,
-        enablePressScale: false,
-        highlightInset: (_platterInset - widget.itemInset).clamp(0.0, _platterInset),
-        icon: action.icon == null ? null : Icon(action.icon),
-        isDestructive: action.destructive,
-        trailing: action.checked ? const Icon(CupertinoIcons.checkmark_alt, size: 18) : null,
-        semanticsSelected: action.checked ? true : null,
-        submenu: action.submenu == null ? null : _items(action.submenu!, separator),
-        onTap: () => widget.onSelected(action.value),
-      ),
-    ],
-  ];
+  List<Widget> _items(List<MenuAction<T>> actions, Color separator, {bool submenu = false}) {
+    final showLeadingCheck = submenu && actions.any((action) => action.checked);
+    return [
+      for (final action in actions) ...[
+        if (action.dividerBefore) lg.GlassMenuDivider(height: 21, indent: 16, color: separator),
+        lg.GlassMenuItem(
+          title: action.label,
+          enabled: action.enabled,
+          subtitle: action.subtitle,
+          height: action.subtitle == null ? 42 : 60,
+          enablePressScale: false,
+          highlightInset: (_platterInset - widget.itemInset).clamp(0.0, _platterInset),
+          icon: _itemIcon(action, showLeadingCheck),
+          isDestructive: action.destructive,
+          trailing: action.checked && (!showLeadingCheck || action.icon != null)
+              ? const Icon(CupertinoIcons.checkmark_alt, size: 18)
+              : null,
+          semanticsSelected: action.checked ? true : null,
+          submenu: action.submenu == null
+              ? null
+              : _items(action.submenu!, separator, submenu: true),
+          onTap: () => widget.onSelected(action.value),
+        ),
+      ],
+    ];
+  }
+
+  Widget? _itemIcon(MenuAction<T> action, bool showLeadingCheck) {
+    if (action.icon case final icon?) return Icon(icon);
+    if (!showLeadingCheck) return null;
+    return action.checked
+        ? const Icon(CupertinoIcons.checkmark_alt, size: 16)
+        : const SizedBox(width: 16);
+  }
 }

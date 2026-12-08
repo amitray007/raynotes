@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../theme/tokens.dart';
+import '../widgets/note_photo_image.dart';
 import 'collapsible.dart' show blockGutter;
 import 'editor_commands.dart';
 import 'find_in_note.dart';
@@ -255,7 +256,7 @@ class NoteEntrancePreview extends StatelessWidget {
         padding: EdgeInsets.zero,
         children: [
           header,
-          if (readPageCover(note.document) != null) const SizedBox(height: 162),
+          if (readPageCover(note.document) case final cover?) NoteCoverImage(cover),
           if (lines.isEmpty && note.title.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: blockGutter),

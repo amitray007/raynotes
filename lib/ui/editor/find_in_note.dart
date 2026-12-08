@@ -240,8 +240,7 @@ class FindController extends ChangeNotifier {
   }
 }
 
-/// The glass capsule above the keyboard: the search field, "2 of 5", previous,
-/// next and Done.
+/// The close button, search field and match controls above the keyboard.
 class FindBar extends StatefulWidget {
   const FindBar({super.key, required this.controller, required this.onDone, this.readOnly = false});
 
@@ -271,18 +270,60 @@ class _FindBarState extends State<FindBar> {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final controller = widget.controller;
-    return EditorSurface(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(height: NotesMetrics.barHeight, child: _findRow(colors, controller)),
-            if (_replacing && !widget.readOnly)
-              SizedBox(height: NotesMetrics.barHeight, child: _replaceRow(colors, controller)),
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: NotesMetrics.barHeight,
+            child: Row(
+              children: [
+                EditorSurface(
+                  child: BarIcon(
+                    icon: NotesIcons.close,
+                    label: 'Close Find',
+                    onPressed: widget.onDone,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: EditorSurface(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: _findRow(colors, controller),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                EditorSurface(
+                  child: Row(
+                    children: [
+                      BarIcon(
+                        icon: CupertinoIcons.chevron_up,
+                        label: 'Previous Match',
+                        onPressed: controller.matches.isEmpty ? null : () => controller.step(-1),
+                      ),
+                      BarIcon(
+                        icon: CupertinoIcons.chevron_down,
+                        label: 'Next Match',
+                        onPressed: controller.matches.isEmpty ? null : () => controller.step(1),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (_replacing && !widget.readOnly) ...[
+            const SizedBox(height: 6),
+            EditorSurface(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: SizedBox(
+                height: NotesMetrics.barHeight,
+                child: _replaceRow(colors, controller),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -311,6 +352,7 @@ class _FindBarState extends State<FindBar> {
             BarIcon(icon: CupertinoIcons.search, label: 'Find Options', onPressed: open),
       ),
       Expanded(
+        flex: 2,
         child: CupertinoTextField.borderless(
           controller: _field,
           autofocus: true,
@@ -325,18 +367,14 @@ class _FindBarState extends State<FindBar> {
           onSubmitted: (_) => controller.step(1),
         ),
       ),
-      Text(controller.count, style: NotesText.footnote.copyWith(color: colors.secondaryLabel)),
-      BarIcon(
-        icon: CupertinoIcons.chevron_up,
-        label: 'Previous Match',
-        onPressed: controller.matches.isEmpty ? null : () => controller.step(-1),
+      Flexible(
+        child: Text(
+          controller.count,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: NotesText.footnote.copyWith(color: colors.secondaryLabel),
+        ),
       ),
-      BarIcon(
-        icon: CupertinoIcons.chevron_down,
-        label: 'Next Match',
-        onPressed: controller.matches.isEmpty ? null : () => controller.step(1),
-      ),
-      GlassTextButton(label: 'Done', onPressed: widget.onDone),
     ],
   );
 

@@ -1111,7 +1111,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       icon: CupertinoIcons.photo_on_rectangle,
       subtitle: note.attachmentView.label,
       submenu: [
-        for (final view in AttachmentView.values)
+        for (final view in AttachmentView.values.reversed)
           MenuAction('attachment:${view.name}', view.label, checked: note.attachmentView == view),
       ],
     ),

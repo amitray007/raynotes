@@ -1,4 +1,68 @@
-# Raynotes round 1 performance
+# Raynotes performance
+
+## Round 4 menu and editor work
+
+Baseline source is `bc1af83`. Both builds keep the morphing platter. Opaque
+menus already skip sampling the backdrop. The candidate replaces the blurred
+shadow with rounded contours. Android paints fewer contours and shades the
+area outside the platter. Web keeps its menu rows in a repaint boundary. The
+editor uses one fill and rim for frosted controls and creates placeholder
+paragraphs only for empty blocks.
+
+Each cell gives the median and min–max spread of the run's frame p90, in
+milliseconds. Three baseline and candidate pairs alternated on one Ubuntu
+24.04 box with four AMD EPYC vCPUs and 8 GB RAM. Both platforms used Flutter
+3.50.2 in profile mode and the 300-note, 20-folder fixture from [HOWTO](HOWTO.md).
+Android used the API 35 x86_64 AVD, two cores, 2 GiB RAM, 720 × 1600 at 280 dpi,
+SwiftShader and Impeller OpenGLES. Web used Chrome 151.0.7922.108, SwiftShader,
+6× CDP CPU throttling and a 390 × 844 viewport at DPR 2. Each run seeded its own
+database before timing a cold start.
+
+Menu windows include opening and dismissing the menu. The typing window makes
+200 document edits and waits for a save. Its frame timings describe that
+workload. A physical keyboard and a handset were outside these runs.
+
+| Scenario | Baseline total | Candidate total | Baseline build → candidate | Baseline raster → candidate |
+| --- | ---: | ---: | ---: | ---: |
+| Android List More | 1043.3 (643.8–1090.0) | 902.1 (727.0–1166.5) | 10.7 → 29.2 | 732.5 → 659.1 |
+| Android typing | 158.6 (157.5–166.7) | 177.0 (153.4–184.0) | 13.2 → 11.0 | 85.1 → 88.5 |
+| Web Editor More | 141.1 (135.2–149.2) | 108.8 (95.8–127.3) | 102.5 → 85.7 | 34.9 → 31.4 |
+| Web Editor Share | 103.3 (66.8–139.4) | 69.5 (63.1–91.1) | 67.1 → 53.3 | 28.8 → 24.0 |
+| Android open long note | 121.0 (119.2–153.2) | 136.9 (127.4–170.9) | 7.9 → 25.6 | 61.4 → 65.4 |
+| Web open long note | 244.4 (205.2–294.2) | 299.3 (278.7–402.2) | 209.0 → 268.3 | 30.0 → 42.5 |
+
+Android reported the frosted tier for both windows on every run. List More
+had a lower median raster p90, and total p90 fell in one of three pairs. Its
+median share above 33 ms went from 93.8% to 92.9%. An earlier trial used six
+filled contours on Android and added a paint layer to the rows. In that
+batch, median List More p90 went from 861 ms to 1146 ms.
+
+Typing build p90 fell in both batches. Total p90 fell from 169.5 to 163.1 ms
+in the earlier batch and rose in the final one. The final candidate still had
+99.5% of typing frames over 33 ms at the median. Typing latency remains open.
+
+A separate Android trace captured both full windows. List More spent 666
+→ 877 ms in GLES command encoding. The p90 per raster draw fell from 482
+to 378 ms, while the total draw time rose from 1368 to 1478 ms. Typing spent
+8199 → 8276 ms inside raster draws versus 1299 → 791 ms in UI frame work over
+203 calls per side. The trace attributes time to render passes and leaves
+the cost of individual draw operations unresolved. Traced runs are outside
+the table.
+
+The Web menu trials used frosted glass on both builds. Editor More total p90
+fell in every pair. It went from 11–12 to 13–16 frames per run and from 1464
+to 1301 ms at median elapsed time. The median share above 33 ms rose from
+83.3% to 84.6%. An earlier, separate Chrome trace of the same Web menu path
+recorded 900 ms across 10 animation callbacks on baseline and 912 ms across
+14 on the first candidate. The longest callback went from 217 to 205 ms.
+
+The entrance preview now draws the cover photo with the same widget as the
+editor. The timed long-note fixture has no cover. Opening that note took
+1334 → 1424 ms at median elapsed time on Web. Its total frame p90 rose in all
+three Web pairs. Non-text blocks and actions that need a live document still
+wait for the editor mount.
+
+## Round 1 performance
 
 App and runner source at `c2d37dc`. Each platform completed two independent profile invocations
 using the [baseline](BASELINE.md) fixture of 300 notes in 20 folders. Web ran both CPU rates per

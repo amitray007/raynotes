@@ -1,5 +1,9 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:raynotes/theme/tokens.dart';
 import 'package:raynotes/ui/editor/find_in_note.dart';
 
 EditorState editorWith(List<Node> nodes) =>
@@ -16,6 +20,45 @@ void main() {
       ..insert('loud', attributes: {'bold': true})
       ..insert(' Foo'),
   );
+
+  testWidgets('Find search and separate navigation controls work on a narrow screen', (
+    tester,
+  ) async {
+    final editor = editorWith([paragraphNode(text: 'one one')]);
+    final search = FindController(editor);
+    var closed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: notesTheme(Brightness.light),
+        home: lg.GlassFrostedScope(
+          chrome: true,
+          overlays: true,
+          child: Center(
+            child: SizedBox(
+              width: 304,
+              child: FindBar(controller: search, onDone: () => closed = true),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(CupertinoTextField), 'one');
+    await tester.pump();
+    expect(search.count, '1 of 2');
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_down));
+    await tester.pump();
+    expect(search.count, '2 of 2');
+    await tester.tap(find.byIcon(CupertinoIcons.chevron_up));
+    await tester.pump();
+    expect(search.count, '1 of 2');
+    await tester.tap(find.byIcon(CupertinoIcons.xmark));
+    expect(closed, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    search.dispose();
+    editor.dispose();
+  });
 
   test('Replace All rewrites every match in every text node', () async {
     final editor = editorWith([

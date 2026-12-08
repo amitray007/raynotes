@@ -31,15 +31,31 @@ class EditorSurface extends StatelessWidget {
     final shape = lg.LiquidRoundedSuperellipse(borderRadius: radius);
     final outline = shape.toOutlinedBorder();
     final reduced = lg.GlassAccessibilityData.of(context).reduceTransparency;
+    final frosted = lg.GlassFrostedScope.maybeOf(context)?.overlays ?? false;
+    if (reduced || frosted) {
+      final fill = editorOverlayColor(context);
+      return DecoratedBox(
+        decoration: ShapeDecoration(
+          color: reduced ? fill : null,
+          shape: outline.copyWith(side: editorOverlayBorder(context)),
+          gradient: reduced
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [fill, Color.alphaBlend(const Color(0x08000000), fill)],
+                ),
+        ),
+        child: Padding(padding: padding, child: child),
+      );
+    }
 
     return DecoratedBox(
       decoration: ShapeDecoration(color: editorOverlayColor(context), shape: outline),
       child: DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: ShapeDecoration(shape: outline.copyWith(side: editorOverlayBorder(context))),
-        child: reduced
-            ? Padding(padding: padding, child: child)
-            : lg.GlassContainer(shape: shape, isOverlay: true, padding: padding, child: child),
+        child: lg.GlassContainer(shape: shape, isOverlay: true, padding: padding, child: child),
       ),
     );
   }

@@ -67,6 +67,21 @@ class _NotePhotoImageState extends State<NotePhotoImage> {
   }
 }
 
+class NoteCoverImage extends StatelessWidget {
+  const NoteCoverImage(this.photo, {super.key});
+
+  final String photo;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 6, NotesMetrics.gutter, 12),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox(width: double.infinity, height: 144, child: NotePhotoImage(photo)),
+    ),
+  );
+}
+
 class PagePhotoImage extends StatelessWidget {
   const PagePhotoImage(this.photo, {super.key});
 

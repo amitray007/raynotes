@@ -1,5 +1,7 @@
 part of '../glass_menu.dart';
 
+bool get _isAndroid => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
 class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
   final OverlayPortalController _overlayController = OverlayPortalController();
 
@@ -1041,6 +1043,7 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
         _GlassMenuHeaderItem(
           key: ValueKey<String>('glass-menu-header-$depth'),
           title: parent.title,
+          subtitle: parent.subtitle,
           icon: parent.icon,
           titleStyle: (parent.titleStyle ??
                   TextStyle(
@@ -1386,20 +1389,38 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
               child: ClipRRect(borderRadius: radius, child: child),
             ),
           );
-    final surface = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF000000)
-                .withValues(alpha: 0.14 * surfaceOpacity),
-            blurRadius: 18,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: panel,
-    );
+    final surface = opaqueColor != null
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                left: -_FrostedMenuShadow.margin,
+                top: -_FrostedMenuShadow.margin,
+                right: -_FrostedMenuShadow.margin,
+                bottom: -_FrostedMenuShadow.margin,
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _FrostedMenuShadow(radius, surfaceOpacity),
+                  ),
+                ),
+              ),
+              panel,
+            ],
+          )
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF000000)
+                      .withValues(alpha: 0.14 * surfaceOpacity),
+                  blurRadius: 18,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: panel,
+          );
     if (!hasBorder) return surface;
     return Stack(
       children: [
@@ -2615,7 +2636,10 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
           SizedBox(height: _verticalItemInset),
         ],
       );
-      if (itemOpacity < 0.999) {
+      if (widget.opaqueColor != null && !_isAndroid) {
+        rows =
+            Opacity(opacity: itemOpacity, child: RepaintBoundary(child: rows));
+      } else if (itemOpacity < 0.999) {
         rows = Opacity(opacity: itemOpacity, child: rows);
       }
     } else {
@@ -2769,7 +2793,9 @@ class _GlassMenuState extends State<GlassMenu> with TickerProviderStateMixin {
   Widget _rowDivider(List<Widget> items, int index) {
     final color = widget.rowSeparatorColor;
     if (color == null) return const SizedBox(height: 2);
-    if (items[index] is! GlassMenuItem || items[index + 1] is! GlassMenuItem) {
+    if (color.a == 0 ||
+        items[index] is! GlassMenuItem ||
+        items[index + 1] is! GlassMenuItem) {
       return const SizedBox.shrink();
     }
     return SizedBox(
@@ -3060,6 +3086,7 @@ class _GlassMenuHeaderItem extends GlassMenuItem {
   const _GlassMenuHeaderItem({
     super.key,
     required super.title,
+    super.subtitle,
     super.icon,
     super.height,
     super.titleStyle,
@@ -3071,4 +3098,60 @@ class _GlassMenuHeaderItem extends GlassMenuItem {
             onTap: _noop);
 
   static void _noop() {}
+}
+
+// Draw the penumbra as nested contours instead of blurring a new mask at
+// every size of the platter. The shadow profile stays fixed as it morphs.
+class _FrostedMenuShadow extends CustomPainter {
+  const _FrostedMenuShadow(this.radius, this.opacity);
+
+  static const margin = 18.0;
+
+  final BorderRadius radius;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final panel = (Offset.zero & size).deflate(margin);
+    if (_isAndroid) {
+      _paintShadowBands(canvas, radius.toRRect(panel));
+      return;
+    }
+    final rect = radius.toRRect(panel.shift(const Offset(0, 4)));
+    final paint = Paint();
+    const contours = [
+      (14.0, 0.010),
+      (10.0, 0.014),
+      (7.0, 0.021),
+      (4.5, 0.029),
+      (2.5, 0.034),
+      (0.5, 0.038),
+    ];
+    for (final (spread, alpha) in contours) {
+      paint.color = const Color(0xFF000000).withValues(alpha: alpha * opacity);
+      canvas.drawRRect(rect.inflate(spread), paint);
+    }
+  }
+
+  // Leave the panel interior clear so Impeller shades each shadow pixel once.
+  void _paintShadowBands(Canvas canvas, RRect panel) {
+    final paint = Paint();
+    var inner = panel.deflate(0.5);
+    const bands = [
+      (2.5, 1.0, 0.115),
+      (5.0, 2.0, 0.075),
+      (8.5, 3.0, 0.036),
+      (13.0, 4.0, 0.012),
+    ];
+    for (final (spread, offset, alpha) in bands) {
+      final outer = panel.inflate(spread).shift(Offset(0, offset));
+      paint.color = const Color(0xFF000000).withValues(alpha: alpha * opacity);
+      canvas.drawDRRect(outer, inner, paint);
+      inner = outer;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FrostedMenuShadow oldDelegate) =>
+      radius != oldDelegate.radius || opacity != oldDelegate.opacity;
 }

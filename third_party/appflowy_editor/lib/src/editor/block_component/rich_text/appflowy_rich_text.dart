@@ -158,7 +158,7 @@ class _AppFlowyRichTextState extends State<AppFlowyRichText>
   Widget build(BuildContext context) {
     Widget child = Stack(
       children: [
-        _buildPlaceholderText(context),
+        if (widget.node.delta?.isNotEmpty != true) _buildPlaceholderText(),
         ..._buildRichTextBackground(context),
         _buildRichText(context),
         ..._buildRichTextOverlay(context),
@@ -404,16 +404,12 @@ class _AppFlowyRichTextState extends State<AppFlowyRichText>
     return widget.textDirection;
   }
 
-  Widget _buildPlaceholderText(BuildContext context) {
+  Widget _buildPlaceholderText() {
     var textSpan = getPlaceholderTextSpan();
     if (widget.placeholderTextSpanDecorator != null) {
       textSpan = widget.placeholderTextSpanDecorator!(textSpan);
     }
     textSpan = adjustTextSpan(textSpan);
-    final delta = widget.node.delta;
-    if (delta != null && delta.isNotEmpty) {
-      textSpan = textSpan.copyWith(text: '');
-    }
 
     return RichText(
       key: placeholderTextKey,
