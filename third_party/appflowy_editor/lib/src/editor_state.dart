@@ -753,7 +753,10 @@ class EditorState {
         _applyUpdateNodeTypeOperation(op);
       } else if (op is DeleteOperation) {
         final removed = document.removeNodes(op.path, op.nodes.length);
-        transaction.operations[entry.key] = DeleteOperation(op.path, removed);
+        // History needs the original payload if the path no longer resolves in full.
+        if (removed.length == op.nodes.length) {
+          transaction.operations[entry.key] = DeleteOperation(op.path, removed);
+        }
       } else if (op is UpdateTextOperation) {
         document.updateText(op.path, op.delta);
       }

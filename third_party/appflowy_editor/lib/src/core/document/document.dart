@@ -118,6 +118,17 @@ class Document {
     return root.childAtPath(path);
   }
 
+  /// Whether [node] is live and attached to this document.
+  bool isNodeAttached(Node node) {
+    Node? ancestor = node;
+    while (ancestor != null && !ancestor.isDisposed) {
+      if (identical(ancestor, root)) return true;
+      if (ancestor.list == null) return false;
+      ancestor = ancestor.parent;
+    }
+    return false;
+  }
+
   /// Inserts a [Node]s at the given [Path].
   bool insert(Path path, Iterable<Node> nodes) {
     if (path.isEmpty || nodes.isEmpty) {
@@ -127,7 +138,10 @@ class Document {
     final target = nodeAtPath(path);
     if (target != null) {
       for (final node in nodes) {
-        target.insertBefore(_nodeForInsert(node));
+        final entry = _nodeForInsert(node, target.parent!);
+        if (entry != null && !identical(entry, target)) {
+          target.insertBefore(entry);
+        }
       }
 
       return true;
@@ -136,7 +150,10 @@ class Document {
     final parent = nodeAtPath(path.parent);
     if (parent != null) {
       for (var i = 0; i < nodes.length; i++) {
-        parent.insert(_nodeForInsert(nodes.elementAt(i)), index: path.last + i);
+        final entry = _nodeForInsert(nodes.elementAt(i), parent);
+        if (entry != null) {
+          parent.insert(entry, index: path.last + i);
+        }
       }
 
       return true;
@@ -145,9 +162,19 @@ class Document {
     return false;
   }
 
-  Node _nodeForInsert(Node node) {
+  Node? _nodeForInsert(Node node, Node parent) {
     if (!node.isDisposed) {
       return node;
+    }
+    // History can insert the same node more than once. Move its live copy.
+    final nodes = NodeIterator(document: this, startNode: root);
+    while (nodes.moveNext()) {
+      final live = nodes.current;
+      if (live.id != node.id) continue;
+      for (Node? ancestor = parent; ancestor != null; ancestor = ancestor.parent) {
+        if (identical(ancestor, live)) return null;
+      }
+      return live;
     }
     // Undo can move a node restored earlier from a disposed history entry.
     for (final detached in _detachedNodes) {
