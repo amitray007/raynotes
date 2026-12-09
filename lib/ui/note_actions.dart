@@ -51,11 +51,11 @@ Future<void> createAndOpenNote(BuildContext context, {String? folderId}) async {
   );
 }
 
-Future<void> moveNoteToFolder(BuildContext context, Note note) =>
+Future<void> moveNoteToFolder(BuildContext context, NoteListItem note) =>
     moveNotesToFolder(context, [note]);
 
 /// Asks for a folder and moves [notes] there. Returns whether they moved.
-Future<bool> moveNotesToFolder(BuildContext context, List<Note> notes) async {
+Future<bool> moveNotesToFolder(BuildContext context, List<NoteListItem> notes) async {
   final scope = AppScope.of(context);
   if (notes.isEmpty) return false;
   final target = await chooseNoteDestination(context, notes);
@@ -67,13 +67,13 @@ Future<bool> moveNotesToFolder(BuildContext context, List<Note> notes) async {
   return true;
 }
 
-Future<void> togglePin(BuildContext context, Note note) async {
+Future<void> togglePin(BuildContext context, NoteListItem note) async {
   final scope = AppScope.of(context);
   await scope.store.setPinned(note.id, !note.pinned);
   scope.sync.noteLocalChange();
 }
 
-Future<void> trashNote(BuildContext context, Note note) async {
+Future<void> trashNote(BuildContext context, NoteListItem note) async {
   final scope = AppScope.of(context);
   await scope.store.trashNote(note.id);
   scope.sync.noteLocalChange();
@@ -93,14 +93,14 @@ Future<void> copyNoteAsMarkdown(BuildContext context, Note note) async {
   if (context.mounted) showToast(context, context.l10n.copiedAsMarkdown);
 }
 
-Future<void> duplicateNote(BuildContext context, Note note) async {
+Future<void> duplicateNote(BuildContext context, NoteListItem note) async {
   final scope = AppScope.of(context);
   await scope.store.duplicateNote(note.id);
   scope.sync.noteLocalChange();
 }
 
 /// Locks a note from a list using the same password flow as bulk lock.
-Future<void> lockNote(BuildContext context, Note note) async {
+Future<void> lockNote(BuildContext context, NoteListItem note) async {
   try {
     await lockNotes(context, [note]);
   } catch (_) {
@@ -109,7 +109,7 @@ Future<void> lockNote(BuildContext context, Note note) async {
 }
 
 /// Locks the selected notes, prompting for the notes password once.
-Future<bool> lockNotes(BuildContext context, List<Note> notes) async {
+Future<bool> lockNotes(BuildContext context, List<NoteListItem> notes) async {
   final scope = AppScope.of(context);
   final ids = [
     for (final note in notes)
@@ -171,11 +171,27 @@ Future<void> _syncLockedCopy(BuildContext context, Note note) async {
   if (context.mounted) showToast(context, context.l10n.lockedCopyQueuedForSync);
 }
 
+Future<void> _withCurrentNote(
+  BuildContext context,
+  NoteListItem note,
+  Future<void> Function(Note) action,
+) async {
+  final current = await AppScope.of(context).store.note(note.id);
+  if (context.mounted && current != null && current.visible) await action(current);
+}
+
+Future<void> shareListNote(BuildContext context, NoteListItem note) =>
+    _withCurrentNote(context, note, (current) => shareNote(context, current));
+
 /// The long-press menu of a note: a row of Share, Move and Delete, then the rest.
-List<Widget> noteMenuActions(BuildContext context, Note note) => [
+List<Widget> noteMenuActions(BuildContext context, NoteListItem note) => [
   _IconActionRow(
     items: [
-      (icon: NotesIcons.share, label: context.l10n.share, onTap: () => shareNote(context, note)),
+      (
+        icon: NotesIcons.share,
+        label: context.l10n.share,
+        onTap: () => shareListNote(context, note),
+      ),
       (
         icon: NotesIcons.move,
         label: context.l10n.move,
@@ -191,13 +207,18 @@ List<Widget> noteMenuActions(BuildContext context, Note note) => [
   ),
   lg.GlassContextMenuAction(
     icon: Icon(note.locked ? CupertinoIcons.lock_open : CupertinoIcons.lock),
-    onPressed: () => note.locked ? unlockNote(context, note) : lockNote(context, note),
+    onPressed: () => note.locked
+        ? _withCurrentNote(context, note, (current) async {
+            if (current.locked) await unlockNote(context, current);
+          })
+        : lockNote(context, note),
     child: Text(note.locked ? context.l10n.removeLock : context.l10n.lockNote),
   ),
   if (isLocalSyncCopy(note.id))
     lg.GlassContextMenuAction(
       icon: const Icon(CupertinoIcons.lock),
-      onPressed: () => _syncLockedCopy(context, note),
+      onPressed: () =>
+          _withCurrentNote(context, note, (current) => _syncLockedCopy(context, current)),
       child: Text(context.l10n.syncALockedCopy),
     ),
   lg.GlassContextMenuAction(

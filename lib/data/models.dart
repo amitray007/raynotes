@@ -1,3 +1,7 @@
+import 'package:flutter/foundation.dart' show listEquals;
+
+import 'note_content.dart' show firstImage;
+
 /// A folder that groups notes. A removed folder stays as a tombstone so sync can
 /// tell other devices about the removal.
 class Folder {
@@ -99,9 +103,79 @@ bool sameNoteLockKey(Map<String, Object?>? a, Map<String, Object?>? b) => a == n
           a['salt'] == b['salt'] &&
           a['iterations'] == b['iterations'];
 
+/// The fields used by rows, sorting, and actions that only need a note id.
+sealed class NoteListItem {
+  String get id;
+  String get folderId;
+  String get title;
+  String get preview;
+  int get createdAt;
+  int get editedAt;
+  bool get pinned;
+  bool get locked;
+}
+
+class NoteSummary implements NoteListItem {
+  NoteSummary.fromJson(Map<String, Object?> json)
+    : id = json['id'] as String,
+      folderId = json['folderId'] as String,
+      title = json['title'] as String? ?? '',
+      preview = json['preview'] as String? ?? '',
+      createdAt = json['createdAt'] as int,
+      editedAt = json['editedAt'] as int? ?? json['updatedAt'] as int,
+      pinned = json['pinned'] == true,
+      locked = json['lock'] != null,
+      deletedAt = json['deletedAt'] as int?,
+      trashRootId = json['trashRootId'] as String?,
+      tags = List<String>.unmodifiable((json['tags'] as List?)?.cast<String>() ?? const []),
+      thumbnail = _thumbnail(json);
+
+  @override
+  final String id;
+  @override
+  final String folderId;
+  @override
+  final String title;
+  @override
+  final String preview;
+  @override
+  final int createdAt;
+  @override
+  final int editedAt;
+  @override
+  final bool pinned;
+  @override
+  final bool locked;
+  final int? deletedAt;
+  final String? trashRootId;
+  final List<String> tags;
+  final String? thumbnail;
+
+  bool sameFields(NoteSummary other) =>
+      id == other.id &&
+      folderId == other.folderId &&
+      title == other.title &&
+      preview == other.preview &&
+      createdAt == other.createdAt &&
+      editedAt == other.editedAt &&
+      pinned == other.pinned &&
+      locked == other.locked &&
+      deletedAt == other.deletedAt &&
+      trashRootId == other.trashRootId &&
+      thumbnail == other.thumbnail &&
+      listEquals(tags, other.tags);
+
+  static String? _thumbnail(Map<String, Object?> json) {
+    if (json['lock'] != null) return null;
+    final document = json['document'];
+    if (document is! Map) return null;
+    return firstImage(document.cast<String, Object?>());
+  }
+}
+
 /// A note. [document] holds the editor document as JSON; the other text fields
 /// are derived from it so lists and search never parse the document.
-class Note {
+class Note implements NoteListItem {
   const Note({
     required this.id,
     required this.folderId,
@@ -126,19 +200,26 @@ class Note {
     this.pageBackground = PageBackground.none,
   });
 
+  @override
   final String id;
+  @override
   final String folderId;
   final Map<String, Object?> document;
+  @override
   final String title;
+  @override
   final String preview;
   final String plainText;
   final List<String> tags;
+  @override
   final int createdAt;
   final int updatedAt;
 
   /// When the content last changed: "Date Edited". [updatedAt] also moves on
   /// pin, move and delete, because it is the sync version.
+  @override
   final int editedAt;
+  @override
   final bool pinned;
 
   /// Set while the note sits in Recently Deleted.
@@ -164,6 +245,7 @@ class Note {
   final MathResults mathResults;
   final PageBackground pageBackground;
 
+  @override
   bool get locked => lock != null;
 
   bool get inTrash => deletedAt != null && !purged;

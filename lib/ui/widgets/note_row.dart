@@ -37,7 +37,7 @@ double noteRowExtent(BuildContext context, {required bool folderLine}) {
 }
 
 /// A lazy inset card section. Each row keeps its own repaint boundary.
-class NoteSliver extends StatelessWidget {
+class NoteSliver<T extends NoteListItem> extends StatelessWidget {
   const NoteSliver({
     super.key,
     required this.notes,
@@ -45,15 +45,15 @@ class NoteSliver extends StatelessWidget {
     this.folderLine = false,
   });
 
-  final List<Note> notes;
-  final Widget Function(Note note) rowBuilder;
+  final List<T> notes;
+  final Widget Function(T note) rowBuilder;
 
   /// Whether the rows show their folder, which adds a third line.
   final bool folderLine;
 
   @override
   Widget build(BuildContext context) {
-    final indices = {for (final (index, note) in notes.indexed) note.id: index};
+    late final indices = {for (final (index, note) in notes.indexed) note.id: index};
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
       sliver: SliverFixedExtentList(
@@ -156,9 +156,11 @@ class NoteRow extends StatefulWidget {
     this.selected,
     this.now,
     this.highlight = '',
+    this.previewNote,
   });
 
-  final Note note;
+  final NoteListItem note;
+  final Note? Function()? previewNote;
   final VoidCallback? onTap;
 
   /// The long-press menu entries; none means no long-press menu.
@@ -183,14 +185,16 @@ class _NoteRowState extends State<NoteRow> {
   @override
   void didUpdateWidget(NoteRow oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.note.document, widget.note.document) ||
-        oldWidget.note.locked != widget.note.locked) {
+    if (!identical(oldWidget.note, widget.note)) {
       _image = _imageOf(widget.note);
     }
     if (widget.selected != null || widget.menuActions.isEmpty) _menuOpen = false;
   }
 
-  String? _imageOf(Note note) => note.locked ? null : firstImage(note.document);
+  String? _imageOf(NoteListItem note) => switch (note) {
+    NoteSummary(:final thumbnail) => thumbnail,
+    Note() => note.locked ? null : firstImage(note.document),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -229,8 +233,13 @@ class _NoteRowState extends State<NoteRow> {
               previewBorderRadius: NotesMetrics.groupRadius,
               onOpened: () => setState(() => _menuOpen = true),
               onDismissed: () => setState(() => _menuOpen = false),
-              previewBuilder: (context) =>
-                  _NotePreview(note: widget.note, actions: widget.menuActions),
+              previewBuilder: (context) {
+                final note = widget.note;
+                final fullNote = note is Note ? note : widget.previewNote?.call();
+                return fullNote == null
+                    ? const SizedBox.shrink()
+                    : _NotePreview(note: fullNote, actions: widget.menuActions);
+              },
               actions: widget.menuActions,
               child: content,
             ),

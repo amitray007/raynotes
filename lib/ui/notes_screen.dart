@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' show DateUtils, MaterialPageRoute;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -86,7 +87,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
   bool _selectionBusy = false;
   bool _selectionLost = false;
   NotesStore? _store;
-  late Stream<List<Note>> _notes;
+  late Stream<List<NoteSummary>> _notes;
   late Stream<NoteSort> _sort;
   late Stream<SortDirection> _order;
   StreamSubscription<bool>? _recoveryChanges;
@@ -95,8 +96,8 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
   Map<String, int> _trashCounts = {};
   static const _rowCacheLimit = 32;
   final _rows = <String, _CachedRow>{};
-  (List<Note>, NoteSort, SortDirection, DateTime, AppLocalizations)? _groupInputs;
-  List<NoteGroup> _grouped = const [];
+  (List<NoteSummary>, NoteSort, SortDirection, DateTime, AppLocalizations)? _groupInputs;
+  List<NoteGroup<NoteSummary>> _grouped = const [];
 
   @override
   void didChangeDependencies() {
@@ -147,9 +148,9 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
       }
       return (names: names, trash: trash);
     });
-    _notes = whileShown(() => _watch(store)).map((notes) {
+    _notes = whileShown(() => _watch(store)).distinct(listEquals).map((notes) {
       if (scope case TrashScope(folder: null)) {
-        final standalone = <Note>[];
+        final standalone = <NoteSummary>[];
         _trashCounts = {};
         for (final note in notes) {
           final root = note.trashRootId;
@@ -211,7 +212,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
     }
   }
 
-  Future<bool> _trashSelected(List<Note> notes, {required bool all}) async {
+  Future<bool> _trashSelected(List<NoteSummary> notes, {required bool all}) async {
     final app = AppScope.of(context);
     if (all &&
         !await confirmDestructive(
@@ -247,12 +248,12 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
     return _isTrash && notes == 0 ? context.l10n.noNotes : context.l10n.noteCount(notes);
   }
 
-  Stream<List<Note>> _watch(NotesStore store) => switch (scope) {
-    FolderScope(:final folder) => store.watchNotes(folderId: folder.id),
-    AllNotesScope() => store.watchNotes(),
-    TrashScope(:final folder) => store.watchNotes(trash: true, trashRootId: folder?.id),
-    PinnedScope() => store.watchNotes(pinned: true),
-    TagScope(:final tag) => store.watchNotes(tag: tag),
+  Stream<List<NoteSummary>> _watch(NotesStore store) => switch (scope) {
+    FolderScope(:final folder) => store.watchNoteSummaries(folderId: folder.id),
+    AllNotesScope() => store.watchNoteSummaries(),
+    TrashScope(:final folder) => store.watchNoteSummaries(trash: true, trashRootId: folder?.id),
+    PinnedScope() => store.watchNoteSummaries(pinned: true),
+    TagScope(:final tag) => store.watchNoteSummaries(tag: tag),
   };
 
   @override
@@ -264,17 +265,17 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
         stream: _order,
         builder: (context, orderSnap) => StreamBuilder<_FolderIndex>(
           stream: _folders,
-          builder: (context, folderSnap) => StreamBuilder<List<Note>>(
+          builder: (context, folderSnap) => StreamBuilder<List<NoteSummary>>(
             stream: _notes,
             builder: (context, snap) {
-              final notes = snap.data ?? const <Note>[];
+              final notes = snap.data ?? const <NoteSummary>[];
               final sort = sortSnap.data ?? NoteSort.dateEdited;
               final order = orderSnap.data ?? SortDirection.natural;
               final trashFolders = folderSnap.data?.trash ?? const <Folder>[];
               final folderNames = folderSnap.data?.names ?? const <String, String>{};
               final picked = _selecting && _selected.isNotEmpty
                   ? notes.where((note) => _selected.contains(note.id)).toList()
-                  : const <Note>[];
+                  : const <NoteSummary>[];
               final all = picked.isEmpty && !_selectionLost;
               final targets = all ? notes : picked;
               return HideChromeBar(
@@ -382,7 +383,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
   }
 
   List<Widget> _groups(
-    List<Note> notes,
+    List<NoteSummary> notes,
     NoteSort sort,
     SortDirection order,
     Map<String, String> folderNames,
@@ -438,7 +439,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
     ];
   }
 
-  Widget _cachedRow(Note note, String? folderName, DateTime day) {
+  Widget _cachedRow(NoteSummary note, String? folderName, DateTime day) {
     final selected = _selecting ? _selected.contains(note.id) : null;
     final cached = _rows.remove(note.id);
     if (cached != null && cached.matches(note, folderName, day, selected)) {
@@ -453,7 +454,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
     return widget;
   }
 
-  Widget _noteRow(BuildContext context, Note note, String? folderName, bool? selected) {
+  Widget _noteRow(BuildContext context, NoteSummary note, String? folderName, bool? selected) {
     final colors = NotesColors.of(context);
     return NoteRow(
       note: note,
@@ -468,6 +469,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
         }
       },
       menuActions: noteMenuActions(context, note),
+      previewNote: () => _store?.noteForListPreview(note.id),
       leadingActions: [
         SwipeAction(
           label: note.pinned ? context.l10n.unpin : context.l10n.pin,
@@ -481,7 +483,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
           label: context.l10n.share,
           icon: NotesIcons.share,
           color: _blue,
-          onPressed: () => shareNote(context, note),
+          onPressed: () => shareListNote(context, note),
         ),
         SwipeAction(
           label: context.l10n.move,
@@ -499,7 +501,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
     );
   }
 
-  Widget _trashRow(BuildContext context, Note note, String? folderName) {
+  Widget _trashRow(BuildContext context, NoteSummary note, String? folderName) {
     if (scope case TrashScope(folder: Folder())) {
       return NoteRow(note: note, folderName: folderName, onTap: null);
     }
@@ -547,7 +549,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
     BuildContext context,
     NoteSort sort,
     SortDirection order,
-    List<Note> notes,
+    List<NoteSummary> notes,
     List<Folder> trashFolders,
   ) {
     final appScope = AppScope.of(context);
@@ -684,42 +686,14 @@ const _orderChoices = {
 class _CachedRow {
   const _CachedRow(this.note, this.folderName, this.day, this.selected, this.widget);
 
-  final Note note;
+  final NoteSummary note;
   final String? folderName;
   final DateTime day;
   final bool? selected;
   final Widget widget;
 
-  bool matches(Note next, String? folder, DateTime date, bool? picked) =>
-      folderName == folder &&
-      day == date &&
-      selected == picked &&
-      (identical(note, next) ||
-          (note.updatedAt == next.updatedAt &&
-              note.editedAt == next.editedAt &&
-              note.pinned == next.pinned &&
-              note.title == next.title &&
-              note.preview == next.preview &&
-              _sameJson(note.document, next.document) &&
-              _sameJson(note.lock, next.lock) &&
-              note.pageBackground == next.pageBackground &&
-              note.textSize == next.textSize));
-}
-
-// The store stamps versions in milliseconds. Two writes within the same
-// millisecond can still change the document or lock envelope.
-bool _sameJson(Object? a, Object? b) {
-  if (a == b) return true;
-  if (a is Map && b is Map && a.length == b.length) {
-    return a.keys.every((key) => b.containsKey(key) && _sameJson(a[key], b[key]));
-  }
-  if (a is List && b is List && a.length == b.length) {
-    for (var i = 0; i < a.length; i++) {
-      if (!_sameJson(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  return false;
+  bool matches(NoteSummary next, String? folder, DateTime date, bool? picked) =>
+      folderName == folder && day == date && selected == picked && identical(note, next);
 }
 
 enum _BulkAction { export, lock }
