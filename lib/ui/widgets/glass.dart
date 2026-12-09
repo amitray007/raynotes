@@ -166,7 +166,8 @@ class GlassTextButton extends StatelessWidget {
   }
 }
 
-/// Shrinks slightly while pressed, like iOS 26 glass controls.
+/// Shrinks slightly while pressed, like iOS 26 glass controls. Scale only:
+/// an opacity fade would add a save layer over glass on every press.
 class PressScale extends StatefulWidget {
   const PressScale({super.key, required this.child, required this.onPressed});
 
@@ -193,14 +194,10 @@ class _PressScaleState extends State<PressScale> {
       onTapCancel: () => _set(false),
       onTap: widget.onPressed,
       child: AnimatedScale(
-        scale: _down ? 0.96 : 1,
+        scale: _down && !MediaQuery.disableAnimationsOf(context) ? 0.96 : 1,
         duration: const Duration(milliseconds: 150),
         curve: Curves.easeOut,
-        child: AnimatedOpacity(
-          opacity: _down ? 0.8 : 1,
-          duration: const Duration(milliseconds: 150),
-          child: widget.child,
-        ),
+        child: widget.child,
       ),
     );
   }

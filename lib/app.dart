@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import 'bench/frame_log.dart';
 import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
@@ -128,6 +129,7 @@ class _RaynotesAppState extends State<RaynotesApp> {
             stream: _language,
             initialData: widget.initialLanguageName ?? settings.language.name,
             builder: (context, language) => MaterialApp(
+              showPerformanceOverlay: perfOverlayEnabled,
               onGenerateTitle: (context) => context.l10n.appName,
               locale: language.requireData.appLocale,
               localizationsDelegates: localizationsDelegates,

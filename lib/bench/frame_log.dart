@@ -7,6 +7,10 @@ import 'package:flutter/widgets.dart';
 /// Device sessions: `--profile --dart-define=RAYNOTES_FRAMELOG=true`.
 const frameLogEnabled = bool.fromEnvironment('RAYNOTES_FRAMELOG');
 
+/// Draws Flutter's frame-time graphs over the app, for checking stutter on a
+/// phone without a cable: `--dart-define=RAYNOTES_PERF_OVERLAY=true`.
+const perfOverlayEnabled = bool.fromEnvironment('RAYNOTES_PERF_OVERLAY');
+
 /// Prints one `RAYNOTES_FRAMES` line every 2 seconds that had frames.
 void startFrameLog() {
   final binding = WidgetsBinding.instance;
