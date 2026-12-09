@@ -60,7 +60,7 @@ const UNVERIFIED_LEGACY = 'unverified-legacy';
 const KEY_PATTERN = /^(note|folder)\/[A-Za-z0-9_-]{1,64}$/;
 export const MAX_PUSH = 200;
 export const PAGE_SIZE = 200;
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 /** Revisions are milliseconds times this, plus the record's place in its push. */
 const REV_SCALE = 1000;
 /**

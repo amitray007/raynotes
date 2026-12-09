@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { handle, SyncWrites, type Env } from '../src/index';
+import worker, { handle, SyncWrites, type Env } from '../src/index';
 import { R2RecordStore } from '../src/r2_store';
 import { rotate } from '../src/rotation';
 import {
@@ -339,7 +339,12 @@ describe('handler', () => {
     handle(
       new Request(`https://sync.test${path}`, {
         ...init,
-        headers: { authorization: `Bearer ${token}`, origin: 'https://notes.example', ...init.headers },
+        headers: {
+          authorization: `Bearer ${token}`,
+          origin: 'https://notes.example',
+          'x-raynotes-protocol': '4',
+          ...init.headers,
+        },
       }),
       env,
       store,
@@ -436,10 +441,37 @@ describe('handler', () => {
     expect((await call('/v1/pull', {}, 'nope')).status).toBe(401);
   });
 
+  it.each([
+    ['GET', '/v1/pull'],
+    ['POST', '/v1/push'],
+    ['POST', '/v2/push'],
+    ['POST', '/v3/rotate'],
+  ])('requires protocol 4 on %s %s before calling storage', async (method, path) => {
+    const writes = { idFromName: vi.fn() };
+    const notes = { get: vi.fn(), list: vi.fn() };
+    const bindings = { ...env, NOTES: notes, SYNC_WRITES: writes } as unknown as Env;
+    for (const version of [undefined, '3', '5']) {
+      const headers = new Headers({ authorization: 'Bearer secret' });
+      if (version !== undefined) headers.set('x-raynotes-protocol', version);
+      const response = await worker.fetch(new Request(`https://sync.test${path}`, { method, headers }), bindings);
+      expect(response.status).toBe(426);
+      expect(await response.json()).toEqual({ error: 'Update Raynotes to keep syncing.' });
+    }
+    expect(writes.idFromName).not.toHaveBeenCalled();
+    expect(notes.get).not.toHaveBeenCalled();
+    expect(notes.list).not.toHaveBeenCalled();
+  });
+
+  it('reports protocol 4 on both public health paths', async () => {
+    for (const path of ['/health', '/v1/health']) {
+      const response = await worker.fetch(new Request(`https://sync.test${path}`), env);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true, protocolVersion: 4 });
+    }
+  });
+
   it('round-trips a push and a pull with CORS headers', async () => {
     store = new MemoryStore();
-    const health = await (await call('/v1/health')).json();
-    expect(health).toMatchObject({ protocolVersion: PROTOCOL_VERSION });
     const pushed = await call('/v2/push', {
       method: 'POST',
       body: JSON.stringify({ records: [note('a', 5)] }),
@@ -481,6 +513,12 @@ describe('handler', () => {
     expect((await call('/v1/nothing')).status).toBe(404);
   });
 
+  it('passes protocol 4 rotation requests to the rotation handler', async () => {
+    store = new MemoryStore();
+    const response = await call('/v3/rotate', { method: 'POST', body: '{}' });
+    expect(response.status).toBe(400);
+  });
+
   it('answers CORS preflight without a token', async () => {
     const res = await handle(
       new Request('https://sync.test/v1/push', { method: 'OPTIONS', headers: { origin: 'https://notes.example' } }),
@@ -500,7 +538,7 @@ describe('push queue', () => {
       const env = { NOTES: notes, SYNC_TOKEN: 'secret' } as unknown as Env;
       const writer = new SyncWrites({ abort } as unknown as DurableObjectState, env);
       const request = () => new Request('https://sync.test/v2/push', {
-        method: 'POST', headers: { authorization: 'Bearer secret' },
+        method: 'POST', headers: { authorization: 'Bearer secret', 'x-raynotes-protocol': '4' },
         body: JSON.stringify({ records: [note('a', 5)] }),
       });
       const first = writer.fetch(request());
