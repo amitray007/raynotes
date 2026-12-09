@@ -10,6 +10,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
 
+import 'blobs/binary_resolver.dart';
+import 'blobs/document_binaries.dart';
 import 'folder_tree.dart';
 import 'models.dart';
 import 'note_content.dart';
@@ -75,14 +77,15 @@ int systemClock() => DateTime.now().millisecondsSinceEpoch;
 /// Local, offline-first storage for folders and notes. Every local change is
 /// recorded as pending until the sync engine confirms it.
 class NotesStore {
-  NotesStore._(this._db, this._now, this._draftStorage);
+  NotesStore._(this._db, this._now, this._draftStorage, this.binaries);
 
   static Future<NotesStore> open(
     Database db, {
     Clock now = systemClock,
     FlutterSecureStorage draftStorage = _defaultDraftStorage,
+    BinaryResolver binaries = const BinaryResolver(),
   }) async {
-    final store = NotesStore._(db, now, draftStorage);
+    final store = NotesStore._(db, now, draftStorage, binaries);
     await store._ensureDefaultFolder();
     await store._scrubLegacyLockedRows();
     if (await store.readMeta<List>(_deviceDraftKey) != null) await store.deviceDraftKey();
@@ -93,6 +96,7 @@ class NotesStore {
     return store;
   }
 
+  final BinaryResolver binaries;
   final Database _db;
   final Clock _now;
   final _folders = stringMapStoreFactory.store('folders');
@@ -615,7 +619,10 @@ class NotesStore {
     removingLock: true,
     where: (note) =>
         note.visible && note.locked && (expected == null || sameEditBase(expected, note)),
-    (note) => _withDocument(note, document).copyWith(lock: () => null),
+    (note) async {
+      final clear = await extractNoteBlobs(document, binaries);
+      return _withDocument(note, clear).copyWith(lock: () => null);
+    },
   );
 
   Finder _lockedFinder({int? limit}) => Finder(
@@ -1630,7 +1637,7 @@ class NotesStore {
 
   Future<Note?> _update(
     String id,
-    Note? Function(Note) change, {
+    FutureOr<Note?> Function(Note) change, {
     bool edited = false,
     bool Function(Note)? where,
     NotePasswordState? expectedPassword,
@@ -1651,7 +1658,8 @@ class NotesStore {
         }
       }
       final now = _now();
-      final changed = change(note);
+      final next = change(note);
+      final changed = next is Future<Note?> ? await next : next;
       if (changed == null) return;
       if (removingLock) {
         await _rememberUnlockBase(txn, id, note.lock);

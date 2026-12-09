@@ -1,8 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/document_binaries.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:sembast/sembast_memory.dart';
+
+import '../support/test_blobs.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -66,6 +72,76 @@ void main() {
     expect(await next.validatePassword(store), isTrue);
     expect((await store.notePasswordState()).updatedAt, isNotNull);
     expect(await next.lockNote(store, await store.createNote()), isNotNull);
+  });
+
+  test('blob media stays with locked duplicates and recovery drafts through rotation', () async {
+    final blobs = await openTestBlobs();
+    final db = await newDatabaseFactoryMemory().openDatabase('locked-blobs');
+    addTearDown(db.close);
+    final binaries = BinaryResolver(store: Future.value(blobs));
+    final store = await NotesStore.open(db, binaries: binaries);
+    final a = locker();
+    addTearDown(a.dispose);
+    await a.configurePassword(store, 'first');
+
+    final photo = await blobs.put(Uint8List.fromList([1, 2, 3]));
+    final blur = await blobs.put(Uint8List.fromList([4, 5, 6]));
+    final document = noteDocumentFromLines(['Photos']);
+    final root = document['document'] as Map;
+    root['data'] = {
+      pageCoverAttribute: photo,
+      pagePhotoAttribute: {'source': photo, 'blurred': blur, 'blur': 3.0},
+    };
+    (root['children'] as List).add({
+      'type': 'image',
+      'data': {'url': photo},
+      'children': [
+        {
+          'type': attachmentBlockType,
+          'data': {'name': 'scan.pdf', 'size': 3, 'bytes': photo},
+        },
+      ],
+    });
+    final original = await store.createNote(document: document);
+    final locked = (await a.lockNote(store, original))!.note;
+    expect(noteBlobIds(locked.document), isEmpty);
+    expect(noteBlobIds(original.document), hasLength(2));
+    final copy = (await store.duplicateNote(locked.id))!;
+    final recovery = await a.quarantineDraft(store, locked, document, null);
+    await blobs.delete(photo);
+    await blobs.delete(blur);
+
+    expect(await a.changePassword(store, 'first', 'second'), PasswordChange.changed);
+    expect(await a.recoverLockedNote(store, recovery, null), isTrue);
+    final current = (await store.note(copy.id))!;
+    final clear = (await a.open(current.lock!, (await a.keyFor(current.lock!))!))!;
+    expect(firstImage(clear), 'AQID');
+    expect(readPageCover(clear), 'AQID');
+    expect(readPagePhoto(clear), {'source': 'AQID', 'blurred': 'BAUG', 'blur': 3.0});
+    expect(noteAttachmentValues(clear['document']), ['AQID']);
+    expect(noteBlobIds(clear), isEmpty);
+
+    expect(await store.removeLock(current.id, clear, expected: copy), isNull);
+    expect(await blobs.has(photo), isFalse);
+    final unlocked = (await store.removeLock(current.id, clear, expected: current))!;
+    expect(unlocked.locked, isFalse);
+    expect(firstImage(unlocked.document), blobWritesEnabled ? photo : 'AQID');
+    expect(await blobs.has(photo), blobWritesEnabled);
+    expect(await blobs.has(blur), blobWritesEnabled);
+  });
+
+  test('locking leaves the row clear if referenced media is missing', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('missing-locked-blob');
+    addTearDown(db.close);
+    final store = await NotesStore.open(db);
+    final a = locker();
+    addTearDown(a.dispose);
+    await a.configurePassword(store, 'pw');
+    final document = noteDocumentFromLines(['Missing']);
+    (document['document'] as Map)['data'] = {pageCoverAttribute: 'rnblob:${'a' * 64}'};
+    final note = await store.createNote(document: document);
+    await expectLater(a.lockNote(store, note), throwsFormatException);
+    expect((await store.note(note.id))!.toJson(), note.toJson());
   });
 
   test('the store keeps only the title of a locked note in the clear', () async {

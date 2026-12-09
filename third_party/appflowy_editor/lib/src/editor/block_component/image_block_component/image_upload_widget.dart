@@ -31,10 +31,12 @@ void showImageMenu(
   void insertImage(
     String url,
   ) {
-    if (onInsertImage != null) {
-      onInsertImage(url);
-    } else {
-      editorState.insertImageNode(url);
+    if (!editorState.isDisposed && editorState.editable) {
+      if (onInsertImage != null) {
+        onInsertImage(url);
+      } else {
+        editorState.insertImageNode(url);
+      }
     }
     menuService.dismiss();
     imageMenuEntry.remove();
@@ -63,6 +65,7 @@ void showImageMenu(
       width: MediaQuery.of(context).size.width * 0.3,
       onSubmitted: insertImage,
       onUpload: insertImage,
+      encodeImageBytes: editorState.encodeImageBytes,
     ),
   ).build();
   container.insert(imageMenuEntry);
@@ -85,6 +88,7 @@ class UploadImageMenu extends StatefulWidget {
     this.width = 300,
     required this.onSubmitted,
     required this.onUpload,
+    this.encodeImageBytes,
   });
 
   final Color backgroundColor;
@@ -101,6 +105,7 @@ class UploadImageMenu extends StatefulWidget {
   final double width;
   final void Function(String text) onSubmitted;
   final void Function(String text) onUpload;
+  final Future<String> Function(Uint8List bytes)? encodeImageBytes;
 
   @override
   State<UploadImageMenu> createState() => _UploadImageMenuState();
@@ -108,15 +113,14 @@ class UploadImageMenu extends StatefulWidget {
 
 class _UploadImageMenuState extends State<UploadImageMenu> {
   static const allowedExtensions = ['jpg', 'png', 'jpeg'];
+  Uint8List? _imageBytes;
+  bool _uploading = false;
 
   final _textEditingController = TextEditingController();
   final _focusNode = FocusNode();
   final _filePicker = FilePicker();
 
-  // this value is either a path or base64 content
-  // if the app is running on web, it will be base64 content
-  // otherwise, it will be a path
-  String? _imagePathOrContent;
+  String? _imageFilePath;
 
   bool isUrlValid = true;
 
@@ -263,21 +267,33 @@ class _UploadImageMenuState extends State<UploadImageMenu> {
             ),
           ),
         ),
-        onPressed: () async {
-          if (_imagePathOrContent != null) {
-            widget.onUpload(
-              _imagePathOrContent!,
-            );
-          } else if (_validateUrl(_textEditingController.text)) {
-            widget.onUpload(
-              _textEditingController.text,
-            );
-          } else {
-            setState(() {
-              isUrlValid = false;
-            });
-          }
-        },
+        onPressed: _uploading
+            ? null
+            : () async {
+                final bytes = _imageBytes;
+                if (bytes != null) {
+                  setState(() => _uploading = true);
+                  try {
+                    final url = await widget.encodeImageBytes?.call(bytes) ??
+                        base64String(bytes);
+                    if (mounted) widget.onUpload(url);
+                  } finally {
+                    if (mounted) setState(() => _uploading = false);
+                  }
+                } else if (_imageFilePath != null) {
+                  widget.onUpload(
+                    _imageFilePath!,
+                  );
+                } else if (_validateUrl(_textEditingController.text)) {
+                  widget.onUpload(
+                    _textEditingController.text,
+                  );
+                } else {
+                  setState(() {
+                    isUrlValid = false;
+                  });
+                }
+              },
         child: Text(
           AppFlowyEditorL10n.current.upload,
           style: TextStyle(
@@ -330,24 +346,24 @@ class _UploadImageMenuState extends State<UploadImageMenu> {
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
-          onTap: () async {
-            final result = await _filePicker.pickFiles(
-              dialogTitle: '',
-              type: kIsWeb ? fp.FileType.custom : fp.FileType.image,
-              allowedExtensions: kIsWeb ? allowedExtensions : null,
-              withData: kIsWeb,
-            );
-            if (result != null && result.files.isNotEmpty) {
-              setState(() {
-                final bytes = result.files.first.bytes;
-                if (kIsWeb && bytes != null) {
-                  _imagePathOrContent = base64String(bytes);
-                } else {
-                  _imagePathOrContent = result.files.first.path;
-                }
-              });
-            }
-          },
+          onTap: _uploading
+              ? null
+              : () async {
+                  final result = await _filePicker.pickFiles(
+                    dialogTitle: '',
+                    type: kIsWeb ? fp.FileType.custom : fp.FileType.image,
+                    allowedExtensions: kIsWeb ? allowedExtensions : null,
+                    withData: kIsWeb || widget.encodeImageBytes != null,
+                  );
+                  final file = result?.files.firstOrNull;
+                  if (mounted && file != null) {
+                    setState(() {
+                      _imageBytes = file.bytes;
+                      _imageFilePath =
+                          _imageBytes == null && !kIsWeb ? file.path : null;
+                    });
+                  }
+                },
           child: Container(
             height: 60,
             margin: const EdgeInsets.all(10.0),
@@ -355,15 +371,15 @@ class _UploadImageMenuState extends State<UploadImageMenu> {
               border: Border.all(color: widget.uploadButtonBorderColor),
               borderRadius: BorderRadius.circular(12.0),
             ),
-            child: _imagePathOrContent != null
+            child: _imageBytes != null || _imageFilePath != null
                 ? Align(
-                    child: kIsWeb
+                    child: _imageBytes != null
                         ? Image.memory(
-                            dataFromBase64String(_imagePathOrContent!),
+                            _imageBytes!,
                             fit: BoxFit.cover,
                           )
                         : Image.file(
-                            File(_imagePathOrContent!),
+                            File(_imageFilePath!),
                             fit: BoxFit.cover,
                           ),
                   )

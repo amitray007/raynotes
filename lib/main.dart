@@ -24,14 +24,20 @@ import 'sync/sync_engine.dart';
 import 'ui/onboarding/welcome.dart' deferred as onboarding;
 
 Future<void> main() async {
+  final blobs = Completer<BlobStore?>();
+  final binaries = BinaryResolver(store: blobs.future);
   if (benchEnabled) {
-    await runBench(initialize: _initialize, launch: _launch);
+    await runBench(
+      initialize: _initialize,
+      launch: (store) => _launch(store, blobs),
+      binaries: binaries,
+    );
     return;
   }
   await _initialize();
   if (frameLogEnabled) startFrameLog();
-  final store = await NotesStore.open(await openNotesDatabase());
-  await _launch(store);
+  final store = await NotesStore.open(await openNotesDatabase(), binaries: binaries);
+  await _launch(store, blobs);
 }
 
 Future<void> _initialize() async {
@@ -43,7 +49,7 @@ Future<void> _initialize() async {
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 }
 
-Future<void> _launch(NotesStore store) async {
+Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
   final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final (initial, language) = await (
     store.startupPreferences(readAppLock: true),
@@ -53,11 +59,10 @@ Future<void> _launch(NotesStore store) async {
   final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
-  final blobs = Completer<BlobStore?>();
   runApp(
     RaynotesApp(
       store: store,
-      binaries: BinaryResolver(store: blobs.future),
+      binaries: store.binaries,
       sync: sync,
       locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
       initialDisplay: initial.display,
