@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
@@ -15,21 +16,19 @@ import 'widgets/dialogs.dart';
 /// (the default folder when null).
 Future<void> importMarkdownFiles(BuildContext context, {String? folderId}) async {
   final scope = AppScope.of(context);
-  final FilePickerResult? picked;
+  final List<Uint8List> files;
   try {
-    picked = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
+    final picked = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['md', 'markdown', 'txt'],
-      withData: true,
     );
+    files = await Future.wait(picked.map((file) => file.readAsBytes()));
   } catch (_) {
     if (context.mounted) {
       await showNotice(context, title: context.l10n.couldntOpenFilePicker);
     }
     return;
   }
-  final files = picked?.files.where((f) => f.bytes != null) ?? const <PlatformFile>[];
   if (files.isEmpty) return;
   try {
     await markdown.loadLibrary();
@@ -39,8 +38,8 @@ Future<void> importMarkdownFiles(BuildContext context, {String? folderId}) async
   }
   var imported = 0;
   var oversized = false;
-  for (final file in files) {
-    final text = utf8.decode(file.bytes!, allowMalformed: true);
+  for (final bytes in files) {
+    final text = utf8.decode(bytes, allowMalformed: true);
     try {
       await scope.store.createNote(
         folderId: folderId ?? defaultFolderId,

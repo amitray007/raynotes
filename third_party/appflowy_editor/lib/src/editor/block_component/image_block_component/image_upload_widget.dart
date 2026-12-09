@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:string_validator/string_validator.dart';
 
-import '../../util/file_picker/file_picker_impl.dart';
 import 'base64_image.dart';
 
 enum ImageFromFileStatus {
@@ -121,7 +120,6 @@ class _UploadImageMenuState extends State<UploadImageMenu> {
 
   final _textEditingController = TextEditingController();
   final _focusNode = FocusNode();
-  final _filePicker = FilePicker();
 
   String? _imageFilePath;
 
@@ -352,24 +350,31 @@ class _UploadImageMenuState extends State<UploadImageMenu> {
           onTap: _uploading
               ? null
               : () async {
-                  final result = await _filePicker.pickFiles(
-                    dialogTitle: '',
+                  final file = await fp.FilePicker.pickFile(
                     type: kIsWeb ? fp.FileType.custom : fp.FileType.image,
                     allowedExtensions: kIsWeb ? allowedExtensions : null,
-                    withData: kIsWeb || widget.encodeImageBytes != null,
                   );
-                  final file = result?.files.firstOrNull;
-                  if (mounted &&
-                      file != null &&
-                      widget.acceptImageSize
-                              ?.call(file.bytes?.length ?? file.size) !=
-                          false) {
-                    setState(() {
-                      _imageBytes = file.bytes;
-                      _imageFilePath =
-                          _imageBytes == null && !kIsWeb ? file.path : null;
-                    });
+                  if (file == null || !mounted) return;
+                  final size = await file.length();
+                  if (!mounted ||
+                      (size != null &&
+                          widget.acceptImageSize?.call(size) == false)) {
+                    return;
                   }
+                  final bytes = kIsWeb || widget.encodeImageBytes != null
+                      ? await file.readAsBytes()
+                      : null;
+                  if (!mounted ||
+                      (bytes != null &&
+                          bytes.length != size &&
+                          widget.acceptImageSize?.call(bytes.length) ==
+                              false)) {
+                    return;
+                  }
+                  setState(() {
+                    _imageBytes = bytes;
+                    _imageFilePath = bytes == null ? file.path : null;
+                  });
                 },
           child: Container(
             height: 60,
