@@ -24,7 +24,11 @@ EditorStyle notesEditorStyle(
   TextDirection direction = TextDirection.ltr,
 }) {
   final textConfig = TextStyleConfiguration(
-    text: NotesText.body.copyWith(color: noteInk(colors), height: 1.35, fontFamily: font.family),
+    text: NotesText.body.copyWith(
+      color: noteInk(colors),
+      height: noteLineHeight,
+      fontFamily: font.family,
+    ),
     bold: const TextStyle(fontWeight: FontWeight.w700),
     href: TextStyle(
       color: colors.accent,
@@ -32,7 +36,11 @@ EditorStyle notesEditorStyle(
       decorationColor: colors.accent,
     ),
     code: TextStyle(fontFamily: 'monospace', backgroundColor: colors.fill),
-    lineHeight: 1.35,
+    lineHeight: noteLineHeight,
+    // Every line, first and last included, gets the full 26 pt box, so a
+    // list marker centered in one line box sits on the middle of the text.
+    applyHeightToFirstAscent: true,
+    applyHeightToLastDescent: true,
   );
   // The leading margin comes from each block (see collapsible.dart), so
   // headings can draw their chevron in it.
@@ -111,8 +119,13 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
   AppLocalizations? strings,
   void Function(Node item)? onChecked,
 }) {
+  // No gap between blocks: Notes spaces paragraphs and list items exactly
+  // like the wrapped lines inside them.
   final config = BlockComponentConfiguration(
-    padding: (_) => const EdgeInsets.symmetric(vertical: 3),
+    padding: (_) => EdgeInsets.zero,
+    indentPadding: (node, direction) => direction == TextDirection.rtl
+        ? const EdgeInsets.only(right: listIndent)
+        : const EdgeInsets.only(left: listIndent),
     placeholderText: (_) => ' ',
     placeholderTextStyle: (_, {textSpan}) => NotesText.body.copyWith(color: colors.tertiaryLabel),
   );
@@ -140,9 +153,8 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
     ),
     ParagraphBlockKeys.type: ParagraphBlockComponentBuilder(
       configuration: config.copyWith(
-        padding: (node) => _tableRow(node) == null
-            ? const EdgeInsets.symmetric(vertical: 3)
-            : const EdgeInsets.fromLTRB(4, 7, 4, 7),
+        padding: (node) =>
+            _tableRow(node) == null ? EdgeInsets.zero : const EdgeInsets.fromLTRB(4, 7, 4, 7),
         textStyle: (node, {textSpan}) {
           if (node.attributes['monostyled'] == true) {
             return TextStyle(fontFamily: 'monospace', fontSize: 15, color: noteInk(colors));
@@ -176,6 +188,7 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
                 onChecked?.call(node);
               },
         colors: colors,
+        scale: editor.editorStyle.textScaleFactor,
       ),
       // No color here: a block style color would hide text colors.
       textStyleBuilder: (checked) => const TextStyle(),
@@ -185,7 +198,27 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
       iconBuilder: (context, node) =>
           _Bullet(node: node, color: noteInk(colors), scale: editor.editorStyle.textScaleFactor),
     ),
-    NumberedListBlockKeys.type: NumberedListBlockComponentBuilder(configuration: config),
+    NumberedListBlockKeys.type: NumberedListBlockComponentBuilder(
+      configuration: config,
+      iconBuilder: (context, node, direction) => _ListMarker(
+        scale: editor.editorStyle.textScaleFactor,
+        // The number shares the first line's text style, so their baselines
+        // match, and right-aligns so "9." and "10." line up.
+        child: Align(
+          alignment: AlignmentDirectional.topEnd,
+          child: Padding(
+            padding: EdgeInsetsDirectional.only(end: 6 * editor.editorStyle.textScaleFactor),
+            child: Text(
+              node.numberedListLabel,
+              maxLines: 1,
+              softWrap: false,
+              style: editor.editorStyle.textStyleConfiguration.text,
+              textScaler: TextScaler.linear(editor.editorStyle.textScaleFactor),
+            ),
+          ),
+        ),
+      ),
+    ),
     QuoteBlockKeys.type: QuoteBlockComponentBuilder(
       // Notes draws a quote with a thin grey bar.
       iconBuilder: (context, node) => Container(
@@ -237,8 +270,38 @@ TextStyle _headingStyle(int level, String? font) => (switch (level) {
   _ => NotesText.headline.copyWith(letterSpacing: -0.3),
 }).copyWith(fontFamily: font);
 
-/// The bullet of a bulleted line: a dot that changes with the nesting level,
-/// or an en dash for a dashed line.
+/// Body text line height, measured from iOS 27 Notes: 26 pt lines for 17 pt
+/// text, the same inside a wrapped line and between paragraphs.
+const noteLineHeight = 26 / 17;
+
+/// Where the text of every list type starts, and how far each nesting level
+/// moves it in. Measured from the Notes frames (text at 32 pt).
+const listIndent = 32.0;
+
+/// The center of a bullet or dash from the start of the list column.
+const _markerCenter = 17.0;
+
+/// How far below the middle of the line a bullet sits, to meet the x-height.
+const _bulletDrop = 1.0;
+
+/// The column in front of a list item: as wide as [listIndent] and one line
+/// tall, so a centered marker sits on the middle of the first line.
+class _ListMarker extends StatelessWidget {
+  const _ListMarker({required this.scale, required this.child});
+
+  final double scale;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: listIndent * scale,
+    height: NotesText.body.fontSize! * noteLineHeight * scale,
+    child: child,
+  );
+}
+
+/// The bullet of a bulleted line: a dot, a ring, then a square by nesting
+/// level, all the same size, or an en dash for a dashed line.
 class _Bullet extends StatelessWidget {
   const _Bullet({required this.node, required this.color, required this.scale});
 
@@ -246,60 +309,123 @@ class _Bullet extends StatelessWidget {
   final Color color;
   final double scale;
 
-  static const _dots = ['●', '◯', '□'];
-
   @override
   Widget build(BuildContext context) {
     var level = 0;
     for (var p = node.parent; p != null; p = p.parent) {
       if (p.type == BulletedListBlockKeys.type) level++;
     }
-    final dashed = node.attributes[dashedKey] == true;
-    return Container(
-      constraints: BoxConstraints(minWidth: 26 * scale, minHeight: 22 * scale),
-      padding: const EdgeInsets.only(right: 4),
-      child: Center(
-        child: Text(
-          dashed ? '–' : _dots[level % _dots.length],
-          style: NotesText.body.copyWith(color: color),
-          textScaler: TextScaler.linear((dashed ? 1 : 0.5) * scale),
+    return _ListMarker(
+      scale: scale,
+      child: CustomPaint(
+        painter: _BulletPainter(
+          shape: node.attributes[dashedKey] == true ? null : level % 3,
+          color: color,
+          scale: scale,
+          rtl: Directionality.of(context) == TextDirection.rtl,
         ),
       ),
     );
   }
 }
 
+class _BulletPainter extends CustomPainter {
+  const _BulletPainter({
+    required this.shape,
+    required this.color,
+    required this.scale,
+    required this.rtl,
+  });
+
+  /// 0 dot, 1 ring, 2 square, null en dash.
+  final int? shape;
+  final Color color;
+  final double scale;
+  final bool rtl;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = rtl ? size.width - _markerCenter * scale : _markerCenter * scale;
+    // The x-height middle sits just below the middle of the line box.
+    final center = Offset(x, size.height / 2 + _bulletDrop * scale);
+    final paint = Paint()..color = color;
+    switch (shape) {
+      case 0:
+        canvas.drawCircle(center, 3.2 * scale, paint);
+      case 1:
+        canvas.drawCircle(
+          center,
+          2.8 * scale,
+          paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2 * scale,
+        );
+      case 2:
+        canvas.drawRect(
+          Rect.fromCenter(center: center, width: 5.4 * scale, height: 5.4 * scale),
+          paint,
+        );
+      default:
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: center, width: 9 * scale, height: 1.4 * scale),
+            Radius.circular(0.7 * scale),
+          ),
+          paint,
+        );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BulletPainter old) =>
+      shape != old.shape || color != old.color || scale != old.scale || rtl != old.rtl;
+}
+
 /// The Notes checklist circle: hollow when open, filled yellow with a white
-/// check when done.
+/// check when done. It sits at the start of the list column, centered on
+/// the first line, and grows with the note's text size.
 class _ChecklistCircle extends StatelessWidget {
-  const _ChecklistCircle({required this.checked, required this.onTap, required this.colors});
+  const _ChecklistCircle({
+    required this.checked,
+    required this.onTap,
+    required this.colors,
+    required this.scale,
+  });
 
   final bool checked;
   final VoidCallback? onTap;
   final NotesColors colors;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
+    final size = 22 * scale;
     return Semantics(
       checked: checked,
       label: context.l10n.checklistItem,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.only(right: 10, top: 1),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 22,
-            height: 22,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: checked ? colors.accent : null,
-              border: Border.all(color: checked ? colors.accent : colors.tertiaryLabel, width: 1.5),
+        child: _ListMarker(
+          scale: scale,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: checked ? colors.accent : null,
+                border: Border.all(
+                  color: checked ? colors.accent : colors.tertiaryLabel,
+                  width: 1.5 * scale,
+                ),
+              ),
+              child: checked
+                  ? Icon(Icons.check_rounded, size: 15 * scale, color: const Color(0xFFFFFFFF))
+                  : null,
             ),
-            child: checked
-                ? const Icon(Icons.check_rounded, size: 15, color: Color(0xFFFFFFFF))
-                : null,
           ),
         ),
       ),

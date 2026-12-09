@@ -238,7 +238,7 @@ class _NumberedListIcon extends StatelessWidget {
             applyHeightToLastDescent: false,
           ),
           TextSpan(
-            text: node.levelString,
+            text: node.numberedListLabel,
             style: text.combine(textStyle),
           ),
           textDirection: direction,
@@ -248,8 +248,10 @@ class _NumberedListIcon extends StatelessWidget {
   }
 }
 
-extension on Node {
-  String get levelString {
+/// Raynotes patch: public, so apps that draw their own numbers show the
+/// same label ("1.", "a.", "i.") as the default icon.
+extension NumberedListLabel on Node {
+  String get numberedListLabel {
     final builder = _NumberedListIconBuilder(node: this);
     final indexInRootLevel = builder.indexInRootLevel;
     final indexInSameLevel = builder.indexInSameLevel;
