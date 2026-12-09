@@ -55,18 +55,19 @@ void main() {
     addTearDown(store.close);
     final note = await store.createNote();
     const url = 'blob:example';
+    Map<String, Object?> photo(String url) => {
+      'document': {
+        'children': [
+          {
+            'type': 'image',
+            'data': {'url': url},
+          },
+        ],
+      },
+    };
     final json = note.toJson()
       ..remove('editedAt')
-      ..['document'] = {
-        'document': {
-          'children': [
-            {
-              'type': 'image',
-              'data': {'url': url},
-            },
-          ],
-        },
-      };
+      ..['document'] = photo(url);
     final row = stringMapStoreFactory.store('notes').record(note.id);
     await row.put(db, json);
 
@@ -77,6 +78,13 @@ void main() {
     expect(summary.editedAt, note.updatedAt);
     expect(summary.thumbnail, url);
     expect(firstImage(store.noteForListPreview(note.id)!.document), url);
+
+    const replacement = 'blob:replacement';
+    json['document'] = photo(replacement);
+    await row.put(db, json);
+    expect(await stream.moveNext(), isTrue);
+    expect(stream.current.single.thumbnail, replacement);
+    expect(firstImage(store.noteForListPreview(note.id)!.document), replacement);
 
     await row.put(db, {...json, 'lock': <String, Object?>{}});
     expect(await stream.moveNext(), isTrue);

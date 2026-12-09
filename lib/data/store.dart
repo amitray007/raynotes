@@ -8,6 +8,9 @@ import 'package:flutter/foundation.dart' show kIsWeb, listEquals, mapEquals;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sembast/sembast.dart';
+// Sembast snapshots recreate wrappers around immutable record fields on reads.
+// ignore: implementation_imports
+import 'package:sembast/src/immutable_utils.dart' show ImmutableMap;
 import 'package:uuid/uuid.dart';
 
 import 'blobs/binary_resolver.dart';
@@ -1933,7 +1936,7 @@ class NotesStore {
   }
 }
 
-typedef _SummaryRecord = ({Map<String, Object?> value, NoteSummary summary});
+typedef _SummaryRecord = ({Map<String, Object?> fields, NoteSummary summary});
 
 /// One committed Sembast snapshot feeds every list, including resumed routes.
 class _NoteSummaryIndex {
@@ -1975,8 +1978,8 @@ class _NoteSummaryIndex {
   }
 
   Note? readNote(String id) {
-    final value = _records[id]?.value;
-    return value == null ? null : Note.fromJson(value);
+    final value = _notes.record(id).getSync(_db);
+    return value == null || value['purged'] == true ? null : Note.fromJson(value);
   }
 
   List<NoteSummary>? _refresh() {
@@ -1984,17 +1987,18 @@ class _NoteSummaryIndex {
     final summaries = <NoteSummary>[];
     for (final row in _notes.findSync(_db)) {
       final value = row.value;
-      if (value['purged'] == true) continue;
+      // Compare the underlying field references without walking documents.
+      final fields = value is ImmutableMap<String, Object?> ? value.rawMap : value;
+      if (fields['purged'] == true) continue;
       final previous = _records[row.key];
       late final NoteSummary summary;
-      // Sembast reuses the immutable record value across snapshots.
-      if (previous != null && identical(previous.value, value)) {
+      if (previous != null && mapEquals(previous.fields, fields)) {
         summary = previous.summary;
       } else {
-        final next = NoteSummary.fromJson(value);
+        final next = NoteSummary.fromJson(fields);
         summary = previous != null && next.sameFields(previous.summary) ? previous.summary : next;
       }
-      records[row.key] = (value: value, summary: summary);
+      records[row.key] = (fields: fields, summary: summary);
       summaries.add(summary);
     }
     _records = records;

@@ -128,7 +128,7 @@ class NoteSummary implements NoteListItem {
       deletedAt = json['deletedAt'] as int?,
       trashRootId = json['trashRootId'] as String?,
       tags = List<String>.unmodifiable((json['tags'] as List?)?.cast<String>() ?? const []),
-      thumbnail = _thumbnail(json);
+      _document = json['lock'] == null ? json['document'] as Map? : null;
 
   @override
   final String id;
@@ -149,7 +149,12 @@ class NoteSummary implements NoteListItem {
   final int? deletedAt;
   final String? trashRootId;
   final List<String> tags;
-  final String? thumbnail;
+  final Map? _document;
+
+  // Only visible rows need to find the first photo.
+  late final String? thumbnail = _document == null
+      ? null
+      : firstImage(_document.cast<String, Object?>());
 
   bool sameFields(NoteSummary other) =>
       id == other.id &&
@@ -162,15 +167,8 @@ class NoteSummary implements NoteListItem {
       locked == other.locked &&
       deletedAt == other.deletedAt &&
       trashRootId == other.trashRootId &&
-      thumbnail == other.thumbnail &&
+      identical(_document, other._document) &&
       listEquals(tags, other.tags);
-
-  static String? _thumbnail(Map<String, Object?> json) {
-    if (json['lock'] != null) return null;
-    final document = json['document'];
-    if (document is! Map) return null;
-    return firstImage(document.cast<String, Object?>());
-  }
 }
 
 /// A note. [document] holds the editor document as JSON; the other text fields
