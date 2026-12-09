@@ -40,7 +40,7 @@ import 'editor_surface.dart';
 const _saveDelay = Duration(milliseconds: 400);
 
 String _editorDate(BuildContext context, int millis) =>
-    context.dateFormat('yMMMd').add_jm().format(DateTime.fromMillisecondsSinceEpoch(millis));
+    context.dateFormat('yMMMMd').add_jm().format(DateTime.fromMillisecondsSinceEpoch(millis));
 
 class NoteEditorScreen extends StatefulWidget {
   const NoteEditorScreen({super.key, required this.noteId, this.isNew = false});

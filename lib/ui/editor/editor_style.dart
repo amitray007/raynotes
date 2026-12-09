@@ -24,7 +24,7 @@ EditorStyle notesEditorStyle(
   TextDirection direction = TextDirection.ltr,
 }) {
   final textConfig = TextStyleConfiguration(
-    text: NotesText.body.copyWith(color: colors.label, height: 1.35, fontFamily: font.family),
+    text: NotesText.body.copyWith(color: noteInk(colors), height: 1.35, fontFamily: font.family),
     bold: const TextStyle(fontWeight: FontWeight.w700),
     href: TextStyle(
       color: colors.accent,
@@ -100,6 +100,11 @@ TextSpan _recolor(TextInsert text, TextSpan span) {
   );
 }
 
+/// Note text, measured from iOS 27 Notes: softer than the system label,
+/// which stays pure black or white for the bars and buttons.
+Color noteInk(NotesColors colors) =>
+    colors.label.computeLuminance() > 0.5 ? const Color(0xFFDDDDDD) : const Color(0xFF3F3F3F);
+
 Map<String, BlockComponentBuilder> notesBlockBuilders(
   NotesColors colors, {
   required EditorState editor,
@@ -120,7 +125,7 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
     ParagraphBlockKeys.type: ParagraphBlockComponentBuilder(
       configuration: config.copyWith(
         textStyle: (node, {textSpan}) => node.attributes['monostyled'] == true
-            ? TextStyle(fontFamily: 'monospace', fontSize: 15, color: colors.label)
+            ? TextStyle(fontFamily: 'monospace', fontSize: 15, color: noteInk(colors))
             : const TextStyle(),
       ),
     ),
@@ -151,7 +156,7 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
     BulletedListBlockKeys.type: BulletedListBlockComponentBuilder(
       configuration: config,
       iconBuilder: (context, node) =>
-          _Bullet(node: node, color: colors.label, scale: editor.editorStyle.textScaleFactor),
+          _Bullet(node: node, color: noteInk(colors), scale: editor.editorStyle.textScaleFactor),
     ),
     NumberedListBlockKeys.type: NumberedListBlockComponentBuilder(configuration: config),
     QuoteBlockKeys.type: QuoteBlockComponentBuilder(
@@ -176,12 +181,15 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
   };
 }
 
-EdgeInsets _headingPadding(int level) => EdgeInsets.only(top: level == 1 ? 4 : 10, bottom: 4);
+/// Notes adds no extra space around headings; blank lines set the rhythm.
+EdgeInsets _headingPadding(int level) => const EdgeInsets.symmetric(vertical: 3);
 
+/// The iOS sizes, with tracking for Inter: its letters run wider than SF Pro,
+/// so the SF tracking values would push a two-line title onto three lines.
 TextStyle _headingStyle(int level, String? font) => (switch (level) {
-  1 => NotesText.title1,
-  2 => NotesText.title2,
-  _ => NotesText.headline,
+  1 => NotesText.title1.copyWith(height: 36 / 28, letterSpacing: -0.5),
+  2 => NotesText.title2.copyWith(letterSpacing: -0.3),
+  _ => NotesText.headline.copyWith(letterSpacing: -0.3),
 }).copyWith(fontFamily: font);
 
 /// The bullet of a bulleted line: a dot that changes with the nesting level,

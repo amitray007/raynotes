@@ -413,11 +413,7 @@ class IdleToolbar extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Row(
                   children: [
-                    _ToolButton.icon(
-                      CupertinoIcons.checkmark_circle,
-                      context.l10n.checklist,
-                      onChecklist,
-                    ),
+                    _ToolButton.glyph(ToolbarGlyph.checklist, context.l10n.checklist, onChecklist),
                     ActionMenu<AttachSource>(
                       border: editorOverlayBorder(context),
                       surfaceColor: editorOverlayColor(context),

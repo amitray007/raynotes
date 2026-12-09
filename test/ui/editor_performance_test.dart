@@ -54,7 +54,7 @@ void main() {
     final quoteState = quote.key.currentState;
     await show(Brightness.light);
     expect(textColor('Quote text'), NotesColors.light.secondaryLabel);
-    expect(textColor('Body text'), NotesColors.light.label);
+    expect(textColor('Body text'), noteInk(NotesColors.light));
     expect(quote.key.currentState, same(quoteState));
 
     await tester.pumpWidget(const SizedBox.shrink());
