@@ -12,7 +12,7 @@ Future<BlobStore> openBlobStore() async =>
 
 Future<T> withOriginBlobLock<T>(Future<T> Function() job) => job();
 
-class FileBlobStore implements BlobStore {
+class FileBlobStore implements BlobStore, BackupBlobAccess {
   FileBlobStore._(this._directory);
 
   final Directory _directory;
@@ -29,25 +29,45 @@ class FileBlobStore implements BlobStore {
   Future<String> put(Uint8List bytes) async {
     checkBlobSize(bytes.length);
     final content = Uint8List.fromList(bytes);
-    final id = content.length >= 1024 * 1024
-        ? await compute(blobIdFor, content, debugLabel: 'Hash note media')
-        : await blobIdFor(content);
-    return _writes.run(() async {
-      final file = _file(id);
-      if (await file.exists()) {
-        // A writer can reuse an old blob before its note starts referencing it.
-        await file.setLastModified(DateTime.now());
-      } else {
-        final temp = await _directory.createTemp('.write-');
-        try {
-          final pending = await File('${temp.path}/blob').writeAsBytes(content, flush: true);
-          await pending.rename(file.path);
-        } finally {
-          await temp.delete(recursive: true);
-        }
+    final id = await _hash(content);
+    await _write(id, content);
+    return '${BinaryRef.prefix}$id';
+  }
+
+  @override
+  Future<bool> putBackupBlob(String id, Uint8List bytes) async {
+    checkBlobSize(bytes.length);
+    if (await _hash(bytes) != id) return false;
+    await _write(id, bytes);
+    return true;
+  }
+
+  Future<String> _hash(Uint8List bytes) => bytes.length >= 1024 * 1024
+      ? compute(blobIdFor, bytes, debugLabel: 'Hash note media')
+      : blobIdFor(bytes);
+
+  Future<void> _write(String id, Uint8List content) => _writes.run(() async {
+    final file = _file(id);
+    if (await file.exists()) {
+      // A writer can reuse an old blob before its note starts referencing it.
+      await file.setLastModified(DateTime.now());
+    } else {
+      final temp = await _directory.createTemp('.write-');
+      try {
+        final pending = await File('${temp.path}/blob').writeAsBytes(content, flush: true);
+        await pending.rename(file.path);
+      } finally {
+        await temp.delete(recursive: true);
       }
-      return '${BinaryRef.prefix}$id';
-    });
+    }
+  });
+
+  @override
+  Future<int?> byteLength(String ref) async {
+    final id = BinaryRef.idOf(ref);
+    if (id == null) return null;
+    final stat = await _file(id).stat();
+    return stat.type == FileSystemEntityType.file ? stat.size : null;
   }
 
   @override

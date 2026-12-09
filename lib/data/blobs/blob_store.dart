@@ -32,6 +32,14 @@ abstract interface class BlobStore {
   Future<List<String>> list();
 }
 
+/// Lets a backup inspect and restore local blobs without redundant reads or hashes.
+abstract interface class BackupBlobAccess {
+  Future<int?> byteLength(String ref);
+
+  /// Checks [id] before publishing [bytes], and returns false on a mismatch.
+  Future<bool> putBackupBlob(String id, Uint8List bytes);
+}
+
 /// Serializes blob maintenance and sync for one store. On web the same lock
 /// also covers other tabs on the origin.
 class BlobJobQueue {

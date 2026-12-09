@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show compute;
+import 'package:json_events/json_events.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'blobs/binary_ref.dart';
 import 'blobs/binary_resolver.dart';
@@ -10,6 +13,8 @@ import 'models.dart';
 import 'note_content.dart';
 import 'note_lock.dart';
 import 'store.dart';
+
+part 'backup_archive.dart';
 
 const backupExtension = 'raynotes';
 const _format = 'raynotes-backup';
@@ -26,25 +31,35 @@ Future<String> createBackup(
   NotesStore store, {
   required DateTime now,
   void Function(int)? onOmittedDrafts,
-}) async {
-  final stored = await store.backupRows();
-  if (stored.notes.any((row) => isLocalSyncCopy(row['id'] as String) && row['lock'] == null)) {
+}) => utf8.decoder.bind(backupBytes(store, now: now, onOmittedDrafts: onOmittedDrafts)).join();
+
+/// Streams one v4 JSON archive with backpressure from the destination.
+Stream<Uint8List> backupBytes(
+  NotesStore store, {
+  required DateTime now,
+  void Function(int)? onOmittedDrafts,
+}) async* {
+  final input = await _backupInput(store);
+  if (input.rows.notes.any((row) => isLocalSyncCopy(row['id'] as String) && row['lock'] == null)) {
     throw const FormatException('Lock local sync copies before backing up.');
   }
-  final input = await _backupInput(stored, store.binaries, now);
-  final text = await compute((input) => jsonEncode(_backupPayload(input)), input);
+  final buffer = BytesBuilder(copy: false);
+  await for (final part in _archiveParts(input, now, (id) => _blobBase64(store.binaries, id))) {
+    buffer.add(part);
+    if (buffer.length >= _archiveChunkSize) yield buffer.takeBytes();
+  }
+  if (buffer.isNotEmpty) yield buffer.takeBytes();
   onOmittedDrafts?.call(input.omittedDrafts);
-  return text;
 }
 
-typedef _BackupInput = ({
-  DateTime now,
-  BackupRows rows,
-  int omittedDrafts,
-  Map<String, String> blobs,
-});
+const _archiveChunkSize = 256 * 1024;
+const _binaryChunkSize = 3 * 64 * 1024; // Only the last base64 chunk may need padding.
+final _jsonBytes = JsonUtf8Encoder();
 
-Future<_BackupInput> _backupInput(BackupRows rows, BinaryResolver binaries, DateTime now) async {
+typedef _BackupInput = ({BackupRows rows, int omittedDrafts, Set<String> blobIds});
+
+Future<_BackupInput> _backupInput(NotesStore store) async {
+  final rows = await store.backupRows();
   final portable = {
     for (final entry in rows.recoveries.entries)
       if ((entry.value['lock'] as Map?)?[deviceDraftLockKey] != true) entry.key: entry.value,
@@ -55,15 +70,8 @@ Future<_BackupInput> _backupInput(BackupRows rows, BinaryResolver binaries, Date
       ids.addAll(noteBlobIds(document.cast<String, Object?>()));
     }
   }
-  final blobs = <String, String>{};
-  for (final id in ids) {
-    final bytes = await binaries.loadBinary('${BinaryRef.prefix}$id');
-    if (bytes == null) throw const FormatException('Note media is unavailable');
-    blobs[id] = base64Encode(bytes);
-  }
   return (
-    now: now,
-    blobs: blobs,
+    blobIds: ids,
     rows: (
       folders: rows.folders,
       notes: rows.notes,
@@ -75,44 +83,82 @@ Future<_BackupInput> _backupInput(BackupRows rows, BinaryResolver binaries, Date
   );
 }
 
-Future<({int notes, int bytes})> backupSize(NotesStore store) async => compute((input) {
-  final counter = _ByteCount();
-  JsonUtf8Encoder().startChunkedConversion(counter)
-    ..add(_backupPayload(input))
-    ..close();
-  return (notes: input.rows.notes.length + input.rows.recoveries.length, bytes: counter.bytes);
-}, await _backupInput(await store.backupRows(), store.binaries, DateTime.now()));
-
-class _ByteCount implements Sink<List<int>> {
-  int bytes = 0;
-
-  @override
-  void add(List<int> chunk) => bytes += chunk.length;
-
-  @override
-  void close() {}
+Stream<List<int>> _blobBase64(BinaryResolver binaries, String id) async* {
+  final bytes = await binaries.loadBinary('${BinaryRef.prefix}$id');
+  if (bytes == null) throw const FormatException('Note media is unavailable');
+  for (var start = 0; start < bytes.length; start += _binaryChunkSize) {
+    final end = (start + _binaryChunkSize).clamp(0, bytes.length);
+    yield ascii.encode(base64Encode(Uint8List.sublistView(bytes, start, end)));
+  }
 }
 
-Map<String, Object?> _backupPayload(_BackupInput input) => {
-  'format': _format,
-  'version': _version,
-  'exportedAt': input.now.toUtc().toIso8601String(),
-  'blobs': input.blobs,
-  'folders': [for (final folder in input.rows.folders) Folder.fromJson(folder).toJson()],
-  'notes': [for (final note in input.rows.notes) _backupNote(note)],
-  'recoveries': [
-    for (final entry in input.rows.recoveries.entries)
-      {..._backupNote(entry.value), 'recoveryId': entry.key},
-  ],
-  if (input.omittedDrafts > 0) 'omittedDrafts': input.omittedDrafts,
-  if (input.rows.recoveries.isNotEmpty || input.rows.notes.any((note) => note['lock'] != null))
-    'passwordCheck': ?input.rows.passwordCheck,
-  // App Lock belongs to a device: its biometrics may not exist on another.
-  'settings': {
-    for (final entry in input.rows.settings.entries)
-      if (!entry.key.startsWith('pref.appLock')) entry.key: entry.value,
-  },
-};
+Future<({int notes, int bytes})> backupSize(NotesStore store) async {
+  final input = await _backupInput(store);
+  final now = DateTime.now();
+  var count = 0;
+  Stream<List<int>> countBlob(String id) async* {
+    final length = await store.binaries.binaryLength('${BinaryRef.prefix}$id');
+    if (length == null) throw const FormatException('Note media is unavailable');
+    count += ((length + 2) ~/ 3) * 4;
+  }
+
+  await for (final part in _archiveParts(input, now, countBlob)) {
+    count += part.length;
+  }
+  return (notes: input.rows.notes.length + input.rows.recoveries.length, bytes: count);
+}
+
+Stream<List<int>> _archiveParts(
+  _BackupInput input,
+  DateTime now,
+  Stream<List<int>> Function(String) blob,
+) async* {
+  yield utf8.encode(
+    '{"format":"$_format","version":$_version,'
+    '"exportedAt":${jsonEncode(now.toUtc().toIso8601String())},"blobs":{',
+  );
+  var first = true;
+  for (final id in input.blobIds) {
+    if (!first) yield const [0x2c];
+    first = false;
+    yield utf8.encode('"$id":"');
+    yield* blob(id);
+    yield const [0x22];
+  }
+  yield utf8.encode('},"folders":[');
+  yield* _jsonArray(input.rows.folders.map((row) => Folder.fromJson(row).toJson()));
+  yield utf8.encode('],"notes":[');
+  yield* _jsonArray(input.rows.notes.map(_backupNote));
+  yield utf8.encode('],"recoveries":[');
+  yield* _jsonArray(
+    input.rows.recoveries.entries.map((row) => {..._backupNote(row.value), 'recoveryId': row.key}),
+  );
+  yield const [0x5d];
+  final tail = {
+    if (input.omittedDrafts > 0) 'omittedDrafts': input.omittedDrafts,
+    if (input.rows.recoveries.isNotEmpty || input.rows.notes.any((note) => note['lock'] != null))
+      'passwordCheck': ?input.rows.passwordCheck,
+    // App Lock belongs to a device: its biometrics may not exist on another.
+    'settings': {
+      for (final entry in input.rows.settings.entries)
+        if (!entry.key.startsWith('pref.appLock')) entry.key: entry.value,
+    },
+  };
+  for (final entry in tail.entries) {
+    yield utf8.encode(',${jsonEncode(entry.key)}:');
+    yield _jsonBytes.convert(entry.value);
+  }
+  yield const [0x7d];
+}
+
+Stream<List<int>> _jsonArray(Iterable<Map<String, Object?>> rows) async* {
+  var first = true;
+  for (final row in rows) {
+    if (!first) yield const [0x2c];
+    first = false;
+    yield _jsonBytes.convert(row);
+  }
+}
 
 Map<String, Object?> _backupNote(Map<String, Object?> json) {
   final note = Note.fromJson(json);
@@ -138,6 +184,28 @@ Future<int> restoreBackup(
   } on FormatException {
     throw const FormatException('This is not a Raynotes backup.');
   }
+  return _restoreBackup(
+    store,
+    json,
+    readBlob: (value) async => base64Decode(value as String),
+    isBlob: (value) => value is String,
+    asNew: asNew,
+    locker: locker,
+    requestCurrentPassword: requestCurrentPassword,
+    requestBackupPassword: requestBackupPassword,
+  );
+}
+
+Future<int> _restoreBackup(
+  NotesStore store,
+  Object? json, {
+  required Future<Uint8List> Function(Object?) readBlob,
+  required bool Function(Object?) isBlob,
+  required bool asNew,
+  required NoteLocker? locker,
+  required Future<bool> Function()? requestCurrentPassword,
+  required Future<String?> Function(Note note)? requestBackupPassword,
+}) async {
   if (json is! Map || json['format'] != _format) {
     throw const FormatException('This is not a Raynotes backup.');
   }
@@ -169,12 +237,22 @@ Future<int> restoreBackup(
   }
   final settings = (json['settings'] as Map?)?.cast<String, Object?>() ?? const {};
   final media = json['blobs'];
-  final candidates = await store.backupCandidates(notes, asNew: asNew);
-  final pendingRecoveries = await store.backupRecoveryCandidates(recoveries, asNew: asNew);
-  Future<void> restoreMedia() => _restoreBlobs(store.binaries, media, version == _version, [
-    ...notes,
-    ...recoveries.map((row) => row.note),
-  ]);
+  // Only the password check needs a preflight selection. The merge checks versions in its
+  // own transaction.
+  final candidates = notes.any((note) => note.locked)
+      ? await store.backupCandidates(notes, asNew: asNew)
+      : notes;
+  final pendingRecoveries = recoveries.isEmpty
+      ? const <BackupRecovery>[]
+      : await store.backupRecoveryCandidates(recoveries, asNew: asNew);
+  Future<void> restoreMedia() => _restoreBlobs(
+    store.binaries,
+    media,
+    version == _version,
+    [...notes, ...recoveries.map((row) => row.note)],
+    readBlob: readBlob,
+    isBlob: isBlob,
+  );
   if (!candidates.any((note) => note.locked) && pendingRecoveries.isEmpty) {
     await restoreMedia();
     return store.mergeBackup(folders: folders, notes: candidates, settings: settings, asNew: asNew);
@@ -205,8 +283,10 @@ Future<void> _restoreBlobs(
   BinaryResolver binaries,
   Object? media,
   bool includesBlobs,
-  Iterable<Note> notes,
-) async {
+  Iterable<Note> notes, {
+  required Future<Uint8List> Function(Object?) readBlob,
+  required bool Function(Object?) isBlob,
+}) async {
   const damaged = FormatException('This backup is damaged.');
   if (includesBlobs && media is! Map) throw damaged;
   final ids = <String>{
@@ -214,13 +294,22 @@ Future<void> _restoreBlobs(
       if (!note.locked) ...noteBlobIds(note.document),
   };
   if (ids.isEmpty) return;
-  if (!includesBlobs || media is! Map || !ids.every((id) => media[id] is String)) throw damaged;
+  if (!includesBlobs || media is! Map || !ids.every((id) => isBlob(media[id]))) throw damaged;
   final store = await binaries.store;
   if (store == null) throw const FormatException('Note media is unavailable');
   for (final id in ids) {
-    final bytes = base64Decode(media[id] as String);
-    if (await blobIdFor(bytes) != id) throw damaged;
-    await store.put(bytes);
+    final Uint8List bytes;
+    try {
+      bytes = await readBlob(media[id]);
+    } on FormatException {
+      throw damaged;
+    }
+    if (store case final BackupBlobAccess access) {
+      if (!await access.putBackupBlob(id, bytes)) throw damaged;
+    } else {
+      if (await blobIdFor(bytes) != id) throw damaged;
+      await store.put(bytes);
+    }
   }
 }
 

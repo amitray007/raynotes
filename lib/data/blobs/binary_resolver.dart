@@ -28,6 +28,15 @@ class BinaryResolver {
     return base64Encode(bytes);
   }
 
+  Future<int?> binaryLength(String value) async {
+    final id = BinaryRef.idOf(value);
+    final blobs = await store;
+    if (blobs case final BackupBlobAccess access when id != null) {
+      return await access.byteLength(value) ?? (await fetchBlob?.call(id))?.length;
+    }
+    return (await loadBinary(value))?.length;
+  }
+
   Future<Uint8List?> loadBinary(String value) async {
     final ref = BinaryRef.parse(value);
     final id = ref?.id;
