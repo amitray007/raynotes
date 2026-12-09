@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:appflowy_editor/appflowy_editor.dart';
+import 'package:flutter/foundation.dart';
 
 /// [Document] represents an AppFlowy Editor document structure.
 ///
@@ -64,6 +65,9 @@ class Document {
   /// The root [Node] of the [Document]
   final Node root;
 
+  final _detachedNodes = <Node>{};
+  bool _deferDisposal = false;
+
   /// First node of the document.
   Node? get first => root.children.firstOrNull;
 
@@ -79,9 +83,33 @@ class Document {
 
   /// Must call this method when the [Document] is no longer needed.
   void dispose() {
-    final nodes = NodeIterator(document: this, startNode: root).toList();
-    for (final node in nodes) {
-      node.dispose();
+    _disposeSubtree(root);
+  }
+
+  void _disposeSubtree(Node root) {
+    final nodes = NodeIterator(document: this, startNode: root);
+    while (nodes.moveNext()) {
+      nodes.current.dispose();
+    }
+  }
+
+  /// Give a transaction time to reinsert a node that it moves.
+  @internal
+  T deferNodeDisposal<T>(T Function() edit) {
+    if (_deferDisposal) {
+      return edit();
+    }
+    _deferDisposal = true;
+    try {
+      return edit();
+    } finally {
+      _deferDisposal = false;
+      for (final node in _detachedNodes) {
+        if (node.parent == null && !node.isDisposed) {
+          _disposeSubtree(node);
+        }
+      }
+      _detachedNodes.clear();
     }
   }
 
@@ -99,7 +127,7 @@ class Document {
     final target = nodeAtPath(path);
     if (target != null) {
       for (final node in nodes) {
-        target.insertBefore(node);
+        target.insertBefore(_nodeForInsert(node));
       }
 
       return true;
@@ -108,7 +136,7 @@ class Document {
     final parent = nodeAtPath(path.parent);
     if (parent != null) {
       for (var i = 0; i < nodes.length; i++) {
-        parent.insert(nodes.elementAt(i), index: path.last + i);
+        parent.insert(_nodeForInsert(nodes.elementAt(i)), index: path.last + i);
       }
 
       return true;
@@ -117,23 +145,44 @@ class Document {
     return false;
   }
 
+  Node _nodeForInsert(Node node) {
+    if (!node.isDisposed) {
+      return node;
+    }
+    // Undo can move a node restored earlier from a disposed history entry.
+    for (final detached in _detachedNodes) {
+      if (detached.id == node.id && detached.parent == null && !detached.isDisposed) {
+        return detached;
+      }
+    }
+    return node.copyWith(id: node.id, preserveChildIds: true);
+  }
+
   /// Deletes the [Node]s at the given [Path].
-  bool delete(Path path, [int length = 1]) {
+  bool delete(Path path, [int length = 1]) => removeNodes(path, length).isNotEmpty;
+
+  /// Return the nodes removed from this path so history can restore their contents.
+  @internal
+  List<Node> removeNodes(Path path, int length) {
     if (path.isEmpty || length <= 0) {
-      return false;
+      return [];
     }
     var target = nodeAtPath(path);
-    if (target == null) {
-      return false;
-    }
+    final removed = <Node>[];
     while (target != null && length > 0) {
       final next = target.next;
       target.unlink();
+      removed.add(target);
+      if (_deferDisposal) {
+        _detachedNodes.add(target);
+      } else {
+        _disposeSubtree(target);
+      }
       target = next;
       length--;
     }
 
-    return true;
+    return removed;
   }
 
   /// Updates the [Node] at the given [Path]
@@ -178,6 +227,7 @@ class Document {
 
     target.unlink();
     parent.insert(replacement, index: index);
+    target.dispose();
 
     return true;
   }

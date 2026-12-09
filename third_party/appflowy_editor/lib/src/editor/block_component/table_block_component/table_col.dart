@@ -30,7 +30,16 @@ class TableCol extends StatefulWidget {
 class _TableColState extends State<TableCol> {
   bool _colActionVisiblity = false;
 
-  Map<String, void Function()> listeners = {};
+  final _listeners = <Node, ({int row, VoidCallback callback})>{};
+
+  @override
+  void dispose() {
+    for (final entry in _listeners.entries) {
+      entry.key.removeListener(entry.value.callback);
+    }
+    _listeners.clear();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,6 +98,7 @@ class _TableColState extends State<TableCol> {
   List<Widget> _buildCells(BuildContext context) {
     final rowsLen = widget.tableNode.rowsLen;
     final List<Widget> cells = [];
+    final observedNodes = <Node>{};
     final Widget cellBorder = Container(
       height: widget.tableNode.config.borderWidth,
       color: widget.tableStyle.borderColor,
@@ -97,8 +107,13 @@ class _TableColState extends State<TableCol> {
     for (var i = 0; i < rowsLen; i++) {
       final node = widget.tableNode.getCell(widget.colIdx, i);
       updateRowHeightCallback(i);
-      addListener(node, i);
-      addListener(node.children.first, i);
+      observedNodes.add(node);
+      _listenToNode(node, i);
+      final paragraph = node.children.firstOrNull;
+      if (paragraph != null) {
+        observedNodes.add(paragraph);
+        _listenToNode(paragraph, i);
+      }
 
       cells.addAll([
         widget.editorState.renderer.build(
@@ -109,24 +124,37 @@ class _TableColState extends State<TableCol> {
       ]);
     }
 
+    _listeners.removeWhere((node, listener) {
+      if (observedNodes.contains(node)) {
+        return false;
+      }
+      node.removeListener(listener.callback);
+      return true;
+    });
+
     return [
       cellBorder,
       ...cells,
     ];
   }
 
-  void addListener(Node node, int row) {
-    if (listeners.containsKey(node.id)) {
+  void _listenToNode(Node node, int row) {
+    final previous = _listeners[node];
+    if (previous?.row == row) {
       return;
     }
 
-    listeners[node.id] = () => updateRowHeightCallback(row);
-    node.addListener(listeners[node.id]!);
+    if (previous != null) {
+      node.removeListener(previous.callback);
+    }
+    void listener() => updateRowHeightCallback(row);
+    _listeners[node] = (row: row, callback: listener);
+    node.addListener(listener);
   }
 
   void updateRowHeightCallback(int row) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (row >= widget.tableNode.rowsLen) {
+        if (!mounted || widget.editorState.isDisposed || row >= widget.tableNode.rowsLen) {
           return;
         }
 

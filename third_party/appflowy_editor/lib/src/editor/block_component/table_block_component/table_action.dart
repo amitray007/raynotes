@@ -218,7 +218,6 @@ void _deleteCol(Node tableNode, int col, EditorState editorState) {
       transaction.insertNode(tableNode.path, emptyParagraph);
     }
     transaction.deleteNode(tableNode);
-    tableNode.dispose();
   } else {
     final List<Node> nodes = [];
     for (var i = 0; i < rowsLen; i++) {
@@ -246,7 +245,6 @@ void _deleteRow(Node tableNode, int row, EditorState editorState) {
       transaction.insertNode(tableNode.path, emptyParagraph);
     }
     transaction.deleteNode(tableNode);
-    tableNode.dispose();
   } else {
     final List<Node> nodes = [];
     for (var i = 0; i < colsLen; i++) {

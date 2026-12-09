@@ -22,3 +22,11 @@ translations.
 - `resizable_image.dart` reuses the source bytes and requests a decode width based on the
   constrained display width and device pixel ratio. Resizing the image refreshes the request when
   the drag ends.
+- `scrollable_positioned_list.dart` owns both list scroll controllers. A `PositionedList` disposes
+  the fallback controller it creates.
+- `editor_state.dart` disposes the editable and toggled-style notifiers when the editor closes.
+- `document.dart` disposes deleted subtrees and replaced nodes. Type changes keep their children,
+  moves keep their live nodes, and undo can recreate deleted nodes with their original IDs.
+  `table_action.dart` leaves table node disposal to the document.
+- `table_col.dart` removes row-height listeners when their nodes leave the column or when the
+  column unmounts.

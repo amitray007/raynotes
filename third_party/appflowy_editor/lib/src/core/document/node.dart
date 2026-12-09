@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart' show internal;
 import 'package:flutter/material.dart';
 import 'package:nanoid/non_secure.dart';
 
@@ -110,6 +111,17 @@ final class Node extends ChangeNotifier with LinkedListEntry<Node> {
   // Render Part
   final key = GlobalKey();
   final layerLink = LayerLink();
+
+  bool _isDisposed = false;
+
+  @internal
+  bool get isDisposed => _isDisposed;
+
+  @override
+  void dispose() {
+    super.dispose();
+    _isDisposed = true;
+  }
 
   void notify() {
     notifyListeners();

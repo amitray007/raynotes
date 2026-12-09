@@ -138,6 +138,7 @@ class _PositionedListState extends State<PositionedList> {
   final Key _centerKey = UniqueKey();
 
   final registeredElements = ValueNotifier<Set<Element>?>(null);
+  ScrollController? _ownedScrollController;
   late final ScrollController scrollController;
 
   bool updateScheduled = false;
@@ -145,7 +146,7 @@ class _PositionedListState extends State<PositionedList> {
   @override
   void initState() {
     super.initState();
-    scrollController = widget.controller ?? ScrollController();
+    scrollController = widget.controller ?? (_ownedScrollController = ScrollController());
     scrollController.addListener(_schedulePositionNotificationUpdate);
     _schedulePositionNotificationUpdate();
   }
@@ -153,7 +154,7 @@ class _PositionedListState extends State<PositionedList> {
   @override
   void dispose() {
     scrollController.removeListener(_schedulePositionNotificationUpdate);
-    scrollController.dispose();
+    _ownedScrollController?.dispose();
     registeredElements.dispose();
     super.dispose();
   }

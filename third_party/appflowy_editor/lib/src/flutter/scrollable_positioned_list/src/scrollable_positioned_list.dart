@@ -384,11 +384,8 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
     primary.itemPositionsNotifier.itemPositions.removeListener(_updatePositions);
     secondary.itemPositionsNotifier.itemPositions.removeListener(_updatePositions);
     _animationController?.dispose();
-    primary.itemPositionsNotifier.itemPositions.dispose();
-    secondary.itemPositionsNotifier.itemPositions.dispose();
-    if (secondary.scrollController.hasClients) {
-      secondary.scrollController.dispose();
-    }
+    primary.dispose();
+    secondary.dispose();
     super.dispose();
   }
 
@@ -698,5 +695,6 @@ class _ListDisplayDetails {
 
   void dispose() {
     itemPositionsNotifier.itemPositions.dispose();
+    scrollController.dispose();
   }
 }
