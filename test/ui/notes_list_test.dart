@@ -611,22 +611,33 @@ void main() {
   });
 
   testWidgets('an edit keeps the other row widgets in place', (tester) async {
+    const editedTitle = 'Edited Photos';
     final store = await _launch(tester);
     await _tap(tester, find.text('All Notes'));
     final before = {
       for (final row in tester.widgetList<NoteRow>(find.byType(NoteRow))) row.note.title: row,
     };
-    await tester.runAsync(
+    final updated = await tester.runAsync(
       () => store.updateDocument(
         before['Trip Photos']!.note.id,
-        noteDocumentFromLines(['Edited Photos', 'Pack bags #travel']),
+        noteDocumentFromLines([editedTitle, 'Pack bags #travel']),
       ),
     );
-    await tester.pumpAndSettle();
+    expect(updated?.title, editedTitle);
+
+    // The write can finish while Sembast's query notification is on a real timer.
+    final edited = find.text(editedTitle);
+    final wait = Stopwatch()..start();
+    await tester.pump();
+    while (edited.evaluate().isEmpty && wait.elapsed < const Duration(seconds: 2)) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
+    expect(edited, findsOneWidget);
+
     final after = {
       for (final row in tester.widgetList<NoteRow>(find.byType(NoteRow))) row.note.title: row,
     };
-    expect(after['Edited Photos'], isNotNull);
     expect(after['Trip Budget'], same(before['Trip Budget']));
     expect(after['Groceries'], same(before['Groceries']));
   });
