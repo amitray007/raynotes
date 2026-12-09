@@ -21,6 +21,7 @@ import 'package:raynotes/ui/editor/attachments.dart';
 import 'package:raynotes/ui/editor/note_editor_screen.dart';
 import 'package:raynotes/ui/editor/note_options.dart';
 import 'package:sembast/sembast_memory.dart';
+import 'package:share_plus/share_plus.dart' show XFile;
 
 import '../support/test_blobs.dart';
 
@@ -60,9 +61,7 @@ void main() {
       switch (source) {
         case AttachSource.file:
           final file = fixture.write('report.dat', bytes);
-          FilePicker.platform = _Picker(
-            PlatformFile(path: file.path, name: 'report.dat', size: bytes.length),
-          );
+          _mockFilePicker(XFile(file.path, name: 'report.dat'));
         case AttachSource.scan:
           final file = fixture.write('document.pdf', bytes);
           _mock(tester, const MethodChannel('google_mlkit_document_scanner'), (call) {
@@ -113,9 +112,7 @@ void main() {
     file.openSync(mode: FileMode.append)
       ..truncateSync(25000001)
       ..closeSync();
-    FilePicker.platform = _Picker(
-      PlatformFile(path: file.path, name: 'report.dat', size: 25000001),
-    );
+    _mockFilePicker(XFile(file.path, name: 'report.dat'));
 
     await tester.runAsync(() => fixture.addAttachment(AttachSource.file));
     await tester.pump();
@@ -193,9 +190,7 @@ void main() {
   testWidgets('the slash menu rejects an image above 25 MB at selection', (tester) async {
     final fixture = await _launch(tester, openEditor: true);
     final bytes = Uint8List(25000001);
-    FilePicker.platform = _Picker(
-      PlatformFile(name: 'oversized.png', size: bytes.length, bytes: bytes),
-    );
+    _mockFilePicker(XFile.fromData(bytes, name: 'oversized.png'));
     final state = fixture.editor;
     state.selection = Selection.collapsed(Position(path: [0], offset: 1));
     showImageMenu(
@@ -216,7 +211,7 @@ void main() {
 
   testWidgets('AppFlowy image upload stores picker bytes through the editor hook', (tester) async {
     final fixture = await _launch(tester);
-    FilePicker.platform = _Picker(PlatformFile(name: 'slash.png', size: _png.length, bytes: _png));
+    _mockFilePicker(XFile.fromData(_png, name: 'slash.png'));
     final state = fixture.editor;
     state.selection = Selection.collapsed(Position(path: [0], offset: 1));
     showImageMenu(
@@ -242,28 +237,55 @@ void main() {
   });
 }
 
-class _Picker extends FilePicker {
+void _mockFilePicker(XFile file) {
+  final original = FilePickerPlatform.instance;
+  FilePickerPlatform.instance = _Picker(file);
+  addTearDown(() => FilePickerPlatform.instance = original);
+}
+
+class _Picker extends FilePickerPlatform {
   _Picker(this.file);
-  final PlatformFile file;
+  final XFile file;
 
   @override
-  Future<FilePickerResult?> pickFiles({
+  Future<PlatformFile?> pickFile({
     String? dialogTitle,
     String? initialDirectory,
     FileType type = FileType.any,
     List<String>? allowedExtensions,
     void Function(FilePickerStatus)? onFileLoading,
-    bool? allowCompression = false,
-    bool allowMultiple = false,
-    bool? withData = false,
     int compressionQuality = 0,
-    bool? withReadStream = false,
-    bool lockParentWindow = false,
-    bool readSequential = false,
-  }) async {
-    expect(withData, file.bytes != null);
-    return FilePickerResult([file]);
-  }
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => _PickedFile(file);
+}
+
+final class _PickedFile extends PlatformFile {
+  _PickedFile(this.xFile);
+
+  @override
+  final XFile xFile;
+
+  @override
+  String get name => xFile.name;
+
+  @override
+  Uri get uri => Uri.file(xFile.path);
+
+  @override
+  Future<int> length() => xFile.length();
+
+  @override
+  int? lengthSync() => null;
+
+  @override
+  Future<Uint8List> readAsBytes() => xFile.readAsBytes();
+
+  @override
+  Stream<Uint8List> readAsByteStream() => xFile.openRead();
 }
 
 void _mock(WidgetTester tester, MethodChannel channel, Object? Function(MethodCall) call) {

@@ -186,10 +186,11 @@ Future<bool> _shareFile(
   String? subject,
 }) async {
   if (kIsWeb) {
-    await FilePicker.platform.saveFile(
+    await FilePicker.saveFile(
       dialogTitle: mimeType == 'application/pdf' ? l10n.savePdf : l10n.saveFile,
       fileName: name,
       bytes: bytes,
+      mimeType: mimeType,
     );
     return true;
   }

@@ -19,6 +19,8 @@ import '../../data/blobs/blob_store.dart';
 import '../../l10n/strings.dart';
 import '../../data/note_content.dart';
 import '../../platform/attachment_open.dart';
+import '../../platform/attachment_web_stub.dart'
+    if (dart.library.js_interop) '../../platform/attachment_web.dart';
 import '../../theme/tokens.dart';
 import '../note_actions.dart';
 import '../note_sharing.dart' show fileNameFor;
@@ -100,17 +102,22 @@ Future<void> attach(
 }
 
 Future<XFile?> _pickFile() async {
-  final result = await FilePicker.platform.pickFiles(withData: false, withReadStream: kIsWeb);
-  final file = result?.files.single;
+  final file = await FilePicker.pickFile();
   if (file == null) return null;
   if (!kIsWeb) return file.xFile;
-  if (file.size > _maxFileBytes) throw const BlobTooLarge();
-  final bytes = BytesBuilder(copy: false);
-  await for (final chunk in file.readStream!) {
-    if (bytes.length + chunk.length > _maxFileBytes) throw const BlobTooLarge();
-    bytes.add(chunk);
+  try {
+    if (file.lengthSync() case final size? when size > _maxFileBytes) {
+      throw const BlobTooLarge();
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in file.readAsByteStream()) {
+      if (bytes.length + chunk.length > _maxFileBytes) throw const BlobTooLarge();
+      bytes.add(chunk);
+    }
+    return XFile.fromData(bytes.takeBytes(), name: file.name);
+  } finally {
+    releasePickedAttachment(file.uri);
   }
-  return XFile.fromData(bytes.takeBytes(), name: file.name);
 }
 
 Future<XFile?> _scanDocument(String name) async {
@@ -312,7 +319,7 @@ class AttachmentTile extends StatelessWidget {
           ),
         );
       } else if (kIsWeb) {
-        await FilePicker.platform.saveFile(fileName: name, bytes: bytes);
+        downloadAttachment(name, bytes);
       } else {
         showToast(context, context.l10n.noAppCanOpenThisFile);
       }

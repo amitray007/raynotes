@@ -31,12 +31,12 @@ Future<void> exportBackup(BuildContext context) async {
       },
     );
     final bytes = Uint8List.fromList(utf8.encode(text));
-    final path = await FilePicker.platform.saveFile(
+    final destination = await FilePicker.saveFile(
       dialogTitle: strings.exportBackup,
       fileName: backup.backupFileName(now),
       bytes: bytes,
     );
-    if (!kIsWeb && path == null) return;
+    if (!kIsWeb && destination == null) return;
     await scope.store.writeMeta('backup.lastExport', now.millisecondsSinceEpoch);
     if (context.mounted) await announceBackupSaved(context, omittedDrafts);
   } on FormatException catch (e) {
@@ -68,21 +68,21 @@ Future<void> announceBackupSaved(BuildContext context, int omittedDrafts) async 
 
 /// Picks a backup, asks, then merges it into the notes on this device.
 Future<void> importBackup(BuildContext context) async {
-  final FilePickerResult? picked;
+  final Uint8List? bytes;
   try {
-    picked = await FilePicker.platform.pickFiles(withData: true);
+    bytes = await (await FilePicker.pickFile())?.readAsBytes();
   } catch (_) {
     if (context.mounted) {
       await showNotice(context, title: context.l10n.couldntOpenFilePicker);
     }
     return;
   }
-  final bytes = picked?.files.firstOrNull?.bytes;
-  if (bytes == null || !context.mounted) return;
+  final data = bytes;
+  if (data == null || !context.mounted) return;
   await restoreBackupFrom(
     context,
     title: context.l10n.importBackupPrompt,
-    read: () async => utf8.decode(bytes),
+    read: () async => utf8.decode(data),
   );
 }
 
