@@ -414,7 +414,8 @@ void main() {
     expect(search, findsOneWidget);
     expect(find.text('Recent Notes'), findsOneWidget);
     expect(cards, findsNWidgets(3));
-    expect(tester.getSize(cards.first).height, 80);
+    // Search results name their folder: three lines.
+    expect(tester.getSize(cards.first).height, 84);
 
     final close = _icon('Close Search');
     expect(tester.getSize(close), const Size.square(48));

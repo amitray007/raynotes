@@ -142,19 +142,22 @@ class GlassTextButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PressScale(
-      onPressed: onPressed,
-      child: SizedBox(
-        height: NotesMetrics.iconButton,
-        child: GlassSurface(
-          radius: NotesMetrics.iconButton / 2,
-          showEdge: true,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              label,
-              style: NotesText.body.copyWith(color: NotesColors.of(context).label),
+    return Semantics(
+      button: true,
+      child: PressScale(
+        onPressed: onPressed,
+        child: SizedBox(
+          height: NotesMetrics.iconButton,
+          child: GlassSurface(
+            radius: NotesMetrics.iconButton / 2,
+            showEdge: true,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                label,
+                style: NotesText.body.copyWith(color: NotesColors.of(context).label),
+              ),
             ),
           ),
         ),

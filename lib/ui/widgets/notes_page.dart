@@ -123,7 +123,9 @@ class _NotesPageState extends State<NotesPage> {
                       valueListenable: _collapsed,
                       builder: (context, collapsed, _) => AnimatedOpacity(
                         opacity: collapsed ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
                         child: _InlineTitle(title: widget.title, subtitle: widget.subtitle),
                       ),
                     ),
