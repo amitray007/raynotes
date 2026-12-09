@@ -193,7 +193,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final chips = find.textContaining('#topic');
-    final rows = {for (final chip in chips.evaluate()) tester.getTopLeft(find.byWidget(chip.widget)).dy};
+    final rows = {
+      for (final chip in chips.evaluate()) tester.getTopLeft(find.byWidget(chip.widget)).dy,
+    };
     expect(chips.evaluate().length, lessThan(30));
     expect(rows.length, lessThanOrEqualTo(3));
     expect(find.text('Show All'), findsOneWidget);

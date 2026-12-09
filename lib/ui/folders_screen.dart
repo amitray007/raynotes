@@ -98,77 +98,77 @@ class _FoldersScreenState extends State<FoldersScreen> {
               // One account, so the folders need no collapsible header.
               const SliverToBoxAdapter(child: SizedBox(height: 12)),
               SliverMainAxisGroup(
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
-                      sliver: SliverList.builder(
-                        itemCount: (roots.length / _rootsPerGroup).ceil(),
-                        itemBuilder: (context, index) {
-                          final start = index * _rootsPerGroup;
-                          final end = math.min(roots.length, start + _rootsPerGroup);
-                          final group = Column(
-                            children: [
-                              for (var i = start; i < end; i++)
-                                _branch(context, roots[i], 0, i == 0, counts),
-                            ],
-                          );
-                          if (start != 0 && end != roots.length) return group;
-                          const radius = Radius.circular(NotesMetrics.groupRadius);
-                          return ClipRRect(
-                            borderRadius: BorderRadius.vertical(
-                              top: start == 0 ? radius : Radius.zero,
-                              bottom: end == roots.length ? radius : Radius.zero,
-                            ),
-                            child: group,
-                          );
-                        },
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 28),
-                        child: InsetGroup(
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+                    sliver: SliverList.builder(
+                      itemCount: (roots.length / _rootsPerGroup).ceil(),
+                      itemBuilder: (context, index) {
+                        final start = index * _rootsPerGroup;
+                        final end = math.min(roots.length, start + _rootsPerGroup);
+                        final group = Column(
                           children: [
-                            _dim(
-                              ListRow(
-                                title: context.l10n.pinned,
-                                icon: NotesIcons.pin,
-                                value: _editing ? null : context.decimal(counts?.pinned ?? 0),
-                                onTap: () => _push(context, const PinnedScope()),
-                              ),
-                            ),
-                            _dim(
-                              ListRow(
-                                title: context.l10n.recentlyDeleted,
-                                icon: NotesIcons.trash,
-                                value: _editing
-                                    ? null
-                                    : context.decimal(
-                                        (counts?.trash ?? 0) + (folderSnap.data?.deleted ?? 0),
-                                      ),
-                                onTap: () => _push(context, const TrashScope()),
-                              ),
-                            ),
-                            _dim(
-                              ListRow(
-                                title: context.l10n.settings,
-                                icon: NotesIcons.settings,
-                                onTap: () => openSettings(context),
-                              ),
-                            ),
-                            _dim(
-                              ListRow(
-                                title: context.l10n.allNotes,
-                                icon: NotesIcons.allNotes,
-                                value: _editing ? null : context.decimal(counts?.total ?? 0),
-                                onTap: () => _push(context, const AllNotesScope()),
-                              ),
-                            ),
+                            for (var i = start; i < end; i++)
+                              _branch(context, roots[i], 0, i == 0, counts),
                           ],
-                        ),
+                        );
+                        if (start != 0 && end != roots.length) return group;
+                        const radius = Radius.circular(NotesMetrics.groupRadius);
+                        return ClipRRect(
+                          borderRadius: BorderRadius.vertical(
+                            top: start == 0 ? radius : Radius.zero,
+                            bottom: end == roots.length ? radius : Radius.zero,
+                          ),
+                          child: group,
+                        );
+                      },
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 28),
+                      child: InsetGroup(
+                        children: [
+                          _dim(
+                            ListRow(
+                              title: context.l10n.pinned,
+                              icon: NotesIcons.pin,
+                              value: _editing ? null : context.decimal(counts?.pinned ?? 0),
+                              onTap: () => _push(context, const PinnedScope()),
+                            ),
+                          ),
+                          _dim(
+                            ListRow(
+                              title: context.l10n.recentlyDeleted,
+                              icon: NotesIcons.trash,
+                              value: _editing
+                                  ? null
+                                  : context.decimal(
+                                      (counts?.trash ?? 0) + (folderSnap.data?.deleted ?? 0),
+                                    ),
+                              onTap: () => _push(context, const TrashScope()),
+                            ),
+                          ),
+                          _dim(
+                            ListRow(
+                              title: context.l10n.settings,
+                              icon: NotesIcons.settings,
+                              onTap: () => openSettings(context),
+                            ),
+                          ),
+                          _dim(
+                            ListRow(
+                              title: context.l10n.allNotes,
+                              icon: NotesIcons.allNotes,
+                              value: _editing ? null : context.decimal(counts?.total ?? 0),
+                              onTap: () => _push(context, const AllNotesScope()),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
+                ],
               ),
               if (tags.isNotEmpty)
                 SliverToBoxAdapter(
@@ -377,7 +377,6 @@ MenuAction<_FolderAction> _remove(BuildContext context) => MenuAction(
   destructive: true,
 );
 
-
 class _FolderTile extends StatelessWidget {
   const _FolderTile({
     required this.folder,
@@ -457,33 +456,33 @@ class _FolderTile extends StatelessWidget {
     }
     final preview = _HidesChromeWhileOpen(
       builder: (onOpened, onDismissed) => lg.GlassContextMenu(
-      onOpened: onOpened,
-      onDismissed: onDismissed,
-      longPressDuration: const Duration(milliseconds: 450),
-      originSlotColor: colors.groupedBackground,
-      quality: overlayGlassQuality,
-      backdropBlur: 2,
-      barrierColor: colors.previewScrim,
-      previewBorderRadius: NotesMetrics.groupRadius,
-      previewBuilder: (context) => _FolderPreview(folder: folder, count: count),
-      actions: locked
-          ? [
-              lg.GlassContextMenuAction(
-                icon: const Icon(NotesIcons.compose),
-                onPressed: () => createAndOpenNote(context, folderId: folder.id),
-                child: Text(context.l10n.newNote),
-              ),
-            ]
-          : [
-              for (final action in actions)
+        onOpened: onOpened,
+        onDismissed: onDismissed,
+        longPressDuration: const Duration(milliseconds: 450),
+        originSlotColor: colors.groupedBackground,
+        quality: overlayGlassQuality,
+        backdropBlur: 2,
+        barrierColor: colors.previewScrim,
+        previewBorderRadius: NotesMetrics.groupRadius,
+        previewBuilder: (context) => _FolderPreview(folder: folder, count: count),
+        actions: locked
+            ? [
                 lg.GlassContextMenuAction(
-                  icon: Icon(action.icon),
-                  isDestructive: action.destructive,
-                  onPressed: () => onAction(action.value),
-                  child: Text(action.label),
+                  icon: const Icon(NotesIcons.compose),
+                  onPressed: () => createAndOpenNote(context, folderId: folder.id),
+                  child: Text(context.l10n.newNote),
                 ),
-            ],
-      child: row,
+              ]
+            : [
+                for (final action in actions)
+                  lg.GlassContextMenuAction(
+                    icon: Icon(action.icon),
+                    isDestructive: action.destructive,
+                    onPressed: () => onAction(action.value),
+                    child: Text(action.label),
+                  ),
+              ],
+        child: row,
       ),
     );
     if (locked) return preview;
@@ -775,9 +774,6 @@ class _HidesChromeWhileOpenState extends State<_HidesChromeWhileOpen> {
   @override
   Widget build(BuildContext context) => HideChromeBar(
     active: _open,
-    child: widget.builder(
-      () => setState(() => _open = true),
-      () => setState(() => _open = false),
-    ),
+    child: widget.builder(() => setState(() => _open = true), () => setState(() => _open = false)),
   );
 }
