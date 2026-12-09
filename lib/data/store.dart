@@ -362,16 +362,28 @@ class NotesStore {
     return json == null ? null : Note.fromJson(json);
   }
 
-  Future<Note> createNote({String folderId = defaultFolderId, Map<String, Object?>? document}) =>
-      _db.transaction((txn) => _createNote(txn, folderId, document ?? emptyNoteDocument()));
+  /// A fresh note id, for opening a note page before [createNote] finishes.
+  String newNoteId() => _uuid.v4();
 
-  Future<Note> _createNote(Transaction txn, String folderId, Map<String, Object?> document) async {
+  Future<Note> createNote({
+    String folderId = defaultFolderId,
+    Map<String, Object?>? document,
+    String? id,
+  }) =>
+      _db.transaction((txn) => _createNote(txn, folderId, document ?? emptyNoteDocument(), id: id));
+
+  Future<Note> _createNote(
+    Transaction txn,
+    String folderId,
+    Map<String, Object?> document, {
+    String? id,
+  }) async {
     final now = _now();
     final text = readNoteText(document);
     final math = await _meta.record(defaultMathResultsKey).get(txn);
     final font = await _meta.record(defaultNoteFontKey).get(txn);
     final note = Note(
-      id: _uuid.v4(),
+      id: id ?? _uuid.v4(),
       folderId: await _liveDestination(folderId, txn),
       document: document,
       title: text.title,
