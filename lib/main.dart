@@ -97,7 +97,7 @@ Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
             final localBlobs = await blobs.future;
             if (localBlobs == null) return;
             final migration = BlobMigration(store, localBlobs);
-            while (!await migration.run(onChanged: sync.noteLocalChange)) {
+            while (!await migration.run()) {
               await Future<void>.delayed(const Duration(seconds: 5));
             }
             await BlobGc(store, localBlobs).run();

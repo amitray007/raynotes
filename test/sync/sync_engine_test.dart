@@ -439,33 +439,47 @@ void main() {
     return dir;
   }
 
-  test(
-    'a migrated note uploads its photo before replacing the inline copy on the server',
-    () async {
-      final blobs = await FileBlobStore.open(await scratch());
-      final local = await device('migrate-blobs', blobs: blobs);
-      final bytes = fixtureBytes(1);
-      final note = await local.store.createNote(document: imageDocument([base64Encode(bytes)]));
-      final key = 'note/${note.id}';
-      await local.sync.syncNow();
-      expect(server.records[key]!.record.data['document'], note.document);
-      expect(await local.store.pendingChanges(), isEmpty);
+  test('migration leaves the server inline until a user edit uploads the photo', () async {
+    final blobs = await FileBlobStore.open(await scratch());
+    final local = await device('migrate-blobs', blobs: blobs);
+    final bytes = fixtureBytes(1);
+    final note = await local.store.createNote(document: imageDocument([base64Encode(bytes)]));
+    final key = 'note/${note.id}';
+    await local.sync.syncNow();
+    expect(server.records[key]!.record.data['document'], note.document);
+    expect(await local.store.pendingChanges(), isEmpty);
 
-      expect(await BlobMigration(local.store, blobs).run(), isTrue);
-      server.blobCalls.clear();
-      await local.sync.syncNow();
+    expect(await BlobMigration(local.store, blobs).run(), isTrue);
+    server.blobCalls.clear();
+    await local.sync.syncNow();
 
-      final id = await blobIdFor(bytes);
-      final pushed = server.records[key]!.record;
-      expect(server.blobCalls, ['missing $id', 'upload $id', 'push']);
-      expect(server.blobs[id], bytes);
-      expect(pushed.updatedAt, note.updatedAt + 1);
-      expect(pushed.data['editedAt'], note.editedAt);
-      expect(pushed.data['document'], imageDocument(['rnblob:$id']));
-      expect(await local.store.pendingChanges(), isEmpty);
-    },
-    skip: !blobWritesEnabled,
-  );
+    final id = await blobIdFor(bytes);
+    final migrated = (await local.store.note(note.id))!;
+    expect(migrated.updatedAt, note.updatedAt);
+    expect(migrated.document, imageDocument(['rnblob:$id']));
+    expect(server.blobCalls, isEmpty);
+    expect(server.records[key]!.record.data['document'], note.document);
+    expect(await local.store.pendingChanges(), isEmpty);
+
+    final editedDocument = imageDocument(['rnblob:$id']);
+    final children = (editedDocument['document'] as Map)['children'] as List;
+    children.add({
+      'type': 'paragraph',
+      'data': {
+        'delta': [
+          {'insert': 'Edited'},
+        ],
+      },
+    });
+    final edited = (await local.store.updateDocument(note.id, editedDocument))!;
+    await local.sync.syncNow();
+
+    expect(server.blobCalls, ['missing $id', 'upload $id', 'push']);
+    expect(server.blobs[id], bytes);
+    expect(server.records[key]!.record.updatedAt, edited.updatedAt);
+    expect(server.records[key]!.record.data['document'], editedDocument);
+    expect(await local.store.pendingChanges(), isEmpty);
+  }, skip: !blobWritesEnabled);
 
   test('local garbage collection waits for an active push', () async {
     final folder = await scratch();

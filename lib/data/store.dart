@@ -1064,14 +1064,8 @@ class NotesStore {
         (!recovery && hasOpenNoteEditor(key))) {
       return false;
     }
-    // Advance only one revision so the rewrite does not outrank newer edits
-    // made on another device while this note still held inline media.
-    final updated = current.copyWith(document: document, updatedAt: current.updatedAt + 1);
-    if (recovery) {
-      await row.put(txn, updated.toJson());
-    } else {
-      await _putNote(updated, txn);
-    }
+    // A storage rewrite keeps the original revision and any queued user edit.
+    await row.put(txn, current.copyWith(document: document).toJson());
     return true;
   });
 

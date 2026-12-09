@@ -23,7 +23,7 @@ void main() {
     store = await NotesStore.open(db, now: () => 1000);
   });
 
-  test('moves every media field, preserves date edited and queues the new revision', () async {
+  test('moves every media field without changing revisions or adding pending writes', () async {
     final document = _document('aGVsbG8=');
     final live = await store.createNote(document: document, id: 'live');
     final trashed = await store.createNote(document: document, id: 'trash');
@@ -42,10 +42,8 @@ void main() {
       await store.markSynced(pending.key, pending.updatedAt);
     }
 
-    var notifications = 0;
     final migration = BlobMigration(store, blobs);
-    expect(await migration.run(onChanged: () => notifications++), isTrue);
-    expect(notifications, 3);
+    expect(await migration.run(), isTrue);
     expect(await store.readMeta(blobMigrationKey), 'done');
 
     final rewritten = (await store.note(live.id))!.document;
@@ -73,24 +71,15 @@ void main() {
 
     for (final old in before) {
       final note = (await store.note(old.id))!;
-      expect(note.toJson(), {
-        ...old.toJson(),
-        'document': rewritten,
-        'updatedAt': old.updatedAt + 1,
-      });
+      expect(note.toJson(), {...old.toJson(), 'document': rewritten});
     }
     expect((await recoveries.record('old-clear-draft').get(db))!['document'], rewritten);
     expect((await store.note(locked.id))!.toJson(), locked.toJson());
-    expect((await store.pendingChanges()).map((change) => change.key.id).toSet(), {
-      live.id,
-      trashed.id,
-      draft.id,
-    });
+    expect(await store.pendingChanges(), isEmpty);
     expect(await blobs.list(), unorderedEquals(expectedFields.keys));
 
-    expect(await migration.run(onChanged: () => notifications++), isTrue);
-    expect(notifications, 3);
-    expect((await store.note(live.id))!.updatedAt, live.updatedAt + 1);
+    expect(await migration.run(), isTrue);
+    expect((await store.note(live.id))!.updatedAt, live.updatedAt);
   }, skip: !blobWritesEnabled);
 
   test('resumes deferred notes after reopening the store and skips finished rows', () async {
@@ -100,14 +89,14 @@ void main() {
 
     expect(await BlobMigration(store, blobs).run(), isFalse);
     expect((await store.note(deferred.id))!.document, deferred.document);
-    expect((await store.note(ready.id))!.updatedAt, ready.updatedAt + 1);
+    expect((await store.note(ready.id))!.updatedAt, ready.updatedAt);
     expect(await store.readMeta(blobMigrationKey), isNull);
 
     release();
     final reopened = await NotesStore.open(db);
     expect(await BlobMigration(reopened, blobs).run(), isTrue);
     expect(noteBlobIds((await reopened.note(deferred.id))!.document), isNotEmpty);
-    expect((await reopened.note(ready.id))!.updatedAt, ready.updatedAt + 1);
+    expect((await reopened.note(ready.id))!.updatedAt, ready.updatedAt);
   }, skip: !blobWritesEnabled);
 
   test('a concurrent edit wins the compare-and-set and is migrated on retry', () async {
@@ -125,6 +114,8 @@ void main() {
     final image = notePhotos(rewritten.document['document']).single;
     expect(await blobs.get(image), 'hello'.codeUnits);
     expect(rewritten.editedAt, winner.editedAt);
+    expect(rewritten.updatedAt, winner.updatedAt);
+    expect((await store.pendingChanges()).single.updatedAt, winner.updatedAt);
   }, skip: !blobWritesEnabled);
 
   test('a failed blob put leaves the entire row inline and retries it', () async {

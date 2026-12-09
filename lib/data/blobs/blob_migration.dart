@@ -14,14 +14,14 @@ class BlobMigration {
   final BlobStore blobs;
 
   /// Returns false when an editor or a concurrent write deferred a row.
-  Future<bool> run({void Function()? onChanged}) => store.runBlobJob(() => _run(onChanged));
+  Future<bool> run() => store.runBlobJob(_run);
 
-  Future<bool> _run(void Function()? onChanged) async {
+  Future<bool> _run() async {
     if (!blobWritesEnabled) return false;
     final state = await store.readMeta<String>(blobMigrationKey);
     if (state == 'done') return true;
     if (state != 'compact') {
-      final notes = await _rewriteRows(recovery: false, onChanged: onChanged);
+      final notes = await _rewriteRows(recovery: false);
       final recoveries = await _rewriteRows(recovery: true);
       if (!notes || !recoveries) return false;
       await store.writeMeta(blobMigrationKey, 'compact');
@@ -31,7 +31,7 @@ class BlobMigration {
     return true;
   }
 
-  Future<bool> _rewriteRows({required bool recovery, void Function()? onChanged}) async {
+  Future<bool> _rewriteRows({required bool recovery}) async {
     final progressKey = '$blobMigrationKey.${recovery ? 'recoveries' : 'notes'}';
     final progress = await store.readMeta<Object>(progressKey);
     if (progress == 'done') return true;
@@ -40,7 +40,7 @@ class BlobMigration {
 
     if (map?['scanned'] == true) {
       for (final key in deferred.toList()) {
-        if (await _rewrite(key, recovery: recovery, onChanged: onChanged)) deferred.remove(key);
+        if (await _rewrite(key, recovery: recovery)) deferred.remove(key);
         await Future<void>.delayed(Duration.zero);
       }
     } else {
@@ -49,7 +49,7 @@ class BlobMigration {
       var count = 0;
       for (final key in keys) {
         if (after != null && key.compareTo(after) <= 0) continue;
-        if (!await _rewrite(key, recovery: recovery, onChanged: onChanged)) deferred.add(key);
+        if (!await _rewrite(key, recovery: recovery)) deferred.add(key);
         if (++count % _batchSize == 0) {
           await store.writeMeta(progressKey, {'after': key, 'deferred': deferred.toList()});
         }
@@ -66,7 +66,7 @@ class BlobMigration {
     return done;
   }
 
-  Future<bool> _rewrite(String key, {required bool recovery, void Function()? onChanged}) async {
+  Future<bool> _rewrite(String key, {required bool recovery}) async {
     final note = await store.blobMigrationNote(key, recovery: recovery);
     if (note == null || note.locked || note.purged || !mayHaveInlineNoteBlobs(note.document)) {
       return true;
@@ -75,13 +75,6 @@ class BlobMigration {
     // A failed put must leave the checkpoint behind this row.
     final document = await replaceInlineNoteBlobs(note.document, blobs.put);
     if (identical(document, note.document)) return true;
-    final applied = await store.replaceBlobMigrationDocument(
-      key,
-      note,
-      document,
-      recovery: recovery,
-    );
-    if (applied && !recovery && !isLocalSyncCopy(key)) onChanged?.call();
-    return applied;
+    return store.replaceBlobMigrationDocument(key, note, document, recovery: recovery);
   }
 }

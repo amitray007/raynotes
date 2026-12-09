@@ -78,11 +78,10 @@ restore.
 
 ### Migration
 
-After the first frame, a background job rewrites each clear note that holds inline binary
-data: write the blobs, swap in references, keep `editedAt`, and bump the sync revision so the
-server copy also slims down. Ids are content hashes, so two devices migrating the same note
-produce the same document. The job is resumable (it skips notes with nothing inline) and
-compacts the database at the end.
+After the first frame, a resumable job writes local blobs, replaces inline data with references,
+and compacts the database. It keeps each note's edit time and sync revision. A synced note stays
+inline on the server until its next user edit uploads the blobs and pushes the references. This
+keeps a device with a fast clock from replacing a newer edit with a storage rewrite.
 
 ### Garbage collection
 
