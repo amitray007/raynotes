@@ -12,6 +12,8 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../app.dart';
+import '../../data/blobs/binary_resolver.dart';
 import '../../l10n/strings.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
@@ -393,8 +395,9 @@ Future<String?> _pickBackground() async {
 }
 
 /// Render once when a slider is released. Normal editor frames only draw the saved image.
-Future<String> _blurBackground(String source, double blur) async {
-  final bytes = base64Decode(source);
+Future<String> _blurBackground(String source, double blur, BinaryResolver binaries) async {
+  final bytes = await binaries.loadBinary(source);
+  if (bytes == null) throw const FormatException('Background photo is unavailable');
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
   final codec = await ui.instantiateImageCodecWithSize(
     buffer,
@@ -470,11 +473,12 @@ class _PhotoSettingsState extends State<_PhotoSettings> {
   };
 
   Future<void> _render({bool replace = false}) async {
+    final binaries = AppScope.binariesOf(context);
     setState(() => _working = true);
     try {
       final source = replace ? await _pickBackground() : _source;
       if (source == null) return;
-      final rendered = _blur == 0 ? null : await _blurBackground(source, _blur);
+      final rendered = _blur == 0 ? null : await _blurBackground(source, _blur, binaries);
       if (mounted) {
         setState(() {
           _source = source;

@@ -52,11 +52,16 @@ typedef ImageBlockComponentMenuBuilder = Widget Function(
   ImageBlockComponentWidgetState state,
 );
 
+/// Supplies an image provider for document-specific source formats.
+typedef ImageBlockProvider = ImageProvider? Function(
+    String source, bool isBase64);
+
 class ImageBlockComponentBuilder extends BlockComponentBuilder {
   ImageBlockComponentBuilder({
     super.configuration,
     this.showMenu = false,
     this.menuBuilder,
+    this.imageProvider,
   });
 
   /// Whether to show the menu of this block component.
@@ -64,6 +69,7 @@ class ImageBlockComponentBuilder extends BlockComponentBuilder {
 
   ///
   final ImageBlockComponentMenuBuilder? menuBuilder;
+  final ImageBlockProvider? imageProvider;
 
   @override
   BlockComponentWidget build(BlockComponentContext blockComponentContext) {
@@ -84,6 +90,7 @@ class ImageBlockComponentBuilder extends BlockComponentBuilder {
       ),
       showMenu: showMenu,
       menuBuilder: menuBuilder,
+      imageProvider: imageProvider,
     );
   }
 
@@ -102,12 +109,14 @@ class ImageBlockComponentWidget extends BlockComponentStatefulWidget {
     super.configuration = const BlockComponentConfiguration(),
     this.showMenu = false,
     this.menuBuilder,
+    this.imageProvider,
   });
 
   /// Whether to show the menu of this block component.
   final bool showMenu;
 
   final ImageBlockComponentMenuBuilder? menuBuilder;
+  final ImageBlockProvider? imageProvider;
 
   @override
   State<ImageBlockComponentWidget> createState() =>
@@ -154,6 +163,7 @@ class ImageBlockComponentWidgetState extends State<ImageBlockComponentWidget>
 
     Widget child = ResizableImage(
       src: src,
+      imageProvider: widget.imageProvider,
       width: width,
       height: height,
       editable: editorState.editable,

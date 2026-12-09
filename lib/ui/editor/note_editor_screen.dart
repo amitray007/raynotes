@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/strings.dart';
 import '../../app.dart';
+import '../../data/blobs/binary_ref.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/preferences.dart';
@@ -904,13 +905,18 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   Map<String, BlockComponentBuilder> _blockBuilders(EditorState editor, NotesColors colors) {
     final strings = context.l10n;
-    final key = (editor, colors, strings);
+    final binaries = _scope.binaries;
+    final key = (editor, colors, strings, binaries);
     if (_builders == null || _buildersKey != key) {
       _buildersKey = key;
       _builders = notesBlockBuilders(
-        strings: strings,
         colors,
+        strings: strings,
         editor: editor,
+        imageProvider: (source, isBase64) =>
+            isBase64 || source.startsWith('data:') || source.startsWith(BinaryRef.prefix)
+            ? DataUrlImage(source, binaries: binaries)
+            : null,
         onChecked: (item) {
           if (_checkedSort == CheckedSort.automatic) sinkCheckedItem(editor, item);
         },

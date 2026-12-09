@@ -16,9 +16,11 @@ class ResizableImage extends StatefulWidget {
     required this.width,
     required this.src,
     this.height,
+    this.imageProvider,
   });
 
   final String src;
+  final ImageBlockProvider? imageProvider;
   final double width;
   final double? height;
   final Alignment alignment;
@@ -54,14 +56,21 @@ class _ResizableImageState extends State<ResizableImage> {
   @override
   void didUpdateWidget(covariant ResizableImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.src != widget.src) _readSource();
+    if (oldWidget.src != widget.src ||
+        oldWidget.imageProvider != widget.imageProvider) {
+      _readSource();
+    }
     if (oldWidget.width != widget.width) imageWidth = widget.width;
   }
 
   void _readSource() {
     final src = widget.src;
     _networkImage = false;
-    if (isBase64(src)) {
+    final base64 = isBase64(src);
+    final provided = widget.imageProvider?.call(src, base64);
+    if (provided != null) {
+      _image = provided;
+    } else if (base64) {
       _image = MemoryImage(dataFromBase64String(src));
     } else if (isURL(src)) {
       _networkImage = true;

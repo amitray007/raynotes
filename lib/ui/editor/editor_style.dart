@@ -117,6 +117,7 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
   NotesColors colors, {
   required EditorState editor,
   AppLocalizations? strings,
+  ImageBlockProvider? imageProvider,
   void Function(Node item)? onChecked,
 }) {
   // No gap between blocks: Notes spaces paragraphs and list items exactly
@@ -131,6 +132,7 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
   );
   return {
     ...standardBlockComponentBuilderMap,
+    ImageBlockKeys.type: ImageBlockComponentBuilder(imageProvider: imageProvider),
     attachmentBlockType: AttachmentBlockBuilder(editor),
     TableBlockKeys.type: TableBlockComponentBuilder(
       configuration: config.copyWith(
