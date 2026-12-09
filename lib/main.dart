@@ -23,6 +23,7 @@ import 'data/store.dart';
 import 'platform/attachment_open.dart';
 import 'l10n/strings.dart';
 import 'sync/sync_engine.dart';
+import 'ui/note_actions.dart';
 import 'ui/onboarding/welcome.dart' deferred as onboarding;
 
 /// Set once sync starts; blobs missing on this device are fetched through it.
@@ -96,6 +97,7 @@ Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
     afterFirstFrame(() async {
       if (benchEnabled) markStartup('post_framework_frame');
       await _waitForFirstPaint();
+      if (kIsWeb) prefetchNoteEditor(whenIdle: true);
       // Android loads glass shaders when used. The sample draw can stall its raster thread.
       if (android && !kReleaseMode) GlassPerformanceMonitor.start();
       await Future.wait([

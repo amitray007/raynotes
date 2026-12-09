@@ -17,6 +17,8 @@ import 'note_sharing.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
 
+void prefetchNoteEditor({bool whenIdle = false}) => prefetchEditor(whenIdle: whenIdle);
+
 Future<void> openNote(
   BuildContext context,
   String noteId, {

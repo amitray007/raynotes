@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:appflowy_editor/appflowy_editor.dart' show ReloadableImage;
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Material;
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
@@ -13,6 +14,7 @@ import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
 import '../../data/store.dart' show isLocalSyncCopy;
 import '../../theme/tokens.dart';
+import '../note_actions.dart';
 import 'chrome_bar.dart';
 import 'glass.dart';
 import 'inset_group.dart';
@@ -196,7 +198,7 @@ class _NoteRowState extends State<NoteRow> {
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
     final selecting = widget.selected != null;
-    final content = RowPressFeedback(
+    Widget content = RowPressFeedback(
       onTap: widget.onTap,
       builder: (context, pressed, child) => AnimatedContainer(
         duration: pressed ? Duration.zero : const Duration(milliseconds: 150),
@@ -217,6 +219,13 @@ class _NoteRowState extends State<NoteRow> {
         ],
       ),
     );
+    if (kIsWeb && !selecting && widget.onTap != null) {
+      content = MouseRegion(
+        opaque: false,
+        onEnter: (_) => prefetchNoteEditor(),
+        child: Listener(onPointerDown: (_) => prefetchNoteEditor(), child: content),
+      );
+    }
     final menu = widget.menuActions.isEmpty || selecting
         ? content
         : HideChromeBar(
