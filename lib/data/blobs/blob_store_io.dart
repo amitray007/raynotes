@@ -1,0 +1,76 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:path_provider/path_provider.dart';
+
+import 'binary_ref.dart';
+import 'blob_store.dart';
+
+Future<BlobStore> openBlobStore() async =>
+    FileBlobStore.open(await getApplicationSupportDirectory());
+
+class FileBlobStore implements BlobStore {
+  FileBlobStore._(this._directory);
+
+  final Directory _directory;
+
+  static Future<FileBlobStore> open(Directory support) async {
+    final directory = await Directory('${support.path}/blobs').create(recursive: true);
+    return FileBlobStore._(directory);
+  }
+
+  File _file(String id) => File('${_directory.path}/$id');
+
+  @override
+  Future<String> put(Uint8List bytes) async {
+    final content = Uint8List.fromList(bytes);
+    final id = await blobIdFor(content);
+    final file = _file(id);
+    if (!await file.exists()) {
+      final temp = await _directory.createTemp('.write-');
+      try {
+        final pending = await File('${temp.path}/blob').writeAsBytes(content, flush: true);
+        await pending.rename(file.path);
+      } finally {
+        await temp.delete(recursive: true);
+      }
+    }
+    return '${BinaryRef.prefix}$id';
+  }
+
+  @override
+  Future<Uint8List?> get(String ref) async {
+    final id = BinaryRef.idOf(ref);
+    if (id == null) return null;
+    try {
+      return await _file(id).readAsBytes();
+    } on PathNotFoundException {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> has(String ref) async {
+    final id = BinaryRef.idOf(ref);
+    return id != null && await _file(id).exists();
+  }
+
+  @override
+  Future<void> delete(String ref) async {
+    final id = BinaryRef.idOf(ref);
+    if (id == null) return;
+    try {
+      await _file(id).delete();
+    } on PathNotFoundException {
+      return;
+    }
+  }
+
+  @override
+  Future<List<String>> list() async => [
+    await for (final entry in _directory.list(followLinks: false))
+      if (entry is File)
+        if (BinaryRef.idOf('${BinaryRef.prefix}${entry.uri.pathSegments.last}') case final id?)
+          '${BinaryRef.prefix}$id',
+  ];
+}

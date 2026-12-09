@@ -10,6 +10,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'app.dart';
 import 'bench/benchmark.dart';
 import 'bench/frame_log.dart';
+import 'data/blobs/binary_resolver.dart';
+import 'data/blobs/blob_store.dart';
 import 'data/database.dart';
 import 'data/demo_seed.dart';
 import 'data/local_backups.dart' deferred as backups;
@@ -51,9 +53,11 @@ Future<void> _launch(NotesStore store) async {
   final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
+  final blobs = Completer<BlobStore?>();
   runApp(
     RaynotesApp(
       store: store,
+      binaries: BinaryResolver(store: blobs.future),
       sync: sync,
       locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
       initialDisplay: initial.display,
@@ -63,6 +67,7 @@ Future<void> _launch(NotesStore store) async {
     ),
   );
   if (benchEnabled) markStartup('run_app');
+  unawaited(afterFirstFrame(() async => blobs.complete(await _openBlobs())));
   unawaited(
     afterFirstFrame(() async {
       if (benchEnabled) markStartup('post_framework_frame');
@@ -80,6 +85,15 @@ Future<void> _launch(NotesStore store) async {
       ]);
     }),
   );
+}
+
+Future<BlobStore?> _openBlobs() async {
+  try {
+    return await openBlobStore();
+  } catch (error) {
+    debugPrint('Couldn’t open blob store: ${error.runtimeType}');
+    return null;
+  }
 }
 
 Future<void> _waitForFirstPaint() async {
