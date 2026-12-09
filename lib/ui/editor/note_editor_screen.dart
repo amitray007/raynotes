@@ -94,7 +94,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// The key of a locked note while it is open. Saves seal the note with it.
   NoteKey? _key;
-  bool _extractUnlockedBinaries = false;
+  InlineBlobCache? _unlockedBinaries;
   bool _changingLock = false;
   int _lockRevision = 0;
   late AppScope _scope;
@@ -360,7 +360,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// [document] is the decrypted text of a locked note.
   void _attach(Note note, {Map<String, Object?>? document}) {
     _detach();
-    _extractUnlockedBinaries = false;
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
       encodeImageBytes: _writeEditorBinary,
@@ -406,6 +405,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _editor?.selectionNotifier.removeListener(_updateSelection);
     _editor?.dispose();
     _editor = null;
+    _unlockedBinaries = null;
     _math.value = null;
   }
 
@@ -618,9 +618,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   Future<Note?> _writeDocument(Note base, Map<String, Object?> document) async {
     if (!base.locked) {
-      final clear = _extractUnlockedBinaries
-          ? await extractNoteBlobs(document, _scope.store.binaries)
-          : document;
+      final cache = _unlockedBinaries;
+      final clear = cache == null
+          ? document
+          : await extractNoteBlobs(document, _scope.store.binaries, cache: cache);
       return _scope.store.updateDocument(base.id, clear, expected: base);
     }
     final key = _key;
@@ -666,6 +667,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   Iterable<String> _heldBlobIds() sync* {
     final document = _editor?.document.toJson() ?? _editBase?.document;
     if (document != null) yield* noteBlobIds(document);
+    if (_unlockedBinaries case final cache?) yield* cache.blobIds;
     if (_lockedDraft case final draft?) yield* noteBlobIds(draft.document);
   }
 
@@ -1109,8 +1111,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       final document = Map<String, Object?>.from(editor.document.toJson());
       final Note? updated;
       final NoteKey? key;
+      final cache = remove ? InlineBlobCache() : null;
       if (remove) {
-        updated = await _scope.store.removeLock(widget.noteId, document, expected: note);
+        updated = await _scope.store.removeLock(
+          widget.noteId,
+          document,
+          expected: note,
+          blobCache: cache,
+        );
         key = null;
       } else {
         final result = await _scope.locker.lockNote(_scope.store, note, document: document);
@@ -1122,7 +1130,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         return false;
       }
       _key = key;
-      _extractUnlockedBinaries = remove;
+      _unlockedBinaries = cache;
       _note = updated;
       _editBase = updated;
       _scope.sync.noteLocalChange();

@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/blobs/binary_ref.dart';
 import 'package:raynotes/data/blobs/binary_resolver.dart';
 import 'package:raynotes/data/blobs/blob_store.dart';
+import 'package:raynotes/data/blobs/document_binaries.dart';
+import 'package:raynotes/data/note_content.dart';
 
 import '../../support/test_blobs.dart';
 
@@ -71,6 +73,57 @@ void main() {
     opening.completeError(StateError('blob store unavailable'));
     await ignored;
     expect(await value, 'ABH/');
+  });
+
+  test('successive saves reuse extraction for the same editor strings', () async {
+    final blobs = await openTestBlobs();
+    final cache = InlineBlobCache();
+    final firstPhoto = String.fromCharCodes('aGVsbG8='.codeUnits);
+    final secondPhoto = String.fromCharCodes('AQID'.codeUnits);
+    var writes = 0;
+    Future<String> write(Uint8List bytes) async {
+      writes++;
+      return blobs.put(bytes);
+    }
+
+    Map<String, Object?> document(String text, Iterable<String> photos) {
+      final doc = noteDocumentFromLines([text]);
+      final page = doc['document'] as Map;
+      page['children'] = [
+        ...page['children'] as List,
+        for (final photo in photos)
+          {
+            'type': 'image',
+            'data': {'url': photo},
+          },
+      ];
+      return doc;
+    }
+
+    final initial = await replaceInlineNoteBlobs(
+      document('Before', [firstPhoto]),
+      write,
+      cache: cache,
+    );
+    expect(noteBlobIds(initial), {_helloId});
+    final edited = await replaceInlineNoteBlobs(
+      document('After', [firstPhoto, secondPhoto]),
+      write,
+      cache: cache,
+    );
+    final saved = await replaceInlineNoteBlobs(
+      document('Again', [firstPhoto, secondPhoto]),
+      write,
+      cache: cache,
+    );
+    expect(writes, 2);
+    expect(noteBlobIds(saved), noteBlobIds(edited));
+    expect(documentLines(saved), ['Again']);
+    expect(cache.blobIds, unorderedEquals(noteBlobIds(saved)));
+
+    await replaceInlineNoteBlobs(document('Removed', [secondPhoto]), write, cache: cache);
+    expect(writes, 2);
+    expect(cache.blobIds, unorderedEquals(noteBlobIds(saved).difference({_helloId})));
   });
 
   test('inline bytes are available while the store opens', () async {

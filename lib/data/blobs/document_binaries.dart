@@ -20,15 +20,28 @@ Future<Map<String, Object?>> inlineNoteBlobs(
   return base64Encode(bytes);
 });
 
+/// Remembers extracted media for the inline strings still in an open editor.
+class InlineBlobCache {
+  Map<String, String> _references = Map.identity();
+
+  Iterable<String> get blobIds => _references.values.map((ref) => BinaryRef.idOf(ref)!);
+}
+
 /// Extracts media when a note becomes clear again. Inline data remains valid
 /// when the blob store cannot accept it.
 Future<Map<String, Object?>> extractNoteBlobs(
   Map<String, Object?> document,
   BinaryResolver binaries, {
   bool rejectOversized = false,
+  InlineBlobCache? cache,
 }) async {
   if (!blobWritesEnabled && !rejectOversized) return document;
-  return replaceInlineNoteBlobs(document, binaries.storeBinary, rejectOversized: rejectOversized);
+  return replaceInlineNoteBlobs(
+    document,
+    binaries.storeBinary,
+    rejectOversized: rejectOversized,
+    cache: cache,
+  );
 }
 
 bool mayHaveInlineNoteBlobs(Map<String, Object?> document) => _binaryFields(document).any((field) {
@@ -40,23 +53,35 @@ Future<Map<String, Object?>> replaceInlineNoteBlobs(
   Map<String, Object?> document,
   BinaryWriter write, {
   bool rejectOversized = false,
-}) => _replaceBinaries(document, (value) async {
-  final bytes = BinaryRef.parse(value)?.inlineBytes;
-  if (bytes == null) return value;
-  if (bytes.length > maxBlobBytes) {
-    if (rejectOversized) throw const BlobTooLarge();
-    // Keep existing oversized media readable when migrating or unlocking.
-    return value;
-  }
-  final stored = await write(bytes);
-  return BinaryRef.idOf(stored) == null ? value : stored;
-});
+  InlineBlobCache? cache,
+}) async {
+  final current = cache == null ? null : Map<String, String>.identity();
+  final extracted = await _replaceBinaries(document, (value) async {
+    if (cache?._references[value] case final ref?) {
+      current![value] = ref;
+      return ref;
+    }
+    final bytes = BinaryRef.parse(value)?.inlineBytes;
+    if (bytes == null) return value;
+    if (bytes.length > maxBlobBytes) {
+      if (rejectOversized) throw const BlobTooLarge();
+      // Keep existing oversized media readable when migrating or unlocking.
+      return value;
+    }
+    final stored = await write(bytes);
+    if (BinaryRef.idOf(stored) == null) return value;
+    current?[value] = stored;
+    return stored;
+  });
+  if (cache != null) cache._references = current!;
+  return extracted;
+}
 
 Future<Map<String, Object?>> _replaceBinaries(
   Map<String, Object?> document,
   Future<String> Function(String) replace,
 ) async {
-  final replacements = <String, String>{};
+  final replacements = Map<String, String>.identity();
   for (final (data, key) in _binaryFields(document)) {
     final value = data[key] as String;
     if (!replacements.containsKey(value)) replacements[value] = await replace(value);

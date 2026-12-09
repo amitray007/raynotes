@@ -617,6 +617,7 @@ class NotesStore {
     Map<String, Object?> document, {
     bool edited = true,
     Note? expected,
+    InlineBlobCache? blobCache,
   }) => _update(
     id,
     edited: edited,
@@ -624,7 +625,7 @@ class NotesStore {
     where: (note) =>
         note.visible && note.locked && (expected == null || sameEditBase(expected, note)),
     (note) async {
-      final clear = await extractNoteBlobs(document, binaries);
+      final clear = await extractNoteBlobs(document, binaries, cache: blobCache);
       return _withDocument(note, clear).copyWith(lock: () => null);
     },
   );
