@@ -9,6 +9,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'app.dart';
 import 'bench/benchmark.dart';
+import 'bench/frame_log.dart';
 import 'data/database.dart';
 import 'data/demo_seed.dart';
 import 'data/local_backups.dart' deferred as backups;
@@ -26,6 +27,7 @@ Future<void> main() async {
     return;
   }
   await _initialize();
+  if (frameLogEnabled) startFrameLog();
   final store = await NotesStore.open(await openNotesDatabase());
   await _launch(store);
 }

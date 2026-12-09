@@ -34,9 +34,20 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "Raynotes"
     }
 
     buildTypes {
+        // Debug and profile builds install beside the release app as "Raynotes Dev",
+        // so a live device session never replaces the signed app or its notes.
+        debug {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Raynotes Dev"
+        }
+        getByName("profile") {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Raynotes Dev"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
