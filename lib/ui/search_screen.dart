@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,20 +23,13 @@ Future<void> openSearch(BuildContext context) async {
   final route = _SearchOverlay();
   if (!chromeBar.beginSearch(route)) return;
   try {
-    final noteId = await navigator.push(route);
-    // Bring the bottom bar back as the search fades out, not after.
-    chromeBar.endSearch(route);
-    await route.completed;
-    if (noteId != null && navigator.mounted) {
-      // Dismiss search before entering the editor so it cannot take focus back.
-      openNote(navigator.context, noteId);
-    }
+    await navigator.push(route);
   } finally {
     chromeBar.endSearch(route);
   }
 }
 
-class _SearchOverlay extends PopupRoute<String> {
+class _SearchOverlay extends PopupRoute<void> {
   // Once the fade settles, Search covers the previous route completely.
   @override
   bool get opaque => true;
@@ -94,17 +87,14 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  static const _queryDelay = Duration(milliseconds: 120);
   final _input = TextEditingController();
   final _focus = FocusNode();
   final _query = ValueNotifier('');
   final _scroll = ScrollController();
-  Timer? _debounce;
-  late final _results = _SearchResults(query: _query, scroll: _scroll, onOpen: _close);
+  late final _results = _SearchResults(query: _query, scroll: _scroll, onOpen: _open);
 
   @override
   void dispose() {
-    _debounce?.cancel();
     _input.dispose();
     _focus.dispose();
     _query.dispose();
@@ -113,24 +103,21 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _changeQuery(String value) {
-    _debounce?.cancel();
     final query = value.trim();
     if (query == _query.value) return;
-    void apply() {
-      _query.value = query;
-      if (_scroll.hasClients && _scroll.offset != 0) _scroll.jumpTo(0);
-    }
-
-    if (query.isEmpty) {
-      apply();
-    } else {
-      _debounce = Timer(_queryDelay, apply);
-    }
+    _query.value = query;
+    if (_scroll.hasClients && _scroll.offset != 0) _scroll.jumpTo(0);
   }
 
-  void _close([String? noteId]) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    Navigator.of(context).pop(noteId);
+  void _close() {
+    _focus.unfocus();
+    Navigator.of(context).pop();
+  }
+
+  void _open(String noteId) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    _focus.unfocus();
+    unawaited(openNote(context, noteId, fromSearch: true));
   }
 
   @override
@@ -264,12 +251,19 @@ class _SearchResults extends StatefulWidget {
   State<_SearchResults> createState() => _SearchResultsState();
 }
 
+typedef _SearchText = ({String plainText, String folded});
+
+String _searchableText(Note note) => note.locked ? note.title : note.plainText;
+
+Map<String, String> _foldSearchText(Map<String, String> text) =>
+    text.map((id, value) => MapEntry(id, value.toLowerCase()));
+
 class _SearchResultsState extends State<_SearchResults> with RouteShownState<_SearchResults> {
   static const _rowCacheLimit = 32;
   NotesStore? _store;
   late Stream<List<Note>> _notes;
   late Stream<Map<String, String>> _folderNames;
-  final _index = <String, ({String plainText, String folded})>{};
+  Map<String, _SearchText> _index = {};
   final _rows = <String, NoteRow>{};
   List<Note>? _source;
   List<Note> _matches = const [];
@@ -282,7 +276,7 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
     if (store == _store) return;
     _store = store;
     _source = null;
-    _index.clear();
+    _index = {};
     _rows.clear();
     _folderNames = store.watchFolders().map((folders) => {for (final f in folders) f.id: f.name});
     _notes = whileShown(store.watchNotes).map((notes) {
@@ -291,10 +285,42 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
       _rows.removeWhere((id, _) => !currentIds.contains(id));
       for (final note in notes) {
         if (note.locked && _rows[note.id]?.note.locked == false) _rows.remove(note.id);
-        if (note.locked && _index[note.id]?.plainText != note.title) _index.remove(note.id);
       }
+      _prepareIndex(notes);
       return sortNotes(notes, NoteSort.dateEdited);
     });
+  }
+
+  void _prepareIndex(List<Note> notes) {
+    final entries = <String, _SearchText>{};
+    final missing = <String, String>{};
+    for (final note in notes) {
+      final text = _searchableText(note);
+      final entry = _index[note.id];
+      if (entry != null && entry.plainText == text) {
+        entries[note.id] = entry;
+      } else {
+        missing[note.id] = text;
+      }
+    }
+    _index = entries;
+    if (missing.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(_index, entries)) unawaited(_warmIndex(entries, missing));
+    });
+  }
+
+  Future<void> _warmIndex(Map<String, _SearchText> entries, Map<String, String> missing) async {
+    try {
+      final folded = await compute(_foldSearchText, missing, debugLabel: 'Index note search text');
+      if (!mounted || !identical(_index, entries)) return;
+      for (final entry in folded.entries) {
+        entries[entry.key] = (plainText: missing[entry.key]!, folded: entry.value);
+      }
+    } catch (_) {
+      // Queries still fold any text the background index could not prepare.
+      debugPrint('Raynotes: could not prewarm search text');
+    }
   }
 
   @override
@@ -313,12 +339,12 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
   );
 
   bool _matchesText(Note note, String needle) {
-    final text = note.locked ? note.title : note.plainText;
-    var entry = _index[note.id];
-    if (entry == null || entry.plainText != text) {
-      entry = _index[note.id] = (plainText: text, folded: text.toLowerCase());
-    }
-    return entry.folded.contains(needle);
+    final text = _searchableText(note);
+    final entry = _index[note.id];
+    if (entry != null && entry.plainText == text) return entry.folded.contains(needle);
+    final folded = text.toLowerCase();
+    _index[note.id] = (plainText: text, folded: folded);
+    return folded.contains(needle);
   }
 
   List<Note> _filter(List<Note> notes, String needle) {
