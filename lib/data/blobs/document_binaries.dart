@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show compute, kIsWeb;
 
 import '../note_content.dart';
 import 'binary_ref.dart';
@@ -49,10 +52,13 @@ bool mayHaveInlineNoteBlobs(Map<String, Object?> document) => _binaryFields(docu
   return !(data[key] as String).startsWith(BinaryRef.prefix);
 });
 
+Uint8List? _inlineBytes(String value) => BinaryRef.parse(value)?.inlineBytes;
+
 Future<Map<String, Object?>> replaceInlineNoteBlobs(
   Map<String, Object?> document,
   BinaryWriter write, {
   bool rejectOversized = false,
+  bool decodeInBackground = false,
   InlineBlobCache? cache,
 }) async {
   final current = cache == null ? null : Map<String, String>.identity();
@@ -61,7 +67,9 @@ Future<Map<String, Object?>> replaceInlineNoteBlobs(
       current![value] = ref;
       return ref;
     }
-    final bytes = BinaryRef.parse(value)?.inlineBytes;
+    final bytes = decodeInBackground && !kIsWeb && value.length >= 1024 * 1024
+        ? await compute(_inlineBytes, value, debugLabel: 'Decode legacy note media')
+        : _inlineBytes(value);
     if (bytes == null) return value;
     if (bytes.length > maxBlobBytes) {
       if (rejectOversized) throw const BlobTooLarge();

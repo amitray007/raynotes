@@ -26,7 +26,9 @@ import 'widgets/notes_page.dart';
 import 'widgets/route_shown.dart';
 
 class FoldersScreen extends StatefulWidget {
-  const FoldersScreen({super.key});
+  const FoldersScreen({super.key, this.initialOverview});
+
+  final FolderOverview? initialOverview;
 
   @override
   State<FoldersScreen> createState() => _FoldersScreenState();
@@ -39,6 +41,9 @@ class _FoldersScreenState extends State<FoldersScreen> with RouteShownState<Fold
   bool _editing = false;
   final _collapsedFolders = <String>{};
   NotesStore? _store;
+  late final _initialOutline = widget.initialOverview == null
+      ? null
+      : _outline(widget.initialOverview!.folders);
   late Stream<({List<_Branch> roots, int deleted})> _folders;
   late Stream<NoteCounts> _notes;
 
@@ -60,8 +65,10 @@ class _FoldersScreenState extends State<FoldersScreen> with RouteShownState<Fold
     final colors = NotesColors.of(context);
     return StreamBuilder<({List<_Branch> roots, int deleted})>(
       stream: _folders,
+      initialData: _initialOutline,
       builder: (context, folderSnap) => StreamBuilder<NoteCounts>(
         stream: _notes,
+        initialData: widget.initialOverview?.counts,
         builder: (context, noteSnap) {
           final roots = folderSnap.data?.roots ?? const <_Branch>[];
           final counts = noteSnap.data;

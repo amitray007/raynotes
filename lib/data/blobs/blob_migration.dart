@@ -38,23 +38,39 @@ class BlobMigration {
     final map = progress as Map?;
     final deferred = ((map?['deferred'] as List?) ?? const []).cast<String>().toSet();
 
-    if (map?['scanned'] == true) {
-      for (final key in deferred.toList()) {
-        if (await _rewrite(key, recovery: recovery)) deferred.remove(key);
+    final scanned = map?['scanned'] == true;
+    final keys = scanned
+        ? deferred.toList()
+        : await store.blobMigrationKeys(recovery: recovery, after: map?['after'] as String?);
+    for (var start = 0; start < keys.length; start += _batchSize) {
+      final batch = keys.skip(start).take(_batchSize);
+      final rewrites = <BlobMigrationRewrite>[];
+      for (final key in batch) {
+        final note = await store.blobMigrationNote(key, recovery: recovery);
+        deferred.remove(key);
+        if (note != null && !note.locked && !note.purged && mayHaveInlineNoteBlobs(note.document)) {
+          if (!recovery && store.hasOpenNoteEditor(key)) {
+            deferred.add(key);
+          } else {
+            final document = await replaceInlineNoteBlobs(
+              note.document,
+              blobs.put,
+              decodeInBackground: true,
+            );
+            if (!identical(document, note.document)) {
+              rewrites.add((key: key, expected: note, document: document));
+            }
+          }
+        }
+        // Let input run between row preparations even when storage calls complete immediately.
         await Future<void>.delayed(Duration.zero);
       }
-    } else {
-      final after = map?['after'] as String?;
-      final keys = await store.blobMigrationKeys(recovery: recovery);
-      var count = 0;
-      for (final key in keys) {
-        if (after != null && key.compareTo(after) <= 0) continue;
-        if (!await _rewrite(key, recovery: recovery)) deferred.add(key);
-        if (++count % _batchSize == 0) {
-          await store.writeMeta(progressKey, {'after': key, 'deferred': deferred.toList()});
-        }
-        // Large photos take CPU time to decode and hash. Let frames and input run between rows.
-        await Future<void>.delayed(Duration.zero);
+      if (rewrites.isNotEmpty) {
+        deferred.addAll(await store.replaceBlobMigrationDocuments(rewrites, recovery: recovery));
+      }
+      // Checkpoint only after all row changes in this batch have committed.
+      if (!scanned) {
+        await store.writeMeta(progressKey, {'after': batch.last, 'deferred': deferred.toList()});
       }
     }
 
@@ -64,17 +80,5 @@ class BlobMigration {
       done ? 'done' : {'scanned': true, 'deferred': deferred.toList()},
     );
     return done;
-  }
-
-  Future<bool> _rewrite(String key, {required bool recovery}) async {
-    final note = await store.blobMigrationNote(key, recovery: recovery);
-    if (note == null || note.locked || note.purged || !mayHaveInlineNoteBlobs(note.document)) {
-      return true;
-    }
-    if (!recovery && store.hasOpenNoteEditor(key)) return false;
-    // A failed put must leave the checkpoint behind this row.
-    final document = await replaceInlineNoteBlobs(note.document, blobs.put);
-    if (identical(document, note.document)) return true;
-    return store.replaceBlobMigrationDocument(key, note, document, recovery: recovery);
   }
 }

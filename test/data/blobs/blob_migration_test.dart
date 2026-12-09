@@ -1,9 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/blobs/binary_resolver.dart';
 import 'package:raynotes/data/blobs/blob_migration.dart';
 import 'package:raynotes/data/blobs/blob_store.dart';
+import 'package:raynotes/data/blobs/blob_store_io.dart';
 import 'package:raynotes/data/blobs/document_binaries.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/store.dart';
@@ -102,7 +105,7 @@ void main() {
   test('a concurrent edit wins the compare-and-set and is migrated on retry', () async {
     final note = await store.createNote(document: _document('AQID'));
     final edited = _document('aGVsbG8=');
-    final intercepted = _InterceptPut(blobs, () async {
+    final intercepted = _InterceptPut(blobs, (_) async {
       await store.updateDocument(note.id, edited, expected: note);
     });
 
@@ -118,9 +121,54 @@ void main() {
     expect((await store.pendingChanges()).single.updatedAt, winner.updatedAt);
   }, skip: !blobWritesEnabled);
 
+  test('restarts after a committed batch and keeps its deferred editor', () async {
+    final editing = await store.createNote(document: _document('AQID'), id: 'a');
+    final first = await store.createNote(document: _document('aGVsbG8='), id: 'b');
+    for (final id in ['c', 'd', 'e', 'f', 'g', 'h']) {
+      await store.createNote(document: noteDocumentFromLines(['Text']), id: id);
+    }
+    final ninth = await store.createNote(document: _document('BAUG'), id: 'i');
+    final release = store.holdNoteForEditing(editing.id);
+    final holdTextNote = store.holdNoteForEditing('c');
+    addTearDown(holdTextNote);
+    final interrupted = _InterceptPut(blobs, (bytes) async {
+      if (bytes.length == 3 && bytes.first == 4) throw StateError('write failed');
+    }, once: false);
+
+    await expectLater(BlobMigration(store, interrupted).run(), throwsStateError);
+    expect(await store.readMeta('$blobMigrationKey.notes'), {
+      'after': 'h',
+      'deferred': ['a'],
+    });
+    expect(noteBlobIds((await store.note(first.id))!.document), isNotEmpty);
+    expect((await store.note(ninth.id))!.document, ninth.document);
+    expect((await store.note(editing.id))!.document, editing.document);
+
+    release();
+    final reopened = await NotesStore.open(db);
+    expect(await BlobMigration(reopened, blobs).run(), isFalse);
+    expect(await BlobMigration(reopened, blobs).run(), isTrue);
+    expect(noteBlobIds((await reopened.note(editing.id))!.document), isNotEmpty);
+    expect(noteBlobIds((await reopened.note(ninth.id))!.document), isNotEmpty);
+  }, skip: !blobWritesEnabled);
+
+  test('writes large legacy media as the same bytes in the file store', () async {
+    final directory = await Directory.systemTemp.createTemp('raynotes-migrate-large-');
+    addTearDown(() => directory.delete(recursive: true));
+    final localBlobs = await FileBlobStore.open(directory);
+    final bytes = Uint8List(2 * 1024 * 1024);
+    final note = await store.createNote(document: _document(base64Encode(bytes)));
+    final expected = 'rnblob:5647f05ec18958947d32874eeb788fa396a05d0bab7c1b71f112ceb7e9b31eee';
+
+    expect(await BlobMigration(store, localBlobs).run(), isTrue);
+    final migrated = (await store.note(note.id))!;
+    expect(notePhotos(migrated.document['document']).single, expected);
+    expect(await localBlobs.get(expected), bytes);
+  }, skip: !blobWritesEnabled);
+
   test('a failed blob put leaves the entire row inline and retries it', () async {
     final note = await store.createNote(document: _document('aGVsbG8='));
-    final interrupted = _InterceptPut(blobs, () async => throw StateError('write failed'));
+    final interrupted = _InterceptPut(blobs, (_) async => throw StateError('write failed'));
 
     await expectLater(BlobMigration(store, interrupted).run(), throwsStateError);
     expect((await store.note(note.id))!.toJson(), note.toJson());
@@ -153,18 +201,19 @@ Map<String, Object?> _document(String image) {
 }
 
 class _InterceptPut implements BlobStore {
-  _InterceptPut(this._blobs, this._afterPut);
+  _InterceptPut(this._blobs, this._afterPut, {this.once = true});
 
   final BlobStore _blobs;
-  final Future<void> Function() _afterPut;
+  final Future<void> Function(Uint8List) _afterPut;
+  final bool once;
   bool _called = false;
 
   @override
   Future<String> put(Uint8List bytes) async {
     final ref = await _blobs.put(bytes);
-    if (!_called) {
+    if (!once || !_called) {
       _called = true;
-      await _afterPut();
+      await _afterPut(bytes);
     }
     return ref;
   }

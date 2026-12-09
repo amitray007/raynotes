@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show compute;
 import 'package:path_provider/path_provider.dart';
 
 import 'binary_ref.dart';
@@ -28,7 +29,9 @@ class FileBlobStore implements BlobStore {
   Future<String> put(Uint8List bytes) async {
     checkBlobSize(bytes.length);
     final content = Uint8List.fromList(bytes);
-    final id = await blobIdFor(content);
+    final id = content.length >= 1024 * 1024
+        ? await compute(blobIdFor, content, debugLabel: 'Hash note media')
+        : await blobIdFor(content);
     return _writes.run(() async {
       final file = _file(id);
       if (await file.exists()) {
