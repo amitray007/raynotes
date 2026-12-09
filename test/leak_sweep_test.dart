@@ -43,7 +43,9 @@ void main() {
     addTearDown(sync.dispose);
     addTearDown(locker.dispose);
 
-    await tester.pumpWidget(RaynotesApp(store: store, sync: sync, locker: locker));
+    await tester.pumpWidget(
+      RaynotesApp(store: store, sync: sync, locker: locker, initialAppLock: false),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sweep Folder').hitTestable());
     await tester.pumpAndSettle();
