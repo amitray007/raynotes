@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../note_actions.dart';
 import '../search_screen.dart';
@@ -146,9 +147,13 @@ class ChromeBarHost extends StatelessWidget {
                   tween: Tween(end: visible ? 1 : 0),
                   duration: const Duration(milliseconds: 150),
                   builder: (context, opacity, child) =>
-                      // A hidden bar leaves the tree.
+                      // A hidden bar leaves the tree. A shown bar skips the
+                      // Opacity layer, which would keep its glass out of the
+                      // shared backdrop read.
                       opacity == 0
                       ? const SizedBox.shrink()
+                      : opacity == 1
+                      ? child!
                       : Opacity(opacity: opacity, child: child),
                   // Focus nodes outside any route's focus scope break the reading-order sort
                   // at launch. Cmd/Ctrl-N and Cmd/Ctrl-F still cover keyboards.
@@ -159,14 +164,18 @@ class ChromeBarHost extends StatelessWidget {
                       // Keeps the last folder while the bar fades out.
                       child: Material(
                         type: MaterialType.transparency,
-                        child: SearchComposeBar(
-                          onSearch: () => openSearch(navigator.currentContext!),
-                          onCompose: spec?.showCompose == false
-                              ? null
-                              : () => createAndOpenNote(
-                                  navigator.currentContext!,
-                                  folderId: spec?.folderId,
-                                ),
+                        // The search field and compose button read the
+                        // page behind them once, together.
+                        child: lg.GlassBackdropGroup(
+                          child: SearchComposeBar(
+                            onSearch: () => openSearch(navigator.currentContext!),
+                            onCompose: spec?.showCompose == false
+                                ? null
+                                : () => createAndOpenNote(
+                                    navigator.currentContext!,
+                                    folderId: spec?.folderId,
+                                  ),
+                          ),
                         ),
                       ),
                     ),

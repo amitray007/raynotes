@@ -2,8 +2,8 @@
 
 ## Rendering changes
 
-- On Android and web, Glass starts with live chrome. Raynotes checks groups of 24 raster frames after the first frame, up to 120 frames. A group with a median over 20 ms selects frosted chrome for the session. The frosted fill keeps the tint, rim, and shape. Classic keeps its selected style. Reduce Transparency still selects opaque surfaces, and the automatic gate leaves the stored setting alone.
-- Menu, context-menu, and dialog platters paint their glass treatment without sampling the route. Springs and scrims still animate. The context preview, menu header, and dialog content use repaint boundaries. This avoids allocating a route-sized snapshot.
+- On Android and web, Glass starts with live chrome. Raynotes checks groups of 24 raster frames after the first frame, up to 120 frames. A group with a median over 20 ms selects frosted chrome for the session. The choice is not saved: the next launch tries live glass again. The frosted fill keeps the tint, rim, and shape over one plain Gaussian blur (sigma 12); the bars share that backdrop read through `GlassBackdropGroup`. Classic keeps its selected style. Reduce Transparency still selects opaque surfaces, and the automatic gate leaves the stored setting alone.
+- Menu, context-menu, and dialog platters sample the route like the chrome, so the page shows through their blur. With frosted chrome or the Classic style they fall back to the frosted platter. Springs and scrims still animate. The context preview, menu header, and dialog content use repaint boundaries. This avoids allocating a route-sized snapshot.
 - The scrolling header uses a fixed, clipped 5 px blur while content passes underneath it. Frosted chrome and reduced transparency use the fade alone.
 - The vendored renderer uses direct inherited lookups and shares shader loads. It draws a small standard shader sample during startup and reuses paint and tint on subsequent draws. See the [vendor patch notes](../../third_party/liquid_glass_widgets/README.md#raynotes-patches).
 

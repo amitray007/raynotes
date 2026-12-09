@@ -692,8 +692,15 @@ class _InverseShapeClipper extends CustomClipper<Path> {
       oldClipper.shape != shape;
 }
 
-/// A tint, directional rim and soft shadow painted without sampling the route.
+/// A tint, directional rim and soft shadow over a plain backdrop blur.
+///
+/// Raynotes patch: the fill used to skip the backdrop entirely, so content
+/// under a frosted bar showed through as sharp text. A single Gaussian blur,
+/// shared through [GlassBackdropGroup] where the bars group their glass,
+/// keeps the frosted look at a fraction of the lens shader's cost.
 class _StaticFrostedFill extends StatelessWidget {
+  static const _frostSigma = 12.0;
+
   const _StaticFrostedFill({
     required this.shape,
     required this.settings,
@@ -719,7 +726,7 @@ class _StaticFrostedFill extends StatelessWidget {
     final top = Color.lerp(tint, const Color(0xFFFFFFFF),
         dark ? 0.035 + glowIntensity * 0.08 : 0.45)!;
     final bottom = Color.lerp(tint, const Color(0xFF000000), dark ? 0.12 : 0.035)!;
-    final alpha = opaque ? 1.0 : (isOverlay ? 0.98 : 0.92);
+    final alpha = opaque ? 1.0 : (isOverlay ? 0.82 : 0.7);
     final border = dark ? const Color(0x28FFFFFF) : const Color(0xBFFFFFFF);
     final outline = shape.toOutlinedBorder();
     final clipped = _ShapeClip(
@@ -752,12 +759,26 @@ class _StaticFrostedFill extends StatelessWidget {
       ),
       child: clipped,
     );
-    if (radius == null) return surface;
+    final frosted = opaque
+        ? surface
+        : ClipPath(
+            clipper: ShapeBorderClipper(shape: outline),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: _frostSigma,
+                sigmaY: _frostSigma,
+                tileMode: TileMode.mirror,
+              ),
+              backdropGroupKey: GlassBackdropGroup.keyOf(context),
+              child: surface,
+            ),
+          );
+    if (radius == null) return frosted;
     // The rounded-rect blur lets the renderer reuse the shadow mask as the
     // platter resizes. The fill, rim, and clip keep their original outline.
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: radius, boxShadow: shadows),
-      child: surface,
+      child: frosted,
     );
   }
 }

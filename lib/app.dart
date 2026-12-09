@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
@@ -148,6 +150,7 @@ class _RaynotesAppState extends State<RaynotesApp> {
                   theme: _tinted(
                     glass ? const GlassThemeData.ios27() : const GlassThemeData.classic(),
                     NotesColors.of(context).accent,
+                    frost: glass,
                   ),
                   child: GlassAccessibilityScope(
                     reduceTransparency: settings.reduceTransparency ? true : null,
@@ -189,13 +192,22 @@ class _RaynotesAppState extends State<RaynotesApp> {
 }
 
 /// [theme] with the accent as the primary color of every glass widget.
-GlassThemeData _tinted(GlassThemeData theme, Color accent) {
+///
+/// Standard quality, which Android starts at, drops the iOS 27 frost and
+/// keeps a blur of a quarter of its sigma (2), so text under the bars stayed
+/// readable. A blur of [_standardBlur] frosts it the way the reference does.
+GlassThemeData _tinted(GlassThemeData theme, Color accent, {required bool frost}) {
   final glow = GlassGlowColors(primary: accent);
-  return theme.copyWith(
-    light: theme.light.copyWith(glowColors: glow),
-    dark: theme.dark.copyWith(glowColors: glow),
+  GlassThemeVariant tint(GlassThemeVariant variant) => variant.copyWith(
+    glowColors: glow,
+    settings: frost
+        ? variant.settings?.copyWith(blur: math.max(variant.settings?.blur ?? 0, _standardBlur))
+        : null,
   );
+  return theme.copyWith(light: tint(theme.light), dark: tint(theme.dark));
 }
+
+const _standardBlur = 6.0;
 
 /// Transparent status and navigation bars with icons that contrast the page.
 SystemUiOverlayStyle _systemBars(Brightness brightness) {

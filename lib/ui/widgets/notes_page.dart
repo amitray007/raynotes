@@ -115,21 +115,24 @@ class _NotesPageState extends State<NotesPage> {
             right: NotesMetrics.gutter,
             child: SizedBox(
               height: NotesMetrics.iconButton,
-              child: Row(
-                children: [
-                  ?leading,
-                  Expanded(
-                    child: ValueListenableBuilder(
-                      valueListenable: _collapsed,
-                      builder: (context, collapsed, _) => AnimatedOpacity(
-                        opacity: collapsed ? 1 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        child: _InlineTitle(title: widget.title, subtitle: widget.subtitle),
+              // The top buttons read the page behind them once, together.
+              child: lg.GlassBackdropGroup(
+                child: Row(
+                  children: [
+                    ?leading,
+                    Expanded(
+                      child: ValueListenableBuilder(
+                        valueListenable: _collapsed,
+                        builder: (context, collapsed, _) => AnimatedOpacity(
+                          opacity: collapsed ? 1 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          child: _InlineTitle(title: widget.title, subtitle: widget.subtitle),
+                        ),
                       ),
                     ),
-                  ),
-                  ...widget.trailing,
-                ],
+                    ...widget.trailing,
+                  ],
+                ),
               ),
             ),
           ),

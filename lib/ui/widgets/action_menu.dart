@@ -61,7 +61,6 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
   Widget build(BuildContext context) {
     final dark = lg.GlassTheme.brightnessOf(context) == Brightness.dark;
     final fill = dark ? const Color(0xFF28282A) : const Color(0xFFFCFCFD);
-    final frosted = lg.GlassFrostedScope.maybeOf(context)?.overlays ?? false;
     final separator = dark ? const Color(0x19FFFFFF) : const Color(0x11000000);
     final inChromeGroup = context.findAncestorWidgetOfExactType<GlassButtonGroup>() != null;
 
@@ -85,16 +84,16 @@ class _ActionMenuState<T> extends State<ActionMenu<T>> {
       rowSeparatorColor: const Color(0x00000000),
       quality: overlayGlassQuality,
       settings: lg.LiquidGlassSettings(
-        glassColor: fill.withValues(alpha: 0.96),
+        // Translucent, so the page shows through the blur as in iOS 27.
+        glassColor: fill.withValues(alpha: 0.72),
         thickness: 12,
         blur: 20,
         lightIntensity: 0,
         shadow: const [],
       ),
-      opaqueColor:
-          opaqueOverlayColor(context) ??
-          widget.surfaceColor ??
-          (frosted ? fill.withValues(alpha: 0.99) : null),
+      // Frosted overlays keep their blur too; only Reduce Transparency and
+      // menus over readable content draw solid.
+      opaqueColor: opaqueOverlayColor(context) ?? widget.surfaceColor,
       border:
           widget.border ??
           BorderSide(color: dark ? const Color(0x38FFFFFF) : const Color(0x24000000), width: 0.7),
