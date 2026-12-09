@@ -20,8 +20,10 @@ dependencies:
   flutter_slidable: ^5.2.0
   html: ^0.15.7
   http: ^1.6.0
+  idb_shim: 2.11.4
   image_picker: ^1.2.4
   intl: ^0.20.3
+  mime: ^2.1.0
   path_provider: ^2.1.6
   sembast: ^3.10.1
   sembast_web: ^2.4.7

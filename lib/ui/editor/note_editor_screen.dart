@@ -8,6 +8,9 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/strings.dart';
 import '../../app.dart';
+import '../../data/blobs/binary_ref.dart';
+import '../../data/blobs/blob_store.dart';
+import '../../data/blobs/document_binaries.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/preferences.dart';
@@ -91,8 +94,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// The key of a locked note while it is open. Saves seal the note with it.
   NoteKey? _key;
+  InlineBlobCache? _unlockedBinaries;
+  bool _changingLock = false;
   int _lockRevision = 0;
   late AppScope _scope;
+  late final void Function() _releaseNoteHold;
 
   @override
   void initState() {
@@ -106,6 +112,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _scope = AppScope.of(context);
     if (!_initialized) {
       _initialized = true;
+      _releaseNoteHold = _scope.store.holdNoteForEditing(widget.noteId, blobIds: _heldBlobIds);
       _scope.locker.addListener(_onLockChanged);
       // A new note is empty and can open with its keyboard immediately.
       final route = ModalRoute.of(context);
@@ -355,6 +362,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _detach();
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
+      encodeImageBytes: _writeEditorBinary,
+      acceptImageSize: (size) {
+        if (size <= maxBlobBytes) return true;
+        if (mounted) showToast(context, context.l10n.photoIsTooLarge);
+        return false;
+      },
     );
     _folds = CollapsibleBlocks(editor);
     _editorScroll = EditorScrollController(editorState: editor, cacheExtent: 0);
@@ -392,6 +405,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _editor?.selectionNotifier.removeListener(_updateSelection);
     _editor?.dispose();
     _editor = null;
+    _unlockedBinaries = null;
     _math.value = null;
   }
 
@@ -603,7 +617,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   Future<Note?> _writeDocument(Note base, Map<String, Object?> document) async {
-    if (!base.locked) return _scope.store.updateDocument(base.id, document, expected: base);
+    if (!base.locked) {
+      final cache = _unlockedBinaries;
+      final clear = cache == null
+          ? document
+          : await extractNoteBlobs(document, _scope.store.binaries, cache: cache);
+      return _scope.store.updateDocument(base.id, clear, expected: base);
+    }
     final key = _key;
     if (key == null) return null;
     final saved = await _scope.locker.saveEditedNote(_scope.store, base, document, key);
@@ -644,9 +664,27 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (await _scope.store.discardEmptyNote(base) != null) _scope.sync.noteLocalChange();
   }
 
+  Iterable<String> _heldBlobIds() sync* {
+    final document = _editor?.document.toJson() ?? _editBase?.document;
+    if (document != null) yield* noteBlobIds(document);
+    if (_unlockedBinaries case final cache?) yield* cache.blobIds;
+    if (_lockedDraft case final draft?) yield* noteBlobIds(draft.document);
+  }
+
+  Future<void> _releaseAfterPendingWrites() async {
+    try {
+      await _saveInFlight;
+      await _rewriteInFlight;
+      await _draftWrite;
+    } finally {
+      _releaseNoteHold();
+    }
+  }
+
   @override
   void dispose() {
     _disposing = true;
+    unawaited(_releaseAfterPendingWrites());
     WidgetsBinding.instance.removeObserver(this);
     _entrance?.animation?.removeStatusListener(_openAfterEntrance);
     _finishEntrance();
@@ -904,13 +942,18 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   Map<String, BlockComponentBuilder> _blockBuilders(EditorState editor, NotesColors colors) {
     final strings = context.l10n;
-    final key = (editor, colors, strings);
+    final binaries = _scope.binaries;
+    final key = (editor, colors, strings, binaries);
     if (_builders == null || _buildersKey != key) {
       _buildersKey = key;
       _builders = notesBlockBuilders(
-        strings: strings,
         colors,
+        strings: strings,
         editor: editor,
+        imageProvider: (source, isBase64) =>
+            isBase64 || source.startsWith('data:') || source.startsWith(BinaryRef.prefix)
+            ? DataUrlImage(source, binaries: binaries)
+            : null,
         onChecked: (item) {
           if (_checkedSort == CheckedSort.automatic) sinkCheckedItem(editor, item);
         },
@@ -922,6 +965,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// The caret when the attach menu opened; the menu may clear the selection.
   Selection? _attachCaret;
 
+  Future<String> _writeEditorBinary(Uint8List bytes) => _scope.binaries.storeBinary(
+    bytes,
+    inline: _disposing || _note?.locked != false || _changingLock,
+  );
+
   Future<void> _addAttachment(EditorState editor, AttachSource source, {Selection? caret}) =>
       attach(context, editor, source, () {
         if (!identical(_editor, editor) || _note?.readOnly == true) return false;
@@ -931,7 +979,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           editor.selection = caret;
         }
         return true;
-      });
+      }, _writeEditorBinary);
 
   Note _currentNote(Note note) {
     final editor = _editor;
@@ -997,7 +1045,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         if (revision != _editRevision) continue;
         _dirty = false;
         if (mounted && !_disposing && identical(editor, _editor)) {
-          _attach(updated, document: next);
+          _attach(updated, document: updated.locked ? next : null);
         }
         break;
       }
@@ -1044,12 +1092,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _saveTimer?.cancel();
     final wasDirty = _dirty;
     _dirty = false;
+    _changingLock = true;
     final write = _persistLock(editor, note, remove: remove);
     _saveInFlight = write;
     _updateCanPop();
     try {
       if (!await write && identical(editor, _editor)) _dirty = _dirty || wasDirty;
     } finally {
+      _changingLock = false;
       _saveInFlight = null;
       _updateCanPop();
       _refreshAfterWrite();
@@ -1061,8 +1111,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       final document = Map<String, Object?>.from(editor.document.toJson());
       final Note? updated;
       final NoteKey? key;
+      final cache = remove ? InlineBlobCache() : null;
       if (remove) {
-        updated = await _scope.store.removeLock(widget.noteId, document, expected: note);
+        updated = await _scope.store.removeLock(
+          widget.noteId,
+          document,
+          expected: note,
+          blobCache: cache,
+        );
         key = null;
       } else {
         final result = await _scope.locker.lockNote(_scope.store, note, document: document);
@@ -1074,6 +1130,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         return false;
       }
       _key = key;
+      _unlockedBinaries = cache;
       _note = updated;
       _editBase = updated;
       _scope.sync.noteLocalChange();
@@ -1234,10 +1291,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     Object? value;
     if (!clear) {
       if (background) {
-        value = await choosePagePhoto(context, root.attributes[attribute]);
+        value = await choosePagePhoto(context, root.attributes[attribute], _writeEditorBinary);
         if (value == null) return;
       } else {
-        final cover = await choosePageCover(context, root);
+        final cover = await choosePageCover(context, root, _writeEditorBinary);
         if (cover == null) return;
         value = cover.photo;
       }

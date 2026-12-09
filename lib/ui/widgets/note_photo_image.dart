@@ -1,11 +1,15 @@
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:appflowy_editor/appflowy_editor.dart'
+    show ImageAvailability, ImageReloads, ReloadableImage;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/foundation.dart';
 
+import '../../app.dart';
+import '../../data/blobs/binary_ref.dart';
+import '../../data/blobs/binary_resolver.dart';
 import '../../data/models.dart';
 import '../../theme/tokens.dart';
 
@@ -20,17 +24,21 @@ Color pageBackgroundColor(BuildContext context, PageBackground background) {
   };
 }
 
-/// A photo stored in a note as a base64 `data:` URL.
-///
-/// The cache key is the photo's content, not a decoded byte array, so the
-/// same photo opened again, or shown in a row and a note, reuses one decoded
-/// image from Flutter's image cache. The base64 text is decoded only when the
-/// cache misses.
+/// Loads note photos on a cache miss, including photos stored by content hash.
 @immutable
-class DataUrlImage extends ImageProvider<DataUrlImageKey> {
-  const DataUrlImage(this.dataUrl);
+class DataUrlImage extends ImageProvider<DataUrlImageKey> implements ImageAvailability {
+  const DataUrlImage(this.dataUrl, {this.binaries = const BinaryResolver()});
 
   final String dataUrl;
+  final BinaryResolver binaries;
+
+  @override
+  ImageReloads? get reloads {
+    final id = BinaryRef.idOf(dataUrl);
+    if (id == null) return null;
+    final events = binaries.availableBlobs?.call();
+    return events == null ? null : (events: events, id: id);
+  }
 
   @override
   Future<DataUrlImageKey> obtainKey(ImageConfiguration configuration) =>
@@ -41,7 +49,8 @@ class DataUrlImage extends ImageProvider<DataUrlImageKey> {
       MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1, debugLabel: 'DataUrlImage');
 
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
-    final bytes = base64Decode(dataUrl.substring(dataUrl.indexOf(',') + 1));
+    final bytes = await binaries.loadBinary(dataUrl);
+    if (bytes == null) throw const FormatException('Photo data is unavailable');
     return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
   }
 
@@ -55,11 +64,20 @@ class DataUrlImage extends ImageProvider<DataUrlImageKey> {
 /// Identifies a [DataUrlImage] in the image cache without holding its text.
 @immutable
 class DataUrlImageKey {
-  DataUrlImageKey(String dataUrl)
-    : _length = dataUrl.length,
+  factory DataUrlImageKey(String value) {
+    final id = BinaryRef.idOf(value);
+    return id == null ? DataUrlImageKey._inline(value) : DataUrlImageKey._blob(id);
+  }
+
+  DataUrlImageKey._inline(String dataUrl)
+    : _blobId = null,
+      _length = dataUrl.length,
       _hash = dataUrl.hashCode,
       _tail = dataUrl.substring(math.max(0, dataUrl.length - 32));
 
+  const DataUrlImageKey._blob(this._blobId) : _length = 0, _hash = 0, _tail = '';
+
+  final String? _blobId;
   final int _length;
   final int _hash;
   final String _tail;
@@ -67,12 +85,13 @@ class DataUrlImageKey {
   @override
   bool operator ==(Object other) =>
       other is DataUrlImageKey &&
+      other._blobId == _blobId &&
       other._length == _length &&
       other._hash == _hash &&
       other._tail == _tail;
 
   @override
-  int get hashCode => Object.hash(_length, _hash);
+  int get hashCode => _blobId?.hashCode ?? Object.hash(_length, _hash);
 }
 
 class NotePhotoImage extends StatelessWidget {
@@ -86,16 +105,20 @@ class NotePhotoImage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final ratio = MediaQuery.devicePixelRatioOf(context);
-        return Image(
-          image: ResizeImage(
-            DataUrlImage(photo),
-            width: (constraints.maxWidth * ratio).ceil().clamp(1, 1600),
-            height: (constraints.maxHeight * ratio).ceil().clamp(1, 1600),
-            policy: ResizeImagePolicy.fit,
+        final source = DataUrlImage(photo, binaries: AppScope.binariesOf(context));
+        return ReloadableImage.wrap(
+          Image(
+            image: ResizeImage(
+              source,
+              width: (constraints.maxWidth * ratio).ceil().clamp(1, 1600),
+              height: (constraints.maxHeight * ratio).ceil().clamp(1, 1600),
+              policy: ResizeImagePolicy.fit,
+            ),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => fallback,
           ),
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => fallback,
+          source,
         );
       },
     );

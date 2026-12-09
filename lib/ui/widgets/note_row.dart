@@ -1,11 +1,13 @@
 import 'dart:math';
 
+import 'package:appflowy_editor/appflowy_editor.dart' show ReloadableImage;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Material;
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../l10n/strings.dart';
+import '../../app.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/note_groups.dart';
@@ -325,9 +327,9 @@ class _NoteRowState extends State<NoteRow> {
   }
 
   List<Widget> _thumbnail() {
-    final base64 = _image;
-    if (base64 == null) return const [];
-    return [const SizedBox(width: 12), _Thumbnail(base64: base64)];
+    final photo = _image;
+    if (photo == null) return const [];
+    return [const SizedBox(width: 12), _Thumbnail(photo: photo)];
   }
 
   ActionPane? _pane(List<SwipeAction> actions) {
@@ -381,29 +383,33 @@ class _RoundAction extends StatelessWidget {
 /// A small rounded photo at the end of a row. [DataUrlImage] keys the image
 /// cache by the photo's content, so scrolling does not decode it again.
 class _Thumbnail extends StatelessWidget {
-  const _Thumbnail({required this.base64});
+  const _Thumbnail({required this.photo});
 
-  final String base64;
+  final String photo;
 
   static const _size = 44.0;
 
   @override
   Widget build(BuildContext context) {
     final decodeSize = (_size * MediaQuery.devicePixelRatioOf(context)).round();
+    final source = DataUrlImage(photo, binaries: AppScope.binariesOf(context));
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image(
-        image: ResizeImage(
-          DataUrlImage(base64),
-          width: decodeSize,
-          height: decodeSize,
-          policy: ResizeImagePolicy.fit,
+      child: ReloadableImage.wrap(
+        Image(
+          image: ResizeImage(
+            source,
+            width: decodeSize,
+            height: decodeSize,
+            policy: ResizeImagePolicy.fit,
+          ),
+          width: _size,
+          height: _size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const SizedBox.square(dimension: _size),
+          gaplessPlayback: true,
         ),
-        width: _size,
-        height: _size,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const SizedBox.square(dimension: _size),
-        gaplessPlayback: true,
+        source,
       ),
     );
   }

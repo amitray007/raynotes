@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
@@ -15,6 +14,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../app.dart';
+import '../../data/blobs/binary_resolver.dart';
+import '../../data/blobs/blob_store.dart';
 import '../../l10n/strings.dart';
 import '../../data/note_content.dart';
 import '../../platform/attachment_open.dart';
@@ -53,6 +55,7 @@ Future<void> attach(
   EditorState editor,
   AttachSource source,
   bool Function() placeCaret,
+  BinaryWriter writeBinary,
 ) async {
   final isPhoto = source == AttachSource.camera || source == AttachSource.photo;
   try {
@@ -70,22 +73,24 @@ Future<void> attach(
     final file = await pick;
     if (file == null || !context.mounted || editor.isDisposed) return;
     final limit = isPhoto ? _maxPhotoBytes : _maxFileBytes;
-    if (await file.length() > limit) {
-      if (context.mounted) {
-        showToast(context, isPhoto ? context.l10n.photoIsTooLarge : context.l10n.fileExceeds10Mb);
-      }
-      return;
-    }
+    if (await file.length() > limit) throw const BlobTooLarge();
     final bytes = await file.readAsBytes();
-    if (!context.mounted || editor.isDisposed || !placeCaret()) return;
+    if (bytes.length > limit) throw const BlobTooLarge();
+    if (!context.mounted || editor.isDisposed) return;
     if (isPhoto) {
-      await insertImage(editor, base64Encode(bytes));
+      final photo = await writeBinary(bytes);
+      if (context.mounted && !editor.isDisposed && placeCaret()) await insertImage(editor, photo);
     } else {
-      final attachment = NoteAttachment.fromBytes(file.name, bytes);
+      final attachment = await NoteAttachment.write(file.name, bytes, writeBinary);
+      if (!context.mounted || editor.isDisposed || !placeCaret()) return;
       await insertMediaBlock(
         editor,
         Node(type: attachmentBlockType, attributes: attachment.toAttributes()),
       );
+    }
+  } on BlobTooLarge {
+    if (context.mounted) {
+      showToast(context, isPhoto ? context.l10n.photoIsTooLarge : context.l10n.fileExceeds10Mb);
     }
   } on PlatformException catch (error) {
     if (error.code == 'CANCELLED' || error.message == 'Operation cancelled') return;
@@ -100,9 +105,10 @@ Future<XFile?> _pickFile() async {
   final file = result?.files.single;
   if (file == null) return null;
   if (!kIsWeb) return file.xFile;
-  if (file.size > _maxFileBytes) throw StateError('File exceeds 10 MB');
+  if (file.size > _maxFileBytes) throw const BlobTooLarge();
   final bytes = BytesBuilder(copy: false);
   await for (final chunk in file.readStream!) {
+    if (bytes.length + chunk.length > _maxFileBytes) throw const BlobTooLarge();
     bytes.add(chunk);
   }
   return XFile.fromData(bytes.takeBytes(), name: file.name);
@@ -119,7 +125,7 @@ Future<XFile?> _scanDocument(String name) async {
     final uri = Uri.tryParse(path);
     final file = File(uri?.scheme == 'file' ? uri!.toFilePath() : path);
     try {
-      if (await file.length() > _maxFileBytes) throw StateError('Scan exceeds 10 MB');
+      if (await file.length() > _maxFileBytes) throw const BlobTooLarge();
       return XFile.fromData(await file.readAsBytes(), path: '$name.pdf');
     } finally {
       if (await file.exists()) await file.delete();
@@ -154,7 +160,9 @@ Future<XFile?> _recordAudio(BuildContext context) async {
     }
     final path = await recorder.stop();
     if (path == null) return null;
-    return XFile.fromData(await File(path).readAsBytes(), path: path);
+    final file = File(path);
+    if (await file.length() > _maxFileBytes) throw const BlobTooLarge();
+    return XFile.fromData(await file.readAsBytes(), path: path);
   } finally {
     await recorder.dispose();
     await directory?.delete(recursive: true);
@@ -285,8 +293,18 @@ class AttachmentTile extends StatelessWidget {
   Future<void> _export(BuildContext context, _FileAction action) async {
     if (!context.mounted) return;
     try {
-      final bytes = attachment.decode();
       final name = fileNameFor(attachment.name, context.l10n);
+      final loading = attachment.load(AppScope.binariesOf(context));
+      if (action == _FileAction.open &&
+          !kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.android) {
+        if (!await attachmentOpens.open(name, loading) && context.mounted) {
+          showToast(context, context.l10n.noAppCanOpenThisFile);
+        }
+        return;
+      }
+      final bytes = await loading;
+      if (!context.mounted) return;
       if (action == _FileAction.share) {
         await SharePlus.instance.share(
           ShareParams(
@@ -296,10 +314,6 @@ class AttachmentTile extends StatelessWidget {
         );
       } else if (kIsWeb) {
         await FilePicker.platform.saveFile(fileName: name, bytes: bytes);
-      } else if (defaultTargetPlatform == TargetPlatform.android) {
-        if (!await attachmentOpens.open(name, bytes) && context.mounted) {
-          showToast(context, context.l10n.noAppCanOpenThisFile);
-        }
       } else {
         final directory = await (await getTemporaryDirectory()).createTemp('attachment-');
         final file = await File('${directory.path}/$name').writeAsBytes(bytes);

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/data/blobs/binary_resolver.dart';
 import 'package:raynotes/data/note_content.dart';
 
 Map<String, Object?> doc(List<Map<String, Object?>> children) => {
@@ -127,16 +128,20 @@ void main() {
     );
   });
 
-  test('attachment attributes round-trip through JSON without decoding on read', () {
+  test('attachment attributes round-trip through JSON without decoding on read', () async {
+    const binaries = BinaryResolver();
     final original = NoteAttachment.fromBytes('a file.dat', [0, 17, 255]);
     final attrs = jsonDecode(jsonEncode(original.toAttributes())) as Map;
     final attachment = NoteAttachment.fromAttributes(attrs)!;
     expect(attachment.name, 'a file.dat');
     expect(attachment.size, 3);
-    expect(attachment.decode(), [0, 17, 255]);
+    expect(await attachment.load(binaries), [0, 17, 255]);
     expect(NoteAttachment.fromAttributes({...attrs, 'size': -1}), isNull);
-    expect(NoteAttachment.fromAttributes({...attrs, 'size': 2})!.decode, throwsFormatException);
-    expect(NoteAttachment.fromBytes('empty', []).decode(), isEmpty);
+    await expectLater(
+      NoteAttachment.fromAttributes({...attrs, 'size': 2})!.load(binaries),
+      throwsFormatException,
+    );
+    expect(await NoteAttachment.fromBytes('empty', []).load(binaries), isEmpty);
   });
 
   group('checklists', () {

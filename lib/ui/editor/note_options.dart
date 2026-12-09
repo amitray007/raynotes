@@ -12,6 +12,10 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../app.dart';
+import '../../data/blobs/binary_ref.dart';
+import '../../data/blobs/binary_resolver.dart';
+import '../../data/blobs/blob_store.dart';
 import '../../l10n/strings.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
@@ -64,7 +68,11 @@ List<MenuAction<String>> noteOptions(
 ];
 
 /// A null record means cancel. A null photo means remove the cover.
-Future<({String? photo})?> choosePageCover(BuildContext context, Node root) async {
+Future<({String? photo})?> choosePageCover(
+  BuildContext context,
+  Node root,
+  BinaryWriter writeBinary,
+) async {
   final photos = notePhotos(root.toJson()).toSet().toList(growable: false);
   final current = root.attributes[pageCoverAttribute];
   final colors = NotesColors.of(context);
@@ -141,12 +149,13 @@ Future<({String? photo})?> choosePageCover(BuildContext context, Node root) asyn
   );
   if (!context.mounted || source == null) return null;
   if (source == 'remove') return (photo: null);
-  if (source == 'note') {
-    final photo = await Navigator.of(context)
-        .push<String>(CupertinoPageRoute(builder: (_) => _CoverPhotos(photos)));
-    return photo == null ? null : (photo: photo);
-  }
   try {
+    if (source == 'note') {
+      final photo = await Navigator.of(context)
+          .push<String>(CupertinoPageRoute(builder: (_) => _CoverPhotos(photos)));
+      if (photo == null) return null;
+      return (photo: await _storePhoto(photo, writeBinary));
+    }
     if (source == 'imageUrl' || source == 'webpage') {
       final url = await promptForText(
         context,
@@ -156,7 +165,7 @@ Future<({String? photo})?> choosePageCover(BuildContext context, Node root) asyn
       );
       if (url == null) return null;
       final bytes = await fetchCoverImage(url, webpage: source == 'webpage');
-      return (photo: base64Encode(bytes));
+      return (photo: await writeBinary(bytes));
     }
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
@@ -169,7 +178,10 @@ Future<({String? photo})?> choosePageCover(BuildContext context, Node root) asyn
       if (context.mounted) showToast(context, context.l10n.photoIsTooLarge);
       return null;
     }
-    return (photo: base64Encode(await picked.readAsBytes()));
+    return (photo: await writeBinary(await picked.readAsBytes()));
+  } on BlobTooLarge {
+    if (context.mounted) showToast(context, context.l10n.photoIsTooLarge);
+    return null;
   } catch (_) {
     if (context.mounted) showToast(context, context.l10n.couldntLoadPhoto);
     return null;
@@ -363,7 +375,11 @@ Future<Uint8List> fetchCoverImage(
   }
 }
 
-Future<Map<String, Object?>?> choosePagePhoto(BuildContext context, Object? current) async {
+Future<Map<String, Object?>?> choosePagePhoto(
+  BuildContext context,
+  Object? current,
+  BinaryWriter writeBinary,
+) async {
   var photo = current is Map ? Map<String, Object?>.from(current) : <String, Object?>{};
   try {
     if (photo['source'] is! String) {
@@ -372,12 +388,30 @@ Future<Map<String, Object?>?> choosePagePhoto(BuildContext context, Object? curr
       photo = {'source': source, 'blur': 0.0, 'darkness': 0.0};
     }
     if (!context.mounted) return null;
-    return await Navigator.of(context)
+    final selected = await Navigator.of(context)
         .push<Map<String, Object?>>(CupertinoPageRoute(builder: (_) => _PhotoSettings(photo)));
+    if (selected == null) return null;
+    // Save the accepted images once, after the user finishes adjusting the blur.
+    for (final key in ['source', 'blurred']) {
+      if (selected[key] case final String image) {
+        selected[key] = await _storePhoto(image, writeBinary);
+      }
+    }
+    return selected;
+  } on BlobTooLarge {
+    if (context.mounted) showToast(context, context.l10n.photoIsTooLarge);
+    return null;
   } catch (_) {
     if (context.mounted) showToast(context, context.l10n.couldntLoadPhoto);
     return null;
   }
+}
+
+Future<String> _storePhoto(String photo, BinaryWriter writeBinary) async {
+  final bytes = blobWritesEnabled ? BinaryRef.parse(photo)?.inlineBytes : null;
+  if (bytes == null) return photo;
+  final stored = await writeBinary(bytes);
+  return BinaryRef.idOf(stored) == null ? photo : stored;
 }
 
 Future<String?> _pickBackground() async {
@@ -393,8 +427,9 @@ Future<String?> _pickBackground() async {
 }
 
 /// Render once when a slider is released. Normal editor frames only draw the saved image.
-Future<String> _blurBackground(String source, double blur) async {
-  final bytes = base64Decode(source);
+Future<String> _blurBackground(String source, double blur, BinaryResolver binaries) async {
+  final bytes = await binaries.loadBinary(source);
+  if (bytes == null) throw const FormatException('Background photo is unavailable');
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
   final codec = await ui.instantiateImageCodecWithSize(
     buffer,
@@ -470,11 +505,12 @@ class _PhotoSettingsState extends State<_PhotoSettings> {
   };
 
   Future<void> _render({bool replace = false}) async {
+    final binaries = AppScope.binariesOf(context);
     setState(() => _working = true);
     try {
       final source = replace ? await _pickBackground() : _source;
       if (source == null) return;
-      final rendered = _blur == 0 ? null : await _blurBackground(source, _blur);
+      final rendered = _blur == 0 ? null : await _blurBackground(source, _blur, binaries);
       if (mounted) {
         setState(() {
           _source = source;

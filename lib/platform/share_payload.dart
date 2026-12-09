@@ -1,8 +1,17 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
-/// Uses the same delta attributes and inline photo URL as the note editor.
-List<Map<String, Object?>> shareBlocks(Map<Object?, Object?> payload) {
+import '../data/blobs/binary_resolver.dart';
+import '../data/blobs/blob_store.dart';
+
+/// Uses the same delta attributes and photo values as the note editor.
+Future<List<Map<String, Object?>>> shareBlocks(
+  Map<Object?, Object?> payload, {
+  BinaryResolver binaries = const BinaryResolver(),
+}) async {
+  final images = (payload['images'] as List? ?? const []).whereType<Uint8List>();
+  for (final bytes in images) {
+    checkBlobSize(bytes.length);
+  }
   final blocks = <Map<String, Object?>>[];
   for (final value in (payload['text'] as List? ?? const []).whereType<String>()) {
     if (value.trim().isEmpty) continue;
@@ -13,11 +22,11 @@ List<Map<String, Object?>> shareBlocks(Map<Object?, Object?> payload) {
       });
     }
   }
-  for (final bytes in (payload['images'] as List? ?? const []).whereType<Uint8List>()) {
+  for (final bytes in images) {
     if (bytes.isEmpty) continue;
     blocks.add({
       'type': 'image',
-      'data': {'url': base64Encode(bytes)},
+      'data': {'url': await binaries.storeBinary(bytes)},
     });
   }
   if (blocks.isNotEmpty && blocks.last['type'] == 'image') {

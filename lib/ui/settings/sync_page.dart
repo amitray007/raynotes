@@ -41,6 +41,7 @@ class _SyncPageState extends State<SyncPage> {
         builder: (context, status, _) => InsetGroup(
           footer: [
             _statusText(status),
+            if (status.hasMissingBlobs) context.l10n.syncMissingBlobs,
             if (status.hasLocalCopies) context.l10n.anEditToANoteLockedOnMessage,
           ].join('\n'),
           separatorIndent: 16,
@@ -102,6 +103,8 @@ class _SyncPageState extends State<SyncPage> {
       SyncPhase.syncing => context.l10n.syncing,
       SyncPhase.failed => _syncError(status.error),
       SyncPhase.readOnly => context.l10n.syncReadOnlyNotice,
+      SyncPhase.updateServer => context.l10n.syncUpdateServer,
+      SyncPhase.updateClient => context.l10n.syncUpdateClient,
       SyncPhase.idle => last == null ? context.l10n.syncIsOn : context.l10n.lastSynced(last),
     };
   }

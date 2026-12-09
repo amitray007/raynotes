@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/backup.dart';
+import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/blob_store_io.dart';
 import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
@@ -13,6 +16,8 @@ import 'package:raynotes/data/store.dart';
 import 'package:raynotes/data/sync_record.dart';
 import 'package:sembast/sembast_io.dart' show databaseFactoryIo;
 import 'package:sembast/sembast_memory.dart';
+
+import '../support/test_blobs.dart';
 
 Future<NotesStore> open(String name, int Function() now) async =>
     NotesStore.open(await newDatabaseFactoryMemory().openDatabase(name), now: now);
@@ -42,6 +47,73 @@ void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   var now = 1000;
   int clock() => now;
+
+  test('version 4 restores exactly the referenced blobs before publishing rows', () async {
+    final sourceBlobs = await openTestBlobs();
+    final sourceDb = await newDatabaseFactoryMemory().openDatabase('v4-source');
+    addTearDown(sourceDb.close);
+    final source = await NotesStore.open(
+      sourceDb,
+      binaries: BinaryResolver(store: Future.value(sourceBlobs)),
+    );
+    final bytes = Uint8List.fromList([3, 5, 8]);
+    final ref = await sourceBlobs.put(bytes);
+    final attachment = await sourceBlobs.put(Uint8List.fromList([0, 17, 255]));
+    await sourceBlobs.put(Uint8List.fromList([42]));
+    final document = photoDocument(ref);
+    final root = document['document'] as Map;
+    root['data'] = {
+      pageCoverAttribute: ref,
+      pagePhotoAttribute: {'source': ref, 'blurred': ref},
+    };
+    (root['children'] as List).add({
+      'type': attachmentBlockType,
+      'data': {'name': 'scan.pdf', 'size': 3, 'bytes': attachment},
+    });
+    final note = await source.createNote(document: document);
+    await source.trashNote(note.id);
+    final at = DateTime.utc(2026, 12, 9);
+    final text = await createBackup(source, now: at);
+    final json = jsonDecode(text) as Map;
+    expect(json['version'], 4);
+    expect(json['blobs'], {ref.substring(7): 'AwUI', attachment.substring(7): 'ABH/'});
+    expect((await backupSize(source)).bytes, closeTo(utf8.encode(text).length, 3));
+
+    final targetBlobs = await openTestBlobs();
+    final targetDb = await newDatabaseFactoryMemory().openDatabase('v4-target');
+    addTearDown(targetDb.close);
+    final target = await NotesStore.open(
+      targetDb,
+      binaries: BinaryResolver(store: Future.value(targetBlobs)),
+    );
+    final malformed = {
+      ...json,
+      'blobs': {...json['blobs'] as Map, ref.substring(7): 'AAA='},
+    };
+    await expectLater(restoreBackup(target, jsonEncode(malformed)), throwsFormatException);
+    expect(await target.note(note.id), isNull);
+    final missing = {...json, 'blobs': <String, String>{}};
+    await expectLater(restoreBackup(target, jsonEncode(missing)), throwsFormatException);
+    expect(await target.note(note.id), isNull);
+
+    expect(await restoreBackup(target, text), greaterThan(0));
+    expect((await target.note(note.id))!.document, document);
+    expect(await targetBlobs.get(ref), bytes);
+    expect(await targetBlobs.get(attachment), [0, 17, 255]);
+    await sourceBlobs.delete(ref);
+    await expectLater(createBackup(source, now: at), throwsFormatException);
+  });
+
+  test('a version 3 backup still restores an inline photo without a blob store', () async {
+    final source = await open('v3-source', clock);
+    final note = await source.createNote(document: photoDocument('AQID'));
+    final json = jsonDecode(await createBackup(source, now: DateTime.utc(2026, 12, 9))) as Map;
+    json['version'] = 3;
+    json.remove('blobs');
+    final target = await open('v3-target', clock);
+    expect(await restoreBackup(target, jsonEncode(json)), greaterThan(0));
+    expect(firstImage((await target.note(note.id))!.document), 'AQID');
+  });
 
   test('the file name carries the date', () {
     expect(backupFileName(DateTime(2026, 12, 7)), 'Raynotes Backup 2026-12-07.raynotes');
@@ -572,6 +644,41 @@ void main() {
       () => restoreBackup(store, '{"format":"raynotes-backup","version":1,"folders":1}'),
       throwsFormatException,
     );
+  });
+
+  test('storage counts locally stored blobs once and includes each note’s media', () async {
+    final support = await Directory.systemTemp.createTemp('raynotes-storage-');
+    addTearDown(() => support.delete(recursive: true));
+    final blobs = await FileBlobStore.open(support);
+    final photo = await blobs.put(Uint8List.fromList([1, 2, 3]));
+    final background = await blobs.put(Uint8List.fromList([4, 5]));
+    final attachment = await blobs.put(Uint8List.fromList([6, 7, 8, 9]));
+    await blobs.put(Uint8List.fromList([10])); // No note references this blob.
+    final missing = 'rnblob:${'0' * 64}';
+
+    final doc = photoDocument(photo);
+    final root = doc['document'] as Map;
+    root['data'] = {
+      pageCoverAttribute: photo,
+      pagePhotoAttribute: {'source': background, 'blurred': missing},
+    };
+    (root['children'] as List).add({
+      'type': attachmentBlockType,
+      'data': {'name': 'attachment.txt', 'size': 4, 'bytes': attachment},
+    });
+
+    final store = await open('blob-storage.db', clock);
+    final first = await store.createNote(document: doc);
+    final second = await store.createNote(document: photoDocument(photo));
+    final inlineOnly = await measureStorage(store);
+    final usage = await measureStorage(store, binaries: BinaryResolver(store: Future.value(blobs)));
+    expect(usage.photos, 3);
+    expect(usage.photoBytes, 5);
+    expect(usage.noteBytes, inlineOnly.noteBytes + 5);
+    int sizeFor(StorageUsage usage, String id) =>
+        usage.noteSizes.singleWhere((n) => n.id == id).bytes;
+    expect(sizeFor(usage, first.id), sizeFor(inlineOnly, first.id) + 9);
+    expect(sizeFor(usage, second.id), sizeFor(inlineOnly, second.id) + 3);
   });
 
   test('storage counts notes, photos, folders and deleted notes', () async {

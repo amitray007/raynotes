@@ -10,6 +10,10 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'app.dart';
 import 'bench/benchmark.dart';
 import 'bench/frame_log.dart';
+import 'data/blobs/binary_resolver.dart';
+import 'data/blobs/blob_gc.dart';
+import 'data/blobs/blob_migration.dart';
+import 'data/blobs/blob_store.dart';
 import 'data/database.dart';
 import 'data/demo_seed.dart';
 import 'data/local_backups.dart' deferred as backups;
@@ -21,15 +25,28 @@ import 'l10n/strings.dart';
 import 'sync/sync_engine.dart';
 import 'ui/onboarding/welcome.dart' deferred as onboarding;
 
+/// Set once sync starts; blobs missing on this device are fetched through it.
+SyncEngine? _sync;
+
 Future<void> main() async {
+  final blobs = Completer<BlobStore?>();
+  final binaries = BinaryResolver(
+    store: blobs.future,
+    fetchBlob: (id) async => await _sync?.fetchBlob(id),
+    availableBlobs: () => _sync?.availableBlobs,
+  );
   if (benchEnabled) {
-    await runBench(initialize: _initialize, launch: _launch);
+    await runBench(
+      initialize: _initialize,
+      launch: (store) => _launch(store, blobs),
+      binaries: binaries,
+    );
     return;
   }
   await _initialize();
   if (frameLogEnabled) startFrameLog();
-  final store = await NotesStore.open(await openNotesDatabase());
-  await _launch(store);
+  final store = await NotesStore.open(await openNotesDatabase(), binaries: binaries);
+  await _launch(store, blobs);
 }
 
 Future<void> _initialize() async {
@@ -41,19 +58,21 @@ Future<void> _initialize() async {
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 }
 
-Future<void> _launch(NotesStore store) async {
+Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
   final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final (initial, language) = await (
     store.startupPreferences(readAppLock: true),
     store.readLanguageName(),
   ).wait;
   if (benchEnabled) markStartup('preferences_ready');
-  final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
+  final sync = SyncEngine(store, blobs: blobs.future);
+  _sync = sync;
   runApp(
     RaynotesApp(
       store: store,
+      binaries: store.binaries,
       sync: sync,
       locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
       initialDisplay: initial.display,
@@ -63,6 +82,7 @@ Future<void> _launch(NotesStore store) async {
     ),
   );
   if (benchEnabled) markStartup('run_app');
+  unawaited(afterFirstFrame(() async => blobs.complete(await _openBlobs())));
   unawaited(
     afterFirstFrame(() async {
       if (benchEnabled) markStartup('post_framework_frame');
@@ -73,6 +93,16 @@ Future<void> _launch(NotesStore store) async {
         if (!benchEnabled && !demoMode) _whenIdle('open Welcome', () => _showWelcome(store, sync)),
         if (!benchEnabled && !demoMode && android)
           _whenIdle('start local backups', () => _startLocalBackups(store)),
+        if (!benchEnabled && blobWritesEnabled)
+          _whenIdle('migrate note media', () async {
+            final localBlobs = await blobs.future;
+            if (localBlobs == null) return;
+            final migration = BlobMigration(store, localBlobs);
+            while (!await migration.run()) {
+              await Future<void>.delayed(const Duration(seconds: 5));
+            }
+            await BlobGc(store, localBlobs).run();
+          }),
         _whenIdle('start sync', () async {
           if (!benchEnabled && demoMode) await seedDemoNotes(store);
           await sync.start();
@@ -80,6 +110,15 @@ Future<void> _launch(NotesStore store) async {
       ]);
     }),
   );
+}
+
+Future<BlobStore?> _openBlobs() async {
+  try {
+    return await openBlobStore();
+  } catch (error) {
+    debugPrint('Couldn’t open blob store: ${error.runtimeType}');
+    return null;
+  }
 }
 
 Future<void> _waitForFirstPaint() async {

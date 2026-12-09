@@ -7,6 +7,8 @@ import 'dart:typed_data';
 
 import 'package:characters/characters.dart';
 
+import 'blobs/binary_resolver.dart';
+
 const _maxTitle = 120;
 const _maxPreview = 160;
 final _wordPattern = RegExp(r"[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*", unicode: true);
@@ -96,27 +98,34 @@ bool hasNoteContent(Map<String, Object?> document) =>
       }.contains(node['type']),
     );
 
-Iterable<String> notePhotos(Object? node) sync* {
+Iterable<String> notePhotos(Object? node) => _nodeBinaryValues(node, 'image', 'url');
+
+Iterable<String> noteAttachmentValues(Object? node) =>
+    _nodeBinaryValues(node, attachmentBlockType, 'bytes');
+
+Iterable<String> _nodeBinaryValues(Object? node, String type, String field) sync* {
   if (node is! Map) return;
   final data = node['data'];
-  if (node['type'] == 'image' && data is Map && data['url'] is String) {
-    yield data['url'] as String;
+  if (node['type'] == type && data is Map && data[field] is String) {
+    yield data[field] as String;
   }
   final children = node['children'];
   if (children is List) {
     for (final child in children) {
-      yield* notePhotos(child);
+      yield* _nodeBinaryValues(child, type, field);
     }
   }
 }
 
-/// Attachments travel with the document as base64, like photos. The UI can
-/// use the name and size without decoding bytes until the file is opened.
+/// Attachment metadata can be read without loading the file.
 class NoteAttachment {
   const NoteAttachment._(this.name, this.size, this.encodedBytes);
 
   factory NoteAttachment.fromBytes(String name, List<int> bytes) =>
       NoteAttachment._(name, bytes.length, base64Encode(bytes));
+
+  static Future<NoteAttachment> write(String name, Uint8List bytes, BinaryWriter writer) async =>
+      NoteAttachment._(name, bytes.length, await writer(bytes));
 
   static NoteAttachment? fromAttributes(Map<dynamic, dynamic> attributes) {
     final name = attributes['name'];
@@ -134,8 +143,9 @@ class NoteAttachment {
 
   Map<String, Object?> toAttributes() => {'name': name, 'size': size, 'bytes': encodedBytes};
 
-  Uint8List decode() {
-    final bytes = base64Decode(encodedBytes);
+  Future<Uint8List> load(BinaryResolver binaries) async {
+    final bytes = await binaries.loadBinary(encodedBytes);
+    if (bytes == null) throw const FormatException('Attachment data is unavailable');
     if (bytes.length != size) throw const FormatException('Attachment size does not match');
     return bytes;
   }
@@ -209,7 +219,7 @@ List<String> documentLines(Map<String, Object?> document) {
 String deltaText(List<Object?> delta) =>
     delta.whereType<Map>().map((op) => op['insert']).whereType<String>().join();
 
-/// The first photo in the document, as base64, for list thumbnails.
+/// The first photo value in the document, for list thumbnails.
 String? firstImage(Map<String, Object?> document) {
   String? found;
   _anyNode(document, (node) {

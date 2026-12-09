@@ -1,3 +1,4 @@
+import { BlobTooLarge, downloadBlob, missingBlobIds, uploadBlob } from './blobs';
 import { R2RecordStore } from './r2_store';
 import { rotate } from './rotation';
 import { BadRequest, LegacyLockConflict, parsePush, PROTOCOL_VERSION, pull, push, RotationConflict, WriteConflict, type RecordStore } from './sync';
@@ -12,7 +13,8 @@ export interface Env {
 
 export default {
   async fetch(request: Request, env: Env) {
-    if (isWrite(request)) {
+    const path = new URL(request.url).pathname;
+    if (isWrite(request.method, path) && !requiresUpdate(request, path)) {
       try {
         return await env.SYNC_WRITES.get(env.SYNC_WRITES.idFromName('raynotes')).fetch(request);
       } catch {
@@ -24,6 +26,8 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 const SCRUB_PATH = '/v3/maintenance/scrub-locked';
+const BLOB_PATH = '/v4/blobs/';
+const PROTOCOL_HEADER = 'x-raynotes-protocol';
 const PUSH_TIMEOUT_MS = 20_000;
 
 // One queue per bucket keeps the password check stable across R2 writes.
@@ -58,9 +62,17 @@ export class SyncWrites {
   }
 }
 
-function isWrite(request: Request): boolean {
-  const path = new URL(request.url).pathname;
-  return request.method === 'POST' && (path === '/v1/push' || path === '/v2/push' || path === '/v3/rotate' || path === SCRUB_PATH);
+function isSyncWrite(method: string, path: string): boolean {
+  return method === 'POST' && (path === '/v1/push' || path === '/v2/push' || path === '/v3/rotate');
+}
+
+function isWrite(method: string, path: string): boolean {
+  return isSyncWrite(method, path) || (method === 'POST' && path === SCRUB_PATH);
+}
+
+function requiresUpdate(request: Request, path: string): boolean {
+  return request.headers.get(PROTOCOL_HEADER) !== String(PROTOCOL_VERSION) &&
+    (isSyncWrite(request.method, path) || (request.method === 'GET' && path === '/v1/pull'));
 }
 
 function retryPush(request: Request, env: Env): Response {
@@ -74,9 +86,36 @@ export async function handle(request: Request, env: Env, store: RecordStore): Pr
   const cors = corsHeaders(request, env);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const url = new URL(request.url);
-  if (url.pathname === '/v1/health') return json({ ok: true, protocolVersion: PROTOCOL_VERSION }, 200, cors);
+  if (url.pathname === '/health' || url.pathname === '/v1/health') {
+    return json({ ok: true, protocolVersion: PROTOCOL_VERSION }, 200, cors);
+  }
   if (!(await authorized(request, env))) return json({ error: 'unauthorized' }, 401, cors);
+  if (requiresUpdate(request, url.pathname)) {
+    return json({ error: 'Update Raynotes to keep syncing.' }, 426, cors);
+  }
   try {
+    if (request.method === 'POST' && url.pathname === BLOB_PATH + 'missing') {
+      return json({ missing: await missingBlobIds(request, env.NOTES) }, 200, cors);
+    }
+    if (url.pathname.startsWith(BLOB_PATH)) {
+      const id = url.pathname.slice(BLOB_PATH.length);
+      if (request.method === 'PUT') {
+        await uploadBlob(request, env.NOTES, id);
+        return new Response(null, { status: 204, headers: cors });
+      }
+      if (request.method === 'GET') {
+        const object = await downloadBlob(env.NOTES, id);
+        if (!object) return json({ error: 'not found' }, 404, cors);
+        return new Response(object.body, {
+          headers: {
+            ...cors,
+            'content-type': 'application/octet-stream',
+            'cache-control': 'private, max-age=31536000, immutable',
+            etag: object.httpEtag,
+          },
+        });
+      }
+    }
     if (request.method === 'GET' && url.pathname === '/v1/pull') {
       const since = url.searchParams.get('since') ?? '';
       const rewind = url.searchParams.get('rewind') === '1';
@@ -87,7 +126,7 @@ export async function handle(request: Request, env: Env, store: RecordStore): Pr
       await store.prepareWrite?.();
       return json(await store.scrubLegacyPage(url.searchParams.get('cursor') ?? ''), 200, cors);
     }
-    if (isWrite(request)) {
+    if (isWrite(request.method, url.pathname)) {
       const body = await request.json().catch(() => null);
       await store.prepareWrite?.();
       if (url.pathname === '/v3/rotate') {
@@ -102,6 +141,7 @@ export async function handle(request: Request, env: Env, store: RecordStore): Pr
     return json({ error: 'not found' }, 404, cors);
   } catch (error) {
     if (error instanceof RotationConflict || error instanceof LegacyLockConflict) return json({ error: error.message }, 409, cors);
+    if (error instanceof BlobTooLarge) return json({ error: error.message }, 413, cors);
     if (error instanceof BadRequest) return json({ error: error.message }, 400, cors);
     if (error instanceof WriteConflict) return retryPush(request, env);
     throw error;
@@ -133,8 +173,9 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
   if (!origin || !(allowed.includes('*') || allowed.includes(origin))) return {};
   return {
     'access-control-allow-origin': origin,
-    'access-control-allow-methods': 'GET, POST, OPTIONS',
-    'access-control-allow-headers': 'authorization, content-type',
+    'access-control-allow-methods': 'GET, POST, PUT, OPTIONS',
+    'access-control-allow-headers': `authorization, content-type, ${PROTOCOL_HEADER}`,
+    'access-control-expose-headers': 'etag',
     'access-control-max-age': '86400',
     vary: 'origin',
   };

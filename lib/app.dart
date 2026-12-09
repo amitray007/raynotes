@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, Tar
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'bench/frame_log.dart';
+import 'data/blobs/binary_resolver.dart';
 import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
@@ -24,26 +25,34 @@ final _navigator = GlobalKey<NavigatorState>();
 
 NavigatorState? get raynotesNavigator => _navigator.currentState;
 
-/// Gives every screen the store and the sync engine.
+/// Gives every screen the stores and the sync engine.
 class AppScope extends InheritedWidget {
   const AppScope({
     super.key,
     required this.store,
     required this.sync,
     required this.locker,
+    this.binaries = const BinaryResolver(),
     required super.child,
   });
 
   final NotesStore store;
   final SyncEngine sync;
   final NoteLocker locker;
+  final BinaryResolver binaries;
 
   static AppScope of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppScope>()!;
 
+  static BinaryResolver binariesOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppScope>()?.binaries ?? const BinaryResolver();
+
   @override
   bool updateShouldNotify(AppScope oldWidget) =>
-      store != oldWidget.store || sync != oldWidget.sync || locker != oldWidget.locker;
+      store != oldWidget.store ||
+      sync != oldWidget.sync ||
+      locker != oldWidget.locker ||
+      binaries != oldWidget.binaries;
 }
 
 class RaynotesApp extends StatefulWidget {
@@ -52,6 +61,7 @@ class RaynotesApp extends StatefulWidget {
     required this.store,
     required this.sync,
     required this.locker,
+    this.binaries = const BinaryResolver(),
     this.androidEntries = false,
     this.initialDisplay = defaultDisplayPreferences,
     this.initialAppLock,
@@ -66,6 +76,7 @@ class RaynotesApp extends StatefulWidget {
   final NotesStore store;
   final SyncEngine sync;
   final NoteLocker locker;
+  final BinaryResolver binaries;
 
   @override
   State<RaynotesApp> createState() => _RaynotesAppState();
@@ -117,6 +128,7 @@ class _RaynotesAppState extends State<RaynotesApp> {
       store: store,
       sync: widget.sync,
       locker: widget.locker,
+      binaries: widget.binaries,
       child: StreamBuilder<DisplayPreferences>(
         stream: _display,
         initialData: widget.initialDisplay,

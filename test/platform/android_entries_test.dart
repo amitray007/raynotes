@@ -2,15 +2,43 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/blob_store.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/platform/share_payload.dart';
 import 'package:raynotes/platform/widget_snapshot.dart';
 import 'package:sembast/sembast_memory.dart';
 
+import '../support/test_blobs.dart';
+
 void main() {
-  test('shares paragraphs, links and photos in editor order', () {
-    final blocks = shareBlocks({
+  test('Android share stores incoming photo bytes', () async {
+    final bytes = Uint8List.fromList([11, 22, 33]);
+    final blobs = await openTestBlobs();
+    final blocks = await shareBlocks({
+      'images': [bytes],
+    }, binaries: BinaryResolver(store: Future.value(blobs)));
+    await expectWrittenBinary((blocks.first['data'] as Map)['url'] as String, blobs, bytes);
+  });
+
+  test('Android share rejects oversized photo bytes before writing any blobs', () async {
+    final blobs = await openTestBlobs();
+    final binaries = BinaryResolver(store: Future.value(blobs));
+    await expectLater(
+      shareBlocks({
+        'images': [
+          Uint8List.fromList([1]),
+          Uint8List(25000001),
+        ],
+      }, binaries: binaries),
+      throwsA(isA<BlobTooLarge>()),
+    );
+    expect(await blobs.list(), isEmpty);
+  });
+
+  test('shares paragraphs, links and photos in editor order', () async {
+    final blocks = await shareBlocks({
       'text': ['First\r\nSee (https://example.org/a).', 'https://example.org/b'],
       'images': [
         Uint8List.fromList([1, 2, 3]),
@@ -45,7 +73,7 @@ void main() {
       '',
     ]);
     expect(
-      shareBlocks({
+      await shareBlocks({
         'text': [' ', null],
         'images': [false],
       }),
@@ -56,7 +84,7 @@ void main() {
   test('share rechecks the target and appends to its latest revision', () async {
     final store = await NotesStore.open(await newDatabaseFactoryMemory().openDatabase('share'));
     final note = await store.createNote(document: noteDocumentFromLines(['Original']));
-    final blocks = shareBlocks({
+    final blocks = await shareBlocks({
       'text': ['Shared'],
     });
     await store.updateDocument(note.id, noteDocumentFromLines(['Edited']));

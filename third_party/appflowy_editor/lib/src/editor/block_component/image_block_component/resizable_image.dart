@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -16,9 +17,11 @@ class ResizableImage extends StatefulWidget {
     required this.width,
     required this.src,
     this.height,
+    this.imageProvider,
   });
 
   final String src;
+  final ImageBlockProvider? imageProvider;
   final double width;
   final double? height;
   final Alignment alignment;
@@ -54,14 +57,21 @@ class _ResizableImageState extends State<ResizableImage> {
   @override
   void didUpdateWidget(covariant ResizableImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.src != widget.src) _readSource();
+    if (oldWidget.src != widget.src ||
+        oldWidget.imageProvider != widget.imageProvider) {
+      _readSource();
+    }
     if (oldWidget.width != widget.width) imageWidth = widget.width;
   }
 
   void _readSource() {
     final src = widget.src;
     _networkImage = false;
-    if (isBase64(src)) {
+    final base64 = isBase64(src);
+    final provided = widget.imageProvider?.call(src, base64);
+    if (provided != null) {
+      _image = provided;
+    } else if (base64) {
       _image = MemoryImage(dataFromBase64String(src));
     } else if (isURL(src)) {
       _networkImage = true;
@@ -117,7 +127,7 @@ class _ResizableImageState extends State<ResizableImage> {
 
     return Stack(
       children: [
-        child,
+        ReloadableImage.wrap(child, _image),
         if (widget.editable) ...[
           _buildEdgeGesture(
             context,
@@ -236,4 +246,63 @@ class _ResizableImageState extends State<ResizableImage> {
       ),
     );
   }
+}
+
+typedef ImageReloads = ({Stream<String> events, String id});
+
+/// Signals when image bytes for this source are ready to read again.
+abstract interface class ImageAvailability {
+  ImageReloads? get reloads;
+}
+
+class ReloadableImage extends StatefulWidget {
+  const ReloadableImage._(this.image, this.reloads);
+
+  static Widget wrap(Image image, ImageProvider source) => switch (source) {
+        ImageAvailability(reloads: final reloads?) =>
+          ReloadableImage._(image, reloads),
+        _ => image,
+      };
+
+  final Image image;
+  final ImageReloads reloads;
+
+  @override
+  State<ReloadableImage> createState() => _ReloadableImageState();
+}
+
+class _ReloadableImageState extends State<ReloadableImage> {
+  StreamSubscription<String>? _subscription;
+  int _revision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(ReloadableImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reloads != widget.reloads) _listen();
+  }
+
+  void _listen() {
+    unawaited(_subscription?.cancel());
+    final reloads = widget.reloads;
+    _subscription = reloads.events.where((id) => id == reloads.id).listen((_) async {
+      await widget.image.image.evict();
+      if (mounted && widget.reloads == reloads) setState(() => _revision++);
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      KeyedSubtree(key: ValueKey(_revision), child: widget.image);
 }

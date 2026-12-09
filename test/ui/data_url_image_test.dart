@@ -18,4 +18,11 @@ void main() {
     expect(a.hashCode, b.hashCode);
     expect(a, isNot(other));
   });
+
+  test('blob image cache keys use the canonical id', () async {
+    const config = ImageConfiguration.empty;
+    final key = await DataUrlImage('rnblob:${'a' * 64}').obtainKey(config);
+    expect(await DataUrlImage('rnblob:${'A' * 64}').obtainKey(config), key);
+    expect(await DataUrlImage('rnblob:${'b' * 64}').obtainKey(config), isNot(key));
+  });
 }

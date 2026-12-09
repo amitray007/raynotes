@@ -10,6 +10,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
 
+import 'blobs/binary_resolver.dart';
+import 'blobs/blob_store.dart';
+import 'blobs/document_binaries.dart';
 import 'folder_tree.dart';
 import 'models.dart';
 import 'note_content.dart';
@@ -75,14 +78,15 @@ int systemClock() => DateTime.now().millisecondsSinceEpoch;
 /// Local, offline-first storage for folders and notes. Every local change is
 /// recorded as pending until the sync engine confirms it.
 class NotesStore {
-  NotesStore._(this._db, this._now, this._draftStorage);
+  NotesStore._(this._db, this._now, this._draftStorage, this.binaries);
 
   static Future<NotesStore> open(
     Database db, {
     Clock now = systemClock,
     FlutterSecureStorage draftStorage = _defaultDraftStorage,
+    BinaryResolver binaries = const BinaryResolver(),
   }) async {
-    final store = NotesStore._(db, now, draftStorage);
+    final store = NotesStore._(db, now, draftStorage, binaries);
     await store._ensureDefaultFolder();
     await store._scrubLegacyLockedRows();
     if (await store.readMeta<List>(_deviceDraftKey) != null) await store.deviceDraftKey();
@@ -93,6 +97,7 @@ class NotesStore {
     return store;
   }
 
+  final BinaryResolver binaries;
   final Database _db;
   final Clock _now;
   final _folders = stringMapStoreFactory.store('folders');
@@ -103,6 +108,9 @@ class NotesStore {
   final _unlockBases = StoreRef<String, String>('syncUnlockBases');
   final _meta = StoreRef<String, Object?>('meta');
   final _uuid = const Uuid();
+  final _blobJobs = BlobJobQueue();
+
+  Future<T> runBlobJob<T>(Future<T> Function() job) => _blobJobs.run(job);
 
   // Folders
 
@@ -609,13 +617,17 @@ class NotesStore {
     Map<String, Object?> document, {
     bool edited = true,
     Note? expected,
+    InlineBlobCache? blobCache,
   }) => _update(
     id,
     edited: edited,
     removingLock: true,
     where: (note) =>
         note.visible && note.locked && (expected == null || sameEditBase(expected, note)),
-    (note) => _withDocument(note, document).copyWith(lock: () => null),
+    (note) async {
+      final clear = await extractNoteBlobs(document, binaries, cache: blobCache);
+      return _withDocument(note, clear).copyWith(lock: () => null);
+    },
   );
 
   Finder _lockedFinder({int? limit}) => Finder(
@@ -1006,6 +1018,92 @@ class NotesStore {
     ),
   );
 
+  final _openNoteEditors = <String, Set<Iterable<String> Function()>>{};
+
+  /// Defer rewrites and keep media while an editor holds a document it can save.
+  void Function() holdNoteForEditing(String id, {Iterable<String> Function()? blobIds}) {
+    final editors = _openNoteEditors.putIfAbsent(id, () => {});
+    Iterable<String> roots() => blobIds?.call() ?? const [];
+    editors.add(roots);
+    return () {
+      if (editors.remove(roots) && editors.isEmpty) _openNoteEditors.remove(id);
+    };
+  }
+
+  bool hasOpenNoteEditor(String id) => _openNoteEditors.containsKey(id);
+
+  StoreRef<String, Map<String, Object?>> _blobMigrationRows(bool recovery) =>
+      recovery ? _lockRecoveries : _notes;
+
+  Future<List<String>> blobMigrationKeys({required bool recovery}) =>
+      _blobMigrationRows(recovery).findKeys(
+        _db,
+        finder: Finder(
+          filter: Filter.and([Filter.isNull('lock'), Filter.notEquals('purged', true)]),
+          sortOrders: [SortOrder(Field.key)],
+        ),
+      );
+
+  Future<Note?> blobMigrationNote(String key, {required bool recovery}) async {
+    final json = await _blobMigrationRows(recovery).record(key).get(_db);
+    return json == null ? null : Note.fromJson(json);
+  }
+
+  Future<bool> replaceBlobMigrationDocument(
+    String key,
+    Note expected,
+    Map<String, Object?> document, {
+    required bool recovery,
+  }) => _db.transaction((txn) async {
+    final row = _blobMigrationRows(recovery).record(key);
+    final json = await row.get(txn);
+    if (json == null) return false;
+    final current = Note.fromJson(json);
+    if (current.locked ||
+        current.purged ||
+        !sameEditBase(expected, current) ||
+        (!recovery && hasOpenNoteEditor(key))) {
+      return false;
+    }
+    // A storage rewrite keeps the original revision and any queued user edit.
+    await row.put(txn, current.copyWith(document: document).toJson());
+    return true;
+  });
+
+  Future<void> compactAfterBlobMigration() => _db.compact();
+
+  /// Take the root snapshot and sweep before another transaction changes any
+  /// note or queue. The pending sync store contains keys and versions only.
+  Future<void> sweepBlobRoots(
+    DateTime now,
+    Future<Map<String, int>> Function(Set<String>, Map<String, int>, DateTime?) sweep,
+  ) => _db.transaction((txn) async {
+    final lastSweep = _meta.record('maintenance.blobGc.lastRun');
+    final last = await lastSweep.get(txn) as int?;
+    final previous = last == null ? null : DateTime.fromMillisecondsSinceEpoch(last);
+    if (previous != null && now.difference(previous) < const Duration(days: 1)) return;
+    final orphanRecord = _meta.record('maintenance.blobGc.orphans');
+    final firstSeen = (await orphanRecord.get(txn) as Map?)?.cast<String, int>() ?? const {};
+    final roots = <String>{};
+    for (final store in [_notes, _lockRecoveries]) {
+      for (final row in await store.find(txn)) {
+        if (row.value['document'] case final Map document) {
+          roots.addAll(noteBlobIds(document.cast<String, Object?>()));
+        }
+      }
+    }
+    for (final queue in (await _metaEntries(txn, 'sync.blobDownloads.')).values.whereType<List>()) {
+      roots.addAll(queue.whereType<String>());
+    }
+    for (final editors in _openNoteEditors.values) {
+      for (final editor in editors) {
+        roots.addAll(editor());
+      }
+    }
+    await orphanRecord.put(txn, await sweep(roots, firstSeen, previous));
+    await lastSweep.put(txn, now.millisecondsSinceEpoch);
+  });
+
   /// Every folder, removed ones included, for a backup.
   Future<List<Folder>> allFolders() async =>
       (await _folders.find(_db)).map((r) => Folder.fromJson(r.value)).toList();
@@ -1153,6 +1251,25 @@ class NotesStore {
 
   // Settings and sync state
 
+  Future<List<String>> pendingBlobDownloads(String endpoint) async =>
+      (await readMeta<List>('sync.blobDownloads.$endpoint'))?.cast<String>() ?? const [];
+
+  Future<void> updateBlobDownloads(
+    String endpoint, {
+    Set<String> add = const {},
+    Set<String> remove = const {},
+  }) => _db.transaction((txn) async {
+    final record = _meta.record('sync.blobDownloads.$endpoint');
+    final ids = ((await record.get(txn) as List?) ?? const []).cast<String>().toSet();
+    ids.addAll(add);
+    ids.removeAll(remove);
+    if (ids.isEmpty) {
+      await record.delete(txn);
+    } else {
+      await record.put(txn, ids.toList());
+    }
+  });
+
   Future<T?> readMeta<T>(String key) async => await _meta.record(key).get(_db) as T?;
 
   Future<Map<String, Object?>> readMetaEntries(List<String> keys) async {
@@ -1169,6 +1286,12 @@ class NotesStore {
       .map((rows) => {for (final row in rows) row.key: row.value});
 
   Future<void> writeMeta(String key, Object? value) => _meta.record(key).put(_db, value);
+
+  Future<void> writeMetaEntries(Map<String, Object?> values) => _db.transaction((txn) async {
+    for (final entry in values.entries) {
+      await _meta.record(entry.key).put(txn, entry.value);
+    }
+  });
 
   Future<bool> replaceMetaIfCurrent(String key, Object? previous, Object? next) =>
       _db.transaction((txn) async {
@@ -1425,6 +1548,7 @@ class NotesStore {
     Iterable<SyncRecord> rejectedLocks = const [],
     Set<SyncKey> rejectedPlaintext = const {},
     bool preservePending = false,
+    Set<SyncKey> preservePendingNotes = const {},
   }) async {
     var applied = 0;
     final affected = reconcileAfterPull ?? ChangedFolders();
@@ -1446,7 +1570,12 @@ class NotesStore {
         final local = await store.record(record.key.id).get(txn);
         final pending = _pending.record(record.key.toString());
         final isPending = await pending.exists(txn);
-        if (preservePending && isPending) continue;
+        // A remote lock still takes effect while the local edit waits for a blob.
+        if (isPending &&
+            (preservePending ||
+                (preservePendingNotes.contains(record.key) && record.data['lock'] == null))) {
+          continue;
+        }
         final localAt = local?['updatedAt'] as int?;
         final incomingLock = record.data['lock'] as Map?;
         final localLock = local?['lock'] as Map?;
@@ -1630,7 +1759,7 @@ class NotesStore {
 
   Future<Note?> _update(
     String id,
-    Note? Function(Note) change, {
+    FutureOr<Note?> Function(Note) change, {
     bool edited = false,
     bool Function(Note)? where,
     NotePasswordState? expectedPassword,
@@ -1651,7 +1780,8 @@ class NotesStore {
         }
       }
       final now = _now();
-      final changed = change(note);
+      final next = change(note);
+      final changed = next is Future<Note?> ? await next : next;
       if (changed == null) return;
       if (removingLock) {
         await _rememberUnlockBase(txn, id, note.lock);

@@ -6,6 +6,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../l10n/strings.dart';
 import '../app.dart';
+import '../data/blobs/blob_store.dart';
 import '../data/models.dart';
 import '../data/preferences.dart';
 import '../data/store.dart';
@@ -160,8 +161,14 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
           await _channel.invokeMethod<void>('select', {'widget': entry['widget'], 'id': target});
         }
       case 'share':
-        final blocks = shareBlocks(entry);
-        if (blocks.isEmpty) return;
+        final List<Map<String, Object?>> blocks;
+        try {
+          blocks = await shareBlocks(entry, binaries: store.binaries);
+        } on BlobTooLarge {
+          if (context.mounted) showToast(context, context.l10n.photoIsTooLarge);
+          return;
+        }
+        if (blocks.isEmpty || !context.mounted) return;
         final choice = await _choose(context, context.l10n.saveToRaynotes, [
           ('new', context.l10n.newNote),
           ('add', context.l10n.addToNote),

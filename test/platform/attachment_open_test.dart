@@ -102,6 +102,20 @@ void main() {
     expect(await files(), isEmpty);
   });
 
+  test('a relock while loading attachment bytes cancels the open', () async {
+    final loading = Completer<Uint8List>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'closeAttachments');
+      return null;
+    });
+
+    final opening = attachments.open('example.txt', loading.future);
+    await attachments.closeAll();
+    loading.complete(bytes);
+    expect(await opening, isTrue);
+    expect(await Directory('${cache.path}/attachment-opens').exists(), isFalse);
+  });
+
   test('a relock before the cache is available cancels the export', () async {
     final directory = Completer<Directory>();
     attachments = AttachmentOpens(cacheDirectory: () => directory.future);

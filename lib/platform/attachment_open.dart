@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -28,8 +29,10 @@ class AttachmentOpens {
     }
   }
 
-  Future<bool> open(String name, Uint8List bytes) async {
+  Future<bool> open(String name, FutureOr<Uint8List> bytes) async {
     final generation = _generation;
+    final content = bytes is Uint8List ? bytes : await bytes;
+    if (generation != _generation) return true;
     // Cleanup can delete any old export, so finish before creating a new one.
     await clearStale();
     if (generation != _generation) return true;
@@ -39,7 +42,7 @@ class AttachmentOpens {
     final directory = await root.createTemp('open-');
     try {
       if (generation != _generation) return true;
-      final file = await File('${directory.path}/$name').writeAsBytes(bytes);
+      final file = await File('${directory.path}/$name').writeAsBytes(content);
       if (generation != _generation) return true;
       return (await channel.invokeMethod<bool>('openAttachment', file.path)) ?? false;
     } finally {
