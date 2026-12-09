@@ -124,12 +124,13 @@ void main() {
   test('restarts after a committed batch and keeps its deferred editor', () async {
     final editing = await store.createNote(document: _document('AQID'), id: 'a');
     final first = await store.createNote(document: _document('aGVsbG8='), id: 'b');
-    for (final id in ['c', 'd', 'e', 'f', 'g', 'h']) {
+    for (var i = 0; i < 30; i++) {
+      final id = 'text-${i.toString().padLeft(2, '0')}';
       await store.createNote(document: noteDocumentFromLines(['Text']), id: id);
     }
-    final ninth = await store.createNote(document: _document('BAUG'), id: 'i');
+    final nextBatch = await store.createNote(document: _document('BAUG'), id: 'z');
     final release = store.holdNoteForEditing(editing.id);
-    final holdTextNote = store.holdNoteForEditing('c');
+    final holdTextNote = store.holdNoteForEditing('text-00');
     addTearDown(holdTextNote);
     final interrupted = _InterceptPut(blobs, (bytes) async {
       if (bytes.length == 3 && bytes.first == 4) throw StateError('write failed');
@@ -137,11 +138,11 @@ void main() {
 
     await expectLater(BlobMigration(store, interrupted).run(), throwsStateError);
     expect(await store.readMeta('$blobMigrationKey.notes'), {
-      'after': 'h',
+      'after': 'text-29',
       'deferred': ['a'],
     });
     expect(noteBlobIds((await store.note(first.id))!.document), isNotEmpty);
-    expect((await store.note(ninth.id))!.document, ninth.document);
+    expect((await store.note(nextBatch.id))!.document, nextBatch.document);
     expect((await store.note(editing.id))!.document, editing.document);
 
     release();
@@ -149,7 +150,7 @@ void main() {
     expect(await BlobMigration(reopened, blobs).run(), isFalse);
     expect(await BlobMigration(reopened, blobs).run(), isTrue);
     expect(noteBlobIds((await reopened.note(editing.id))!.document), isNotEmpty);
-    expect(noteBlobIds((await reopened.note(ninth.id))!.document), isNotEmpty);
+    expect(noteBlobIds((await reopened.note(nextBatch.id))!.document), isNotEmpty);
   }, skip: !blobWritesEnabled);
 
   test('writes large legacy media as the same bytes in the file store', () async {
