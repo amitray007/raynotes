@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/blob_store.dart';
+import 'package:raynotes/data/blobs/blob_store_io.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/store.dart';
@@ -12,6 +16,7 @@ import 'package:raynotes/data/sync_record.dart';
 import 'package:raynotes/sync/sync_backend.dart';
 import 'package:raynotes/sync/sync_engine.dart';
 import 'package:raynotes/sync/worker_backend.dart';
+import 'package:sembast/sembast_io.dart';
 import 'package:sembast/sembast_memory.dart';
 
 /// An in-memory server with the same rules as the Worker: the newer
@@ -20,21 +25,35 @@ class FakeServer implements SyncBackend {
   final records = <String, ({SyncRecord record, int rev})>{};
   int _rev = 0;
   int pageSize = 2;
+  final blobs = <String, Uint8List>{};
+  final blobCalls = <String>[];
+  Future<Uint8List?> Function(String id)? onDownload;
 
   @override
-  Future<Set<String>> missing(Set<String> ids) async => fail('unexpected missing check');
+  Future<Set<String>> missing(Set<String> ids) async {
+    blobCalls.add('missing ${ids.join(' ')}');
+    return ids.difference(blobs.keys.toSet());
+  }
 
   @override
-  Future<void> upload(String id, Uint8List bytes) async => fail('unexpected upload');
+  Future<void> upload(String id, Uint8List bytes) async {
+    blobCalls.add('upload $id');
+    blobs[id] = bytes;
+  }
 
   @override
-  Future<Uint8List?> download(String id) async => fail('unexpected download');
+  Future<Uint8List?> download(String id) async {
+    blobCalls.add('download $id');
+    final handler = onDownload;
+    return handler == null ? blobs[id] : await handler(id);
+  }
 
   @override
   Future<String?> writeNotice() async => null;
 
   @override
   Future<PushResult> push(List<SyncRecord> incoming) async {
+    blobCalls.add('push');
     final accepted = <({SyncKey key, int updatedAt})>[];
     final newer = <SyncRecord>[];
     final rejectedLocks = <SyncKey>{};
@@ -111,10 +130,10 @@ void main() {
   var clock = 1000;
   int now() => clock;
 
-  Future<Device> device(String name) async {
+  Future<Device> device(String name, {BlobStore? blobs}) async {
     final db = await newDatabaseFactoryMemory().openDatabase(name);
     final store = await NotesStore.open(db, now: now);
-    final sync = SyncEngine(store, backendFactory: (_) => server);
+    final sync = SyncEngine(store, blobs: Future.value(blobs), backendFactory: (_) => server);
     addTearDown(() async {
       sync.dispose();
       await db.close();
@@ -254,6 +273,91 @@ void main() {
     expect((await local.store.note(draft.id))!.title, 'Local draft');
   });
 
+  test('HTTP 426 tells the user to update Raynotes and keeps the record queued', () async {
+    final local = await device('update-client');
+    await local.store.createNote();
+    final calls = <String>[];
+    final backend = WorkerSyncBackend(
+      endpoint: Uri.parse('https://sync.test'),
+      token: 'secret',
+      client: MockClient((request) async {
+        calls.add(request.url.path);
+        return request.url.path == '/v1/health'
+            ? http.Response('{"protocolVersion":5}', 200)
+            : http.Response('{}', 426);
+      }),
+    );
+    final sync = SyncEngine(local.store, backendFactory: (_) => backend);
+    addTearDown(sync.dispose);
+    await sync.syncNow();
+    expect(calls, ['/v1/health', '/v2/push']);
+    expect(sync.status.value.phase, SyncPhase.updateClient);
+    expect(sync.status.value.error, contains('Update Raynotes'));
+    expect(await local.store.pendingChanges(), hasLength(1));
+  });
+
+  test('the Worker backend batches missing IDs and sends protocol 4 on all calls', () async {
+    final ids = {for (var i = 0; i < 501; i++) i.toRadixString(16).padLeft(64, '0')};
+    final batches = <List<Object?>>[];
+    final calls = <String>[];
+    final bytes = Uint8List.fromList([193, 0, 255]);
+    final backend = WorkerSyncBackend(
+      endpoint: Uri.parse('https://sync.test'),
+      token: 'secret',
+      client: MockClient((request) async {
+        expect(request.headers['X-Raynotes-Protocol'], '4');
+        expect(request.headers['authorization'], 'Bearer secret');
+        final path = request.url.path;
+        calls.add('${request.method} $path');
+        if (path == '/v1/health') return http.Response('{"protocolVersion":4}', 200);
+        if (path == '/v1/pull') {
+          return http.Response('{"records":[],"cursor":"","hasMore":false}', 200);
+        }
+        if (path == '/v2/push') return http.Response('{"accepted":[],"newer":[]}', 200);
+        if (path == '/v3/rotate') return http.Response('{}', 200);
+        if (path == '/v4/blobs/missing') {
+          final batch = ((jsonDecode(request.body) as Map)['ids'] as List).cast<Object?>();
+          batches.add(batch);
+          return http.Response(
+            jsonEncode({
+              'missing': [batch.first],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'PUT') {
+          expect(request.bodyBytes, bytes);
+          return http.Response('', 204);
+        }
+        return path.endsWith(ids.first) ? http.Response.bytes(bytes, 200) : http.Response('', 404);
+      }),
+    );
+    await backend.writeNotice();
+    expect(await backend.missing(ids), {ids.first, ids.last});
+    expect(batches.map((batch) => batch.length), [500, 1]);
+    expect(batches.expand((batch) => batch), ids.toList());
+    await backend.upload(ids.first, bytes);
+    expect(await backend.download(ids.first), bytes);
+    expect(await backend.download(ids.last), isNull);
+    await backend.pull('', rewind: true);
+    await backend.push(const []);
+    await backend.rotatePassword(
+      const SyncRecord(key: notePasswordSyncKey, updatedAt: 1, data: {}),
+      const [],
+    );
+    expect(calls, [
+      'GET /v1/health',
+      'POST /v4/blobs/missing',
+      'POST /v4/blobs/missing',
+      'PUT /v4/blobs/${ids.first}',
+      'GET /v4/blobs/${ids.first}',
+      'GET /v4/blobs/${ids.last}',
+      'GET /v1/pull',
+      'POST /v2/push',
+      'POST /v3/rotate',
+    ]);
+  });
+
   test('push retries a timeout and a busy response with the same versioned request', () async {
     final pushes = <http.Request>[];
     final stalled = Completer<http.Response>();
@@ -322,6 +426,182 @@ void main() {
     expect(landed, {'note/${first.id}': first.updatedAt, 'note/${second.id}': second.updatedAt});
     expect(await local.store.pendingChanges(), isEmpty);
     expect(sync.status.value.phase, SyncPhase.idle);
+  });
+
+  Future<Directory> scratch() async {
+    final dir = await Directory.systemTemp.createTemp('raynotes-sync-');
+    addTearDown(() => dir.delete(recursive: true));
+    return dir;
+  }
+
+  test('uploads only missing blobs before pushing and keeps unavailable records queued', () async {
+    final blobs = await FileBlobStore.open(await scratch());
+    final local = await device('upload-blobs', blobs: blobs);
+    final upload = fixtureBytes(1);
+    final localRef = await blobs.put(upload);
+    final remote = fixtureBytes(2);
+    final remoteId = await blobIdFor(remote);
+    final absent = fixtureBytes(3);
+    final absentId = await blobIdFor(absent);
+    server.blobs[remoteId] = remote;
+    final ready = await local.store.createNote(
+      document: imageDocument([localRef, 'rnblob:$remoteId']),
+    );
+    final blocked = await local.store.createNote(document: imageDocument(['rnblob:$absentId']));
+    final text = await local.store.createNote(
+      document: noteDocumentFromLines(['rnblob:$absentId']),
+    );
+
+    await local.sync.syncNow();
+
+    final localId = localRef.substring('rnblob:'.length);
+    expect(server.blobCalls.where((call) => !call.startsWith('download ')), [
+      startsWith('missing '),
+      'upload $localId',
+      'push',
+    ]);
+    expect(server.blobCalls.first.split(' ').skip(1).toSet(), {localId, remoteId, absentId});
+    expect(server.blobs[localId], upload);
+    expect(server.records.keys.toSet(), {'note/${ready.id}', 'note/${text.id}'});
+    expect((await local.store.pendingChanges()).single.key.id, blocked.id);
+    expect(local.sync.status.value.hasMissingBlobs, isTrue);
+
+    await blobs.put(absent);
+    await local.sync.syncNow();
+    expect(server.records.keys, contains('note/${blocked.id}'));
+    expect(await local.store.pendingChanges(), isEmpty);
+    expect(local.sync.status.value.hasMissingBlobs, isFalse);
+  });
+
+  test(
+    'pull persists downloads before advancing the cursor and resumes with two workers',
+    () async {
+      final dir = await scratch();
+      final dbPath = '${dir.path}/notes.db';
+      final blobs = await FileBlobStore.open(dir);
+      final author = await device('remote-author');
+      final ids = <String>[];
+      for (var i = 0; i < 3; i++) {
+        final bytes = fixtureBytes(i);
+        final id = await blobIdFor(bytes);
+        server.blobs[id] = bytes;
+        ids.add(id);
+      }
+      final note = await author.store.createNote(
+        document: imageDocument(ids.map((id) => 'rnblob:$id')),
+      );
+      await author.sync.syncNow();
+      const endpoint = 'https://sync.test';
+      const queueKey = 'sync.blobDownloads.$endpoint';
+      final firstAttempt = Completer<void>();
+      final offline = Completer<Uint8List?>();
+      server.onDownload = (_) {
+        if (!firstAttempt.isCompleted) firstAttempt.complete();
+        return offline.future;
+      };
+      final firstDb = await databaseFactoryIo.openDatabase(dbPath);
+      final store = await NotesStore.open(firstDb, now: now);
+      await store.writeMetaEntries({'sync.endpoint': endpoint, 'sync.token': 'secret'});
+      final first = SyncEngine(store, blobs: Future.value(blobs), backendFactory: (_) => server);
+      try {
+        await first.syncNow();
+        await firstAttempt.future;
+        expect(await store.readMeta<String>('sync.cursor'), isNotEmpty);
+        expect(await store.pendingBlobDownloads(endpoint), ids);
+        expect(await store.note(note.id), isNotNull);
+      } finally {
+        first.dispose();
+        offline.complete(null);
+        await firstDb.close();
+      }
+
+      final secondDb = await databaseFactoryIo.openDatabase(dbPath);
+      addTearDown(secondDb.close);
+      final reopened = await NotesStore.open(secondDb, now: now);
+      expect(await reopened.pendingBlobDownloads(endpoint), ids);
+      final twoStarted = Completer<void>();
+      final release = Completer<void>();
+      final downloads = <String>[];
+      server.onDownload = (id) async {
+        downloads.add(id);
+        if (downloads.length == 2) twoStarted.complete();
+        await release.future;
+        return server.blobs[id];
+      };
+      final second = SyncEngine(
+        reopened,
+        blobs: Future.value(blobs),
+        backendFactory: (_) => server,
+      );
+      addTearDown(second.dispose);
+      await second.syncNow();
+      await twoStarted.future;
+      expect(downloads, ids.take(2));
+      final empty = reopened.watchMeta<List>(queueKey).firstWhere((queue) => queue == null);
+      release.complete();
+      await empty;
+      expect(downloads, ids);
+      expect((await blobs.list()).toSet(), ids.map((id) => 'rnblob:$id').toSet());
+    },
+  );
+
+  test('background retries a blob whose bytes do not match its ID', () async {
+    final author = await device('retry-author');
+    final bytes = fixtureBytes(6);
+    final damaged = fixtureBytes(7);
+    final id = await blobIdFor(bytes);
+    server.blobs[id] = bytes;
+    await author.store.createNote(document: imageDocument(['rnblob:$id']));
+    await author.sync.syncNow();
+    final timeSinceFailure = Stopwatch();
+    server.onDownload = (_) async {
+      if (timeSinceFailure.isRunning) {
+        expect(timeSinceFailure.elapsed, greaterThanOrEqualTo(const Duration(seconds: 1)));
+        return bytes;
+      }
+      timeSinceFailure.start();
+      return damaged;
+    };
+    final blobs = await FileBlobStore.open(await scratch());
+    final local = await device('retry-device', blobs: blobs);
+    await local.sync.syncNow();
+    await local.store
+        .watchMeta<List>('sync.blobDownloads.https://sync.test')
+        .firstWhere((queue) => queue == null);
+    expect(await blobs.list(), ['rnblob:$id']);
+    expect(await blobs.get('rnblob:$id'), bytes);
+    expect(server.blobCalls.where((call) => call == 'download $id'), hasLength(2));
+  });
+
+  test('on-demand readers share one download and use the stored copy afterward', () async {
+    final blobs = await FileBlobStore.open(await scratch());
+    final bytes = fixtureBytes(7);
+    final id = await blobIdFor(bytes);
+    final ref = 'rnblob:$id';
+    final started = Completer<void>();
+    final reply = Completer<Uint8List?>();
+    server.onDownload = (_) {
+      if (!started.isCompleted) started.complete();
+      return reply.future;
+    };
+    final local = await device('on-demand', blobs: blobs);
+    final resolver = BinaryResolver(store: Future.value(blobs), fetchBlob: local.sync.fetchBlob);
+    final requests = [resolver.loadBinary(ref), resolver.loadBinary(ref)];
+    await started.future;
+    reply.complete(bytes);
+    expect(await Future.wait(requests), [bytes, bytes]);
+    expect(await resolver.loadBinary(ref), bytes);
+    expect(await blobs.get(ref), bytes);
+    expect(server.blobCalls, ['download $id']);
+  });
+
+  test('an unconfigured resolver returns a placeholder without contacting a backend', () async {
+    final blanks = await FileBlobStore.open(await scratch());
+    final local = await device('no-blob-sync', blobs: blanks);
+    await local.store.writeMeta('sync.token', '');
+    final resolver = BinaryResolver(store: Future.value(blanks), fetchBlob: local.sync.fetchBlob);
+    expect(await resolver.loadBinary('rnblob:${await blobIdFor(fixtureBytes(0))}'), isNull);
+    expect(server.blobCalls, isEmpty);
   });
 
   test('the later edit wins when both devices change a note', () async {
@@ -605,6 +885,21 @@ void main() {
     expect(await phone.store.pendingChanges(), isNotEmpty);
   });
 }
+
+Uint8List fixtureBytes(int marker) => Uint8List.fromList([marker, 0, 255]);
+
+Map<String, Object?> imageDocument(Iterable<String> refs) => {
+  'document': {
+    'type': 'page',
+    'children': [
+      for (final ref in refs)
+        {
+          'type': 'image',
+          'data': {'url': ref},
+        },
+    ],
+  },
+};
 
 class _RejectingBackend implements SyncBackend {
   @override
