@@ -38,6 +38,13 @@ typedef BlobMigrationRewrite = ({String key, Note expected, Map<String, Object?>
 
 typedef FolderOverview = ({List<Folder> folders, NoteCounts counts});
 
+typedef SyncAcknowledgment = ({
+  SyncKey key,
+  int updatedAt,
+  String? acceptedRevision,
+  Map? acceptedLock,
+});
+
 typedef NotePasswordState = ({Map<String, Object?>? check, int? updatedAt});
 
 String? passwordRevision(NotePasswordState password) =>
@@ -1570,12 +1577,23 @@ class NotesStore {
     int updatedAt, {
     String? acceptedRevision,
     Map? acceptedLock,
-  }) async {
-    await _db.transaction((txn) async {
+  }) => markSyncedBatch([
+    (
+      key: key,
+      updatedAt: updatedAt,
+      acceptedRevision: acceptedRevision,
+      acceptedLock: acceptedLock,
+    ),
+  ]);
+
+  /// Acknowledges one or more uploads without marking a later local edit synced.
+  Future<void> markSyncedBatch(List<SyncAcknowledgment> accepted) => _db.transaction((txn) async {
+    for (final (:key, :updatedAt, :acceptedRevision, :acceptedLock) in accepted) {
       if (key.kind == SyncKind.note) await _rememberSyncedMac(txn, key.id, acceptedLock);
-      final pendingAt = await _pending.record(key.toString()).get(txn);
+      final pending = _pending.record(key.toString());
+      final pendingAt = await pending.get(txn);
       if (pendingAt != null && pendingAt <= updatedAt) {
-        await _pending.record(key.toString()).delete(txn);
+        await pending.delete(txn);
         if (key.kind == SyncKind.note) await _unlockBases.record(key.id).delete(txn);
       } else if (pendingAt != null && acceptedRevision != null && key == notePasswordSyncKey) {
         final local = (await _meta.record(notePasswordCheckKey).get(txn) as Map)
@@ -1585,8 +1603,8 @@ class NotesStore {
           'previousRevision': acceptedRevision,
         });
       }
-    });
-  }
+    }
+  });
 
   /// Applies records from another device. The newer `updatedAt` wins; a local
   /// change that is newer stays pending and reaches the server on the next push.
@@ -1609,7 +1627,9 @@ class NotesStore {
       for (final record in rejectedLocks) {
         if (record.key.kind == SyncKind.note) await _quarantineRejectedLock(txn, record);
       }
-      final revision = passwordRevision(await _passwordState(txn));
+      final revision = records.any((record) => record.data['lock'] != null)
+          ? passwordRevision(await _passwordState(txn))
+          : null;
       for (final record in records) {
         if (record.key.kind == SyncKind.lock) continue;
         // Keep ids even on a replay after a pull was interrupted between pages.

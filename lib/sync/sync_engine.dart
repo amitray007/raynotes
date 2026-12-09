@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
 
@@ -15,6 +16,7 @@ const _tokenKey = 'sync.token';
 const _cursorKey = 'sync.cursor';
 const _lastSyncedKey = 'sync.lastSyncedAt';
 const _pushBatch = 100;
+const _blobUploadConcurrency = 4;
 
 enum SyncPhase { off, idle, syncing, failed, readOnly, updateServer, updateClient }
 
@@ -190,11 +192,11 @@ class SyncEngine {
   Future<void> _syncConfigured(SyncSettings config, int? last) async {
     if (_disposed) return;
     _publish(SyncStatus(SyncPhase.syncing, lastSyncedAt: last));
+    BlobDownloads? paused;
     try {
-      final downloads = _downloadsFor(config);
+      final downloads = paused = _downloadsFor(config)..pause();
       final affected = ChangedFolders();
       final notice = await downloads.checkProtocol(refresh: true);
-      if (notice == null && !_disposed) downloads.start();
       final blocked = notice == null ? await _push(downloads, affected) : const <SyncKey>{};
       await _pull(downloads, affected, readOnly: notice != null, blocked: blocked);
       // Pull first so a remote restore can win before a local expiry.
@@ -229,6 +231,8 @@ class SyncEngine {
       // A bad address or an unexpected reply must not leave the status stuck
       // on syncing or crash the timer.
       _publish(SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: '$e'));
+    } finally {
+      paused?.resume();
     }
   }
 
@@ -285,18 +289,24 @@ class SyncEngine {
     if (missing.isEmpty) return const {};
     final blobs = await _blobs;
     final unavailable = <String>{};
-    for (final id in missing) {
-      try {
-        final bytes = await blobs?.get('${BinaryRef.prefix}$id');
-        if (bytes == null || bytes.length > maxBlobBytes) {
+    final ids = missing.iterator;
+    Future<void> upload() async {
+      while (ids.moveNext()) {
+        final id = ids.current;
+        try {
+          final bytes = await blobs?.get('${BinaryRef.prefix}$id');
+          if (bytes == null || bytes.length > maxBlobBytes) {
+            unavailable.add(id);
+          } else {
+            await backend.upload(id, bytes);
+          }
+        } catch (_) {
           unavailable.add(id);
-        } else {
-          await backend.upload(id, bytes);
         }
-      } catch (_) {
-        unavailable.add(id);
       }
     }
+
+    await Future.wait([for (var i = 0; i < _blobUploadConcurrency; i++) upload()]);
     return {
       for (final entry in references.entries)
         if (entry.value.any(unavailable.contains)) entry.key,
@@ -308,25 +318,55 @@ class SyncEngine {
     List<SyncRecord> pending,
     ChangedFolders affected,
   ) async {
-    for (var i = 0; i < pending.length; i += _pushBatch) {
-      final batch = pending.sublist(i, (i + _pushBatch).clamp(0, pending.length));
-      final result = await downloads.backend.push(batch);
-      for (final accepted in result.accepted) {
-        final submitted = batch.firstWhere((record) => record.key == accepted.key);
-        await _store.markSynced(
-          accepted.key,
-          accepted.updatedAt,
-          acceptedRevision: (submitted.data['check'] as Map?)?['salt'] as String?,
-          acceptedLock: submitted.data['lock'] as Map?,
-        );
+    final acknowledgments = <SyncAcknowledgment>[];
+
+    Future<void> acknowledge() async {
+      if (acknowledgments.isEmpty) return;
+      await _store.markSyncedBatch(acknowledgments);
+      acknowledgments.clear();
+    }
+
+    try {
+      for (var i = 0; i < pending.length; i += _pushBatch) {
+        final batch = pending.sublist(i, min(i + _pushBatch, pending.length));
+        final submitted = {for (final record in batch) record.key: record};
+        final result = await downloads.backend.push(batch);
+        var hasLockChanges = false;
+        for (final accepted in result.accepted) {
+          final record = submitted[accepted.key];
+          if (record == null) {
+            throw const SyncException('The server acknowledged an unsent record.');
+          }
+          final acceptedLock = record.data['lock'] as Map?;
+          final acceptedRevision = (record.data['check'] as Map?)?['salt'] as String?;
+          hasLockChanges |=
+              acceptedLock != null ||
+              record.unlockBase != null ||
+              accepted.key == notePasswordSyncKey;
+          acknowledgments.add((
+            key: accepted.key,
+            updatedAt: min(accepted.updatedAt, record.updatedAt),
+            acceptedRevision: acceptedRevision,
+            acceptedLock: acceptedLock,
+          ));
+        }
+        final hasRejections =
+            result.newer.isNotEmpty ||
+            result.rejectedLocks.isNotEmpty ||
+            result.rejectedPlaintext.isNotEmpty;
+        if (hasLockChanges || hasRejections) await acknowledge();
+        if (hasRejections) {
+          await downloads.enqueue(result.newer.expand(recordBlobIds).toSet());
+          await _store.applyRemote(
+            result.newer,
+            reconcileAfterPull: affected,
+            rejectedLocks: batch.where((record) => result.rejectedLocks.contains(record.key)),
+            rejectedPlaintext: result.rejectedPlaintext,
+          );
+        }
       }
-      await downloads.enqueue(result.newer);
-      await _store.applyRemote(
-        result.newer,
-        reconcileAfterPull: affected,
-        rejectedLocks: batch.where((record) => result.rejectedLocks.contains(record.key)),
-        rejectedPlaintext: result.rejectedPlaintext,
-      );
+    } finally {
+      await acknowledge();
     }
   }
 
@@ -354,23 +394,37 @@ class SyncEngine {
     required bool readOnly,
     required Set<SyncKey> blocked,
   }) async {
-    var cursor = await _store.readMeta<String>(_cursorKey) ?? '';
-    var first = true;
-    PullPage page;
-    do {
-      page = await downloads.backend.pull(cursor, rewind: first);
-      first = false;
+    final cursor = await _store.readMeta<String>(_cursorKey) ?? '';
+    final blobIds = <String>{};
+    Future<void> apply(PullPage page) async {
       await _store.applyRemote(
         page.records,
         reconcileAfterPull: affected,
         preservePending: readOnly,
         preservePendingNotes: blocked,
       );
-      if (!readOnly) await downloads.enqueue(page.records);
-      cursor = page.cursor;
-    } while (page.hasMore);
+      if (!readOnly) blobIds.addAll(page.records.expand(recordBlobIds));
+    }
+
+    var page = await downloads.backend.pull(cursor, rewind: true);
+    try {
+      while (true) {
+        final current = page;
+        // Fetch the next page while the current page commits. Apply pages in cursor order.
+        await Future.wait<void>([
+          apply(current),
+          if (current.hasMore)
+            downloads.backend.pull(current.cursor, rewind: false).then<void>((next) {
+              page = next;
+            }),
+        ]);
+        if (!current.hasMore) break;
+      }
+    } finally {
+      await downloads.enqueue(blobIds);
+    }
     // A note and its recovered folder can arrive on different pages.
     await _store.reconcileFolders(affected);
-    if (!readOnly) await _store.writeMeta(_cursorKey, cursor);
+    if (!readOnly) await _store.writeMeta(_cursorKey, page.cursor);
   }
 }

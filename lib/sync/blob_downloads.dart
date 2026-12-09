@@ -38,6 +38,7 @@ class BlobDownloads {
   Future<String?>? _checking;
   bool _ready = false;
   bool _disposed = false;
+  bool _paused = false;
   bool _draining = false;
   bool _requested = false;
   int _retrySeconds = 1;
@@ -56,8 +57,7 @@ class BlobDownloads {
         .whenComplete(() => _checking = null);
   }
 
-  Future<void> enqueue(Iterable<SyncRecord> records) async {
-    final ids = records.expand(recordBlobIds).toSet();
+  Future<void> enqueue(Set<String> ids) async {
     if (ids.isEmpty) return;
     final blobs = await _blobs;
     final missing = <String>{
@@ -66,7 +66,6 @@ class BlobDownloads {
     };
     if (missing.isEmpty) return;
     await _store.updateBlobDownloads(endpoint, add: missing);
-    start();
   }
 
   Future<Uint8List?> fetch(String id) => _fetches.putIfAbsent(
@@ -93,8 +92,15 @@ class BlobDownloads {
     return bytes;
   }
 
-  void start() {
-    if (_disposed || _retry != null) return;
+  void pause() => _paused = true;
+
+  void resume() {
+    _paused = false;
+    _start();
+  }
+
+  void _start() {
+    if (_disposed || _paused || _retry != null) return;
     if (_draining) {
       _requested = true;
       return;
@@ -111,7 +117,7 @@ class BlobDownloads {
       final completed = <String>{};
       var next = 0;
       Future<void> worker() async {
-        while (!_disposed && next < pending.length) {
+        while (!_disposed && !_paused && next < pending.length) {
           final id = pending[next++];
           try {
             if (await fetch(id) != null) {
@@ -138,12 +144,12 @@ class BlobDownloads {
       if (!_disposed && failed) {
         _retry = Timer(Duration(seconds: _retrySeconds), () {
           _retry = null;
-          start();
+          _start();
         });
         _retrySeconds = math.min(_retrySeconds * 2, 60);
       } else if (!_disposed) {
         _retrySeconds = 1;
-        if (requested) start();
+        if (requested) _start();
       }
     }
   }
