@@ -1,9 +1,7 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Material;
-import 'package:flutter/services.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -329,10 +327,7 @@ class _NoteRowState extends State<NoteRow> {
   List<Widget> _thumbnail() {
     final base64 = _image;
     if (base64 == null) return const [];
-    return [
-      const SizedBox(width: 12),
-      _Thumbnail(noteKey: '${widget.note.id}:${widget.note.updatedAt}', base64: base64),
-    ];
+    return [const SizedBox(width: 12), _Thumbnail(base64: base64)];
   }
 
   ActionPane? _pane(List<SwipeAction> actions) {
@@ -383,52 +378,23 @@ class _RoundAction extends StatelessWidget {
   }
 }
 
-/// A small rounded photo at the end of a row. Decoded bytes are kept per note
-/// version so scrolling does not decode the base64 again.
+/// A small rounded photo at the end of a row. [DataUrlImage] keys the image
+/// cache by the photo's content, so scrolling does not decode it again.
 class _Thumbnail extends StatelessWidget {
-  const _Thumbnail({required this.noteKey, required this.base64});
+  const _Thumbnail({required this.base64});
 
-  final String noteKey;
   final String base64;
 
-  static final _cache = <String, ({String base64, Uint8List bytes})>{};
   static const _size = 44.0;
-  static const _maxBytes = 8 * 1024 * 1024;
-  static int _cacheBytes = 0;
-
-  Uint8List? _bytes() {
-    final cached = _cache.remove(noteKey);
-    if (cached != null) {
-      if (cached.base64 == base64) {
-        _cache[noteKey] = cached;
-        return cached.bytes;
-      }
-      _cacheBytes -= cached.bytes.length;
-    }
-    try {
-      final bytes = base64Decode(base64.substring(base64.indexOf(',') + 1));
-      if (bytes.length > _maxBytes) return bytes;
-      while (_cache.length >= 64 || _cacheBytes + bytes.length > _maxBytes) {
-        _cacheBytes -= _cache.remove(_cache.keys.first)!.bytes.length;
-      }
-      _cache[noteKey] = (base64: base64, bytes: bytes);
-      _cacheBytes += bytes.length;
-      return bytes;
-    } on FormatException {
-      return null;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final bytes = _bytes();
-    if (bytes == null) return const SizedBox.shrink();
     final decodeSize = (_size * MediaQuery.devicePixelRatioOf(context)).round();
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: Image(
         image: ResizeImage(
-          MemoryImage(bytes),
+          DataUrlImage(base64),
           width: decodeSize,
           height: decodeSize,
           policy: ResizeImagePolicy.fit,
