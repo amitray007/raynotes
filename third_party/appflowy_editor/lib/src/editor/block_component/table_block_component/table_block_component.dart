@@ -34,6 +34,8 @@ class TableStyle {
     this.handlerIcon = TableDefaults.handlerIcon,
     this.borderColor = TableDefaults.borderColor,
     this.borderHoverColor = TableDefaults.borderHoverColor,
+    this.addButtons = true,
+    this.scrollPadding = const EdgeInsets.only(top: 10, left: 10, bottom: 4),
   });
   final double colWidth;
   final double rowHeight;
@@ -43,6 +45,12 @@ class TableStyle {
   final Widget handlerIcon;
   final Color borderColor;
   final Color borderHoverColor;
+
+  /// Whether to reserve room for the hover buttons that add a row or column.
+  final bool addButtons;
+
+  /// The space around the grid, which the hover handles draw into.
+  final EdgeInsets scrollPadding;
 }
 
 class TableDefaults {
@@ -226,17 +234,21 @@ class _TableBlockComponentWidgetState extends State<TableBlockComponentWidget>
 
   @override
   Widget build(BuildContext context) {
-    Widget child = Scrollbar(
-      controller: _scrollController,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(top: 10, left: 10, bottom: 4),
+    // Start-aligned, so a narrow table lines up with the text around it.
+    Widget child = Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Scrollbar(
         controller: _scrollController,
-        scrollDirection: Axis.horizontal,
-        child: TableView(
-          tableNode: widget.tableNode,
-          editorState: editorState,
-          menuBuilder: widget.menuBuilder,
-          tableStyle: widget.tableStyle,
+        child: SingleChildScrollView(
+          padding: widget.tableStyle.scrollPadding,
+          controller: _scrollController,
+          scrollDirection: Axis.horizontal,
+          child: TableView(
+            tableNode: widget.tableNode,
+            editorState: editorState,
+            menuBuilder: widget.menuBuilder,
+            tableStyle: widget.tableStyle,
+          ),
         ),
       ),
     );
