@@ -35,6 +35,9 @@ jobs:
           (cd worker && npx wrangler dev --port 8787 --ip 127.0.0.1 > /tmp/wrangler.log 2>&1 &)
           for i in $(seq 1 60); do curl -sf "$RAYNOTES_SYNC_URL/v1/health" && break; sleep 1; done
           flutter test test/integration
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Build Android
         run: flutter build apk --debug
       - name: Build web

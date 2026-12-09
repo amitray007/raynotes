@@ -20,6 +20,7 @@ jobs:
         run: |
           version=$(sed -n 's/^version: \([^+]*\).*/\1/p' pubspec.yaml)
           test "v$version" = "$GITHUB_REF_NAME" || { echo "pubspec.yaml has $version, tag is $GITHUB_REF_NAME"; exit 1; }
+      - uses: gradle/actions/setup-gradle@v6
       - name: Build the signed APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.RAYNOTES_KEYSTORE_BASE64 }}
