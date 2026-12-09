@@ -214,16 +214,18 @@ class _SheetLayout extends StatelessWidget {
             // goes dormant as it does in the morph. Dormant settings keep the
             // same widget tree, so the content stays mounted. The glass fades
             // its child with `visibility`, fill included, so an opaque sheet
-            // keeps it at 1 whatever the settings say. Outside the morph it
-            // also keeps its drop shadow, as the opaque large detent does and
-            // as the morph droplet that lands on it does.
+            // keeps it at 1 whatever the settings say. On web the modal
+            // barrier separates the sheet from the page without a sheet-sized
+            // shadow mask on each frame of the slide.
             final LiquidGlassSettings surfaceSettings;
             if (solidSurface) {
               final opaque = currentSettings.copyWith(visibility: 1.0);
               final dormant = SheetMorphGeometry.dormantSurface(opaque);
               surfaceSettings = inMorph
                   ? dormant
-                  : dormant.copyWith(shadow: opaque.effectiveShadow);
+                  : dormant.copyWith(
+                      shadow: kIsWeb ? const <BoxShadow>[] : opaque.effectiveShadow,
+                    );
             } else {
               surfaceSettings = inMorph
                   ? SheetMorphGeometry.dormantSurface(currentSettings)

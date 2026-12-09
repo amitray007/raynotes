@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -30,9 +31,7 @@ void main() {
     expect(glassTooSlow(frames), isFalse);
   });
 
-  testWidgets('a saved frosted choice does not carry over, and menus sample the page', (
-    tester,
-  ) async {
+  testWidgets('web uses frosted glass and native retries live glass each launch', (tester) async {
     Future<GlassFrostedScope?> scope({required bool adaptive, bool? frosted}) async {
       GlassFrostedScope? found;
       await tester.pumpWidget(
@@ -52,8 +51,8 @@ void main() {
     }
 
     final glass = await scope(adaptive: true, frosted: true);
-    expect(glass?.chrome, isFalse);
-    expect(glass?.overlays, isFalse);
+    expect(glass?.chrome, kIsWeb);
+    expect(glass?.overlays, kIsWeb);
     // Classic draws solid platters.
     final classic = await scope(adaptive: false);
     expect(classic?.overlays, isTrue);

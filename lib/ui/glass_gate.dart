@@ -186,7 +186,8 @@ class _GlassGateState extends State<GlassGate> {
 
   @override
   Widget build(BuildContext context) {
-    final frosted = widget.adaptive && _frosted == true;
+    // CanvasKit redraws each backdrop filter while content moves beneath it.
+    final frosted = widget.adaptive && (kIsWeb || _frosted == true);
     return GlassFrostedScope(
       chrome: frosted,
       // Menus and dialogs sample the page like the chrome does; they fall

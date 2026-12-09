@@ -692,12 +692,10 @@ class _InverseShapeClipper extends CustomClipper<Path> {
       oldClipper.shape != shape;
 }
 
-/// A tint, directional rim and soft shadow over a plain backdrop blur.
+/// A tint, directional rim and soft shadow for frosted chrome and overlays.
 ///
-/// Raynotes patch: the fill used to skip the backdrop entirely, so content
-/// under a frosted bar showed through as sharp text. A single Gaussian blur,
-/// shared through [GlassBackdropGroup] where the bars group their glass,
-/// keeps the frosted look at a fraction of the lens shader's cost.
+/// Raynotes paints a Gaussian blur beneath the frost on native platforms.
+/// On web the gradient hides sharp text without reading the backdrop.
 class _StaticFrostedFill extends StatelessWidget {
   static const _frostSigma = 12.0;
 
@@ -721,12 +719,16 @@ class _StaticFrostedFill extends StatelessWidget {
   Widget build(BuildContext context) {
     final visibility = settings.visibility.clamp(0.0, 1.0);
     final dark = GlassTheme.brightnessOf(context) == Brightness.dark;
-    final neutral = dark ? const Color(0xFF262628) : const Color(0xFFF8F8F8);
+    // Dark glass normally picks up a darker backdrop than its tint.
+    final darkNeutral =
+        kIsWeb && !opaque ? const Color(0xFF0B0B0D) : const Color(0xFF262628);
+    final neutral = dark ? darkNeutral : const Color(0xFFF8F8F8);
     final tint = Color.alphaBlend(settings.glassColor, neutral);
     final top = Color.lerp(tint, const Color(0xFFFFFFFF),
         dark ? 0.035 + glowIntensity * 0.08 : 0.45)!;
     final bottom = Color.lerp(tint, const Color(0xFF000000), dark ? 0.12 : 0.035)!;
-    final alpha = opaque ? 1.0 : (isOverlay ? 0.82 : 0.7);
+    final blurBackdrop = !opaque && !kIsWeb;
+    final alpha = blurBackdrop ? (isOverlay ? 0.82 : 0.7) : 1.0;
     final border = dark ? const Color(0x28FFFFFF) : const Color(0xBFFFFFFF);
     final outline = shape.toOutlinedBorder();
     final clipped = _ShapeClip(
@@ -759,9 +761,8 @@ class _StaticFrostedFill extends StatelessWidget {
       ),
       child: clipped,
     );
-    final frosted = opaque
-        ? surface
-        : ClipPath(
+    final frosted = blurBackdrop
+        ? ClipPath(
             clipper: ShapeBorderClipper(shape: outline),
             child: BackdropFilter(
               filter: ui.ImageFilter.blur(
@@ -772,7 +773,8 @@ class _StaticFrostedFill extends StatelessWidget {
               backdropGroupKey: GlassBackdropGroup.keyOf(context),
               child: surface,
             ),
-          );
+          )
+        : surface;
     if (radius == null) return frosted;
     // The rounded-rect blur lets the renderer reuse the shadow mask as the
     // platter resizes. The fill, rim, and clip keep their original outline.
