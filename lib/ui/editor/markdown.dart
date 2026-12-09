@@ -5,8 +5,6 @@ import '../../data/blobs/binary_ref.dart';
 import '../../data/blobs/binary_resolver.dart';
 import 'editor_commands.dart';
 
-const _maxMarkdownPhotoBytes = 2 * 1024 * 1024;
-
 Future<String> noteToMarkdown(
   Map<String, Object?> document, {
   BinaryResolver binaries = const BinaryResolver(),
@@ -36,7 +34,6 @@ Future<String?> _markdownPhoto(String url, BinaryResolver binaries) async {
     if (bytes == null) {
       return url.startsWith(BinaryRef.prefix) || url.startsWith('data:') ? null : url;
     }
-    if (bytes.length >= _maxMarkdownPhotoBytes) return null;
     final originalMime = url.startsWith('data:') ? UriData.parse(url).mimeType : null;
     final detectedMime = originalMime ?? lookupMimeType('', headerBytes: bytes);
     final mimeType = detectedMime != null && detectedMime.startsWith('image/')

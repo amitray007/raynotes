@@ -103,11 +103,12 @@ void main() {
     expect(await blobs.list(), isEmpty);
   });
 
-  test('Markdown file export resolves small and replaces large or missing blob photos', () async {
+  test('Markdown export embeds 25 MB photos and uses a placeholder for missing photos', () async {
     final blobs = await openTestBlobs();
     final small = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     final ref = await blobs.put(small);
-    final large = await blobs.put(Uint8List(2 * 1024 * 1024));
+    final largeBytes = Uint8List(25000000)..setAll(0, small);
+    final large = await blobs.put(largeBytes);
     final deleted = await blobs.put(Uint8List.fromList([1, 2, 3]));
     await blobs.delete(deleted);
     final document = Document(
@@ -134,10 +135,19 @@ void main() {
       ShareFormat.markdown,
       binaries: BinaryResolver(store: Future.value(blobs)),
     );
-    expect(
-      utf8.decode(file.bytes),
-      '![](data:image/png;base64,${base64Encode(small)})\n[Photo]\n[Photo]',
+    final lines = utf8.decode(file.bytes).split('\n');
+    expect(lines, hasLength(3));
+    expect(lines.first, '![](data:image/png;base64,${base64Encode(small)})');
+    expect(lines[1], startsWith('![](data:image/png;base64,'));
+    final embedded = UriData.parse(lines[1].substring(4, lines[1].length - 1)).contentAsBytes();
+    expect(embedded.length, largeBytes.length);
+    expect(embedded.take(small.length), small);
+    expect(lines[2], '[Photo]');
+    final imported = await markdownToNote(
+      lines[1],
+      binaries: BinaryResolver(store: Future.value(blobs)),
     );
+    expect(nodes(imported).single.attributes[ImageBlockKeys.url], large);
     expect(nodes(document).first.attributes[ImageBlockKeys.url], ref);
   });
 
