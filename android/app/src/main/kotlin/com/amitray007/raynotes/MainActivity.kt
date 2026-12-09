@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
+import com.it_nomads.fluttersecurestorage.FlutterSecureStorageConfig
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -68,10 +69,12 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(null)
                     }
                     "commitDraftKey" -> reader.execute {
-                        // flutter_secure_storage 10.3.4 uses apply() for both files.
+                        // The plugin writes the wrapped key and ciphertext with apply().
                         // A changing marker forces a synchronous disk write in each.
                         try {
-                            val saved = listOf("FlutterSecureKeyStorage", "FlutterSecureStorage").all { name ->
+                            val config = FlutterSecureStorageConfig(emptyMap())
+                            val stores = listOf(config.effectiveKeyStoragePrefsName, config.effectiveDataPrefsName)
+                            val saved = stores.all { name ->
                                 getSharedPreferences(name, MODE_PRIVATE).edit()
                                     .putLong("raynotesDraftKeyCommit", SystemClock.elapsedRealtimeNanos()).commit()
                             }
