@@ -64,6 +64,14 @@ Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
     store.startupPreferences(readAppLock: true),
     store.readLanguageName(),
   ).wait;
+  FolderOverview? overview;
+  if (android && initial.appLock == false) {
+    try {
+      overview = await store.readFolderOverview();
+    } catch (error) {
+      debugPrint('Couldn’t load initial Folders: ${error.runtimeType}');
+    }
+  }
   if (benchEnabled) markStartup('preferences_ready');
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
@@ -76,6 +84,7 @@ Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
       sync: sync,
       locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
       initialDisplay: initial.display,
+      initialFolderOverview: overview,
       initialLanguageName: language,
       initialAppLock: initial.appLock,
       androidEntries: android,
@@ -87,8 +96,11 @@ Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
     afterFirstFrame(() async {
       if (benchEnabled) markStartup('post_framework_frame');
       await _waitForFirstPaint();
+      // Android loads glass shaders when used. The sample draw can stall its raster thread.
+      if (android && !kReleaseMode) GlassPerformanceMonitor.start();
       await Future.wait([
-        _whenIdle('warm shaders', () => LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true)),
+        if (!android)
+          _whenIdle('warm shaders', () => LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true)),
         if (android) _whenIdle('clean attachment cache', attachmentOpens.clearStale),
         if (!benchEnabled && !demoMode) _whenIdle('open Welcome', () => _showWelcome(store, sync)),
         if (!benchEnabled && !demoMode && android)

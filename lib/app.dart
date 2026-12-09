@@ -64,6 +64,7 @@ class RaynotesApp extends StatefulWidget {
     this.binaries = const BinaryResolver(),
     this.androidEntries = false,
     this.initialDisplay = defaultDisplayPreferences,
+    this.initialFolderOverview,
     this.initialAppLock,
     this.initialLanguageName,
   });
@@ -71,6 +72,7 @@ class RaynotesApp extends StatefulWidget {
   /// Share targets, the Quick Note tile and widgets route into the app.
   final bool androidEntries;
   final DisplayPreferences initialDisplay;
+  final FolderOverview? initialFolderOverview;
   final bool? initialAppLock;
   final String? initialLanguageName;
   final NotesStore store;
@@ -195,7 +197,7 @@ class _RaynotesAppState extends State<RaynotesApp> {
               initialRoute: '/',
               onGenerateRoute: (_) => MaterialPageRoute<void>(
                 settings: const RouteSettings(name: '/', arguments: ChromeBarSpec()),
-                builder: (_) => const FoldersScreen(),
+                builder: (_) => FoldersScreen(initialOverview: widget.initialFolderOverview),
               ),
             ),
           );

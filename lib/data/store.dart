@@ -34,6 +34,10 @@ typedef NoteCounts = ({
   List<String> tags,
 });
 
+typedef BlobMigrationRewrite = ({String key, Note expected, Map<String, Object?> document});
+
+typedef FolderOverview = ({List<Folder> folders, NoteCounts counts});
+
 typedef NotePasswordState = ({Map<String, Object?>? check, int? updatedAt});
 
 String? passwordRevision(NotePasswordState password) =>
@@ -135,17 +139,28 @@ class NotesStore {
 
   // Folders
 
+  Finder _folderFinder({required bool includeTrash}) => Finder(
+    filter: Filter.and([
+      Filter.notEquals('removed', true),
+      if (!includeTrash) Filter.isNull('deletedAt'),
+    ]),
+  );
+
+  List<Folder> _folderSnapshots(List<RecordSnapshot<String, Map<String, Object?>>> rows) =>
+      _sortFolders(rows.map((r) => Folder.fromJson(r.value)));
+
   Stream<List<Folder>> watchFolders({bool includeTrash = false}) => _folders
-      .query(
-        finder: Finder(
-          filter: Filter.and([
-            Filter.notEquals('removed', true),
-            if (!includeTrash) Filter.isNull('deletedAt'),
-          ]),
-        ),
-      )
+      .query(finder: _folderFinder(includeTrash: includeTrash))
       .onSnapshots(_db)
-      .map((rows) => _sortFolders(rows.map((r) => Folder.fromJson(r.value))));
+      .map(_folderSnapshots);
+
+  Future<FolderOverview> readFolderOverview() async {
+    final (folders, notes) = await (
+      _folders.find(_db, finder: _folderFinder(includeTrash: true)),
+      _notes.find(_db, finder: _noteCountFinder),
+    ).wait;
+    return (folders: _folderSnapshots(folders), counts: _countNotes(notes));
+  }
 
   Future<List<Folder>> folders() async => _sortFolders(
     (await _folders.find(_db)).map((r) => Folder.fromJson(r.value)).where((f) => f.visible),
@@ -341,36 +356,40 @@ class NotesStore {
       .onSnapshots(_db)
       .map((rows) => rows.map((row) => Note.fromJson(row.value)).toList());
 
+  final _noteCountFinder = Finder(filter: Filter.notEquals('purged', true));
+
+  NoteCounts _countNotes(List<RecordSnapshot<String, Map<String, Object?>>> rows) {
+    var total = 0;
+    var pinned = 0;
+    var trash = 0;
+    final byFolder = <String, int>{};
+    final tags = <String>{};
+    for (final row in rows) {
+      final json = row.value;
+      if (json['deletedAt'] != null) {
+        trash++;
+        continue;
+      }
+      total++;
+      if (json['pinned'] == true) pinned++;
+      final folderId = json['folderId'] as String;
+      byFolder[folderId] = (byFolder[folderId] ?? 0) + 1;
+      tags.addAll((json['tags'] as List?)?.cast<String>() ?? const []);
+    }
+    return (
+      total: total,
+      pinned: pinned,
+      trash: trash,
+      byFolder: byFolder,
+      tags: tags.toList()..sort(),
+    );
+  }
+
   /// Keeps the Folders screen independent of note documents and body edits.
   Stream<NoteCounts> watchNoteCounts() => _notes
-      .query(finder: Finder(filter: Filter.notEquals('purged', true)))
+      .query(finder: _noteCountFinder)
       .onSnapshots(_db)
-      .map((rows) {
-        var total = 0;
-        var pinned = 0;
-        var trash = 0;
-        final byFolder = <String, int>{};
-        final tags = <String>{};
-        for (final row in rows) {
-          final json = row.value;
-          if (json['deletedAt'] != null) {
-            trash++;
-            continue;
-          }
-          total++;
-          if (json['pinned'] == true) pinned++;
-          final folderId = json['folderId'] as String;
-          byFolder[folderId] = (byFolder[folderId] ?? 0) + 1;
-          tags.addAll((json['tags'] as List?)?.cast<String>() ?? const []);
-        }
-        return (
-          total: total,
-          pinned: pinned,
-          trash: trash,
-          byFolder: byFolder,
-          tags: tags.toList()..sort(),
-        );
-      })
+      .map(_countNotes)
       .distinct(
         (before, after) =>
             before.total == after.total &&
@@ -991,6 +1010,7 @@ class NotesStore {
 
   Future<void> _scrubLegacyLockedRows() async {
     const version = 'migration.scrubLockedBody';
+    if (await readMeta<Object>(version) == 'done') return;
     final needsCompaction = await _db.transaction((txn) async {
       final state = await _meta.record(version).get(txn);
       if (state != null) return state == 'compact';
@@ -1056,11 +1076,15 @@ class NotesStore {
   StoreRef<String, Map<String, Object?>> _blobMigrationRows(bool recovery) =>
       recovery ? _lockRecoveries : _notes;
 
-  Future<List<String>> blobMigrationKeys({required bool recovery}) =>
+  Future<List<String>> blobMigrationKeys({required bool recovery, String? after}) =>
       _blobMigrationRows(recovery).findKeys(
         _db,
         finder: Finder(
-          filter: Filter.and([Filter.isNull('lock'), Filter.notEquals('purged', true)]),
+          filter: Filter.and([
+            Filter.isNull('lock'),
+            Filter.notEquals('purged', true),
+            if (after != null) Filter.greaterThan(Field.key, after),
+          ]),
           sortOrders: [SortOrder(Field.key)],
         ),
       );
@@ -1070,25 +1094,28 @@ class NotesStore {
     return json == null ? null : Note.fromJson(json);
   }
 
-  Future<bool> replaceBlobMigrationDocument(
-    String key,
-    Note expected,
-    Map<String, Object?> document, {
+  Future<List<String>> replaceBlobMigrationDocuments(
+    List<BlobMigrationRewrite> rewrites, {
     required bool recovery,
   }) => _db.transaction((txn) async {
-    final row = _blobMigrationRows(recovery).record(key);
-    final json = await row.get(txn);
-    if (json == null) return false;
-    final current = Note.fromJson(json);
-    if (current.locked ||
-        current.purged ||
-        !sameEditBase(expected, current) ||
-        (!recovery && hasOpenNoteEditor(key))) {
-      return false;
+    final deferred = <String>[];
+    final rows = _blobMigrationRows(recovery);
+    for (final (:key, :expected, :document) in rewrites) {
+      final row = rows.record(key);
+      final json = await row.get(txn);
+      if (json == null) continue;
+      final current = Note.fromJson(json);
+      if (current.locked ||
+          current.purged ||
+          !sameEditBase(expected, current) ||
+          (!recovery && hasOpenNoteEditor(key))) {
+        deferred.add(key);
+        continue;
+      }
+      // A storage rewrite keeps the original revision and any queued user edit.
+      await row.put(txn, current.copyWith(document: document).toJson());
     }
-    // A storage rewrite keeps the original revision and any queued user edit.
-    await row.put(txn, current.copyWith(document: document).toJson());
-    return true;
+    return deferred;
   });
 
   Future<void> compactAfterBlobMigration() => _db.compact();
