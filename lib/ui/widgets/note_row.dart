@@ -26,7 +26,8 @@ const _rowPadding = 9.0;
 /// when the row names its folder. Apple Notes rows are about 60 points.
 double noteRowExtent(BuildContext context, {required bool folderLine}) {
   final scaler = MediaQuery.textScalerOf(context);
-  double line(TextStyle style) => scaler.scale(style.fontSize!) * style.height!;
+  // Each text widget rounds its line height independently.
+  double line(TextStyle style) => (scaler.scale(style.fontSize!) * style.height!).ceilToDouble();
   final secondary = line(NotesText.subheadline);
   return 2 * _rowPadding +
       line(NotesText.headline) +
@@ -364,14 +365,25 @@ class _RoundAction extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: action.color, shape: BoxShape.circle),
-                child: Icon(action.icon, color: const Color(0xFFFFFFFF), size: 22),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 48, maxHeight: 48),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: action.color, shape: BoxShape.circle),
+                      child: Icon(action.icon, color: const Color(0xFFFFFFFF), size: 22),
+                    ),
+                  ),
+                ),
               ),
               const SizedBox(height: 4),
-              Text(action.label, style: NotesText.caption.copyWith(color: colors.secondaryLabel)),
+              Text(
+                action.label,
+                style: NotesText.caption.copyWith(color: colors.secondaryLabel),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ],
           ),
         ),

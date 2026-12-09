@@ -142,16 +142,18 @@ class SyncEngine {
   }
 
   Future<void> start() async {
+    if (_disposed) return;
     _timer?.cancel();
     _timer = Timer.periodic(interval, (_) => syncNow());
     final last = await _store.readMeta<int>(_lastSyncedKey);
     final configured = (await settings()).complete;
-    status.value = SyncStatus(configured ? SyncPhase.idle : SyncPhase.off, lastSyncedAt: last);
+    _publish(SyncStatus(configured ? SyncPhase.idle : SyncPhase.off, lastSyncedAt: last));
     await syncNow();
   }
 
   /// Schedules a sync shortly after the user stops editing.
   void noteLocalChange() {
+    if (_disposed) return;
     _editTimer?.cancel();
     _editTimer = Timer(editDelay, syncNow);
   }
@@ -159,20 +161,27 @@ class SyncEngine {
   Future<void> syncNow() => _running ??= _run().whenComplete(() => _running = null);
 
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     _downloads?.dispose();
     unawaited(_availableBlobs.close());
     _timer?.cancel();
     _editTimer?.cancel();
+    status.dispose();
+  }
+
+  void _publish(SyncStatus next) {
+    if (!_disposed) status.value = next;
   }
 
   Future<void> _run() async {
     if (_disposed) return;
     final config = await settings();
     final last = await _store.readMeta<int>(_lastSyncedKey);
+    if (_disposed) return;
     if (!config.complete) {
       if (_timer != null) await _purgeExpiredTrash();
-      status.value = SyncStatus(SyncPhase.off, lastSyncedAt: last);
+      _publish(SyncStatus(SyncPhase.off, lastSyncedAt: last));
       return;
     }
     await _store.runBlobJob(() => _syncConfigured(config, last));
@@ -180,7 +189,7 @@ class SyncEngine {
 
   Future<void> _syncConfigured(SyncSettings config, int? last) async {
     if (_disposed) return;
-    status.value = SyncStatus(SyncPhase.syncing, lastSyncedAt: last);
+    _publish(SyncStatus(SyncPhase.syncing, lastSyncedAt: last));
     try {
       final downloads = _downloadsFor(config);
       final affected = ChangedFolders();
@@ -192,30 +201,34 @@ class SyncEngine {
       await _purgeExpiredTrash();
       final now = DateTime.now().millisecondsSinceEpoch;
       await _store.writeMeta(_lastSyncedKey, now);
-      status.value = SyncStatus(
-        notice == null ? SyncPhase.idle : SyncPhase.readOnly,
-        lastSyncedAt: now,
-        notice: notice,
-        hasLockRecoveries: await _store.hasLockRecoveries(),
-        hasLocalCopies: await _store.hasLocalSyncCopies(),
-        hasMissingBlobs: blocked.isNotEmpty,
+      _publish(
+        SyncStatus(
+          notice == null ? SyncPhase.idle : SyncPhase.readOnly,
+          lastSyncedAt: now,
+          notice: notice,
+          hasLockRecoveries: await _store.hasLockRecoveries(),
+          hasLocalCopies: await _store.hasLocalSyncCopies(),
+          hasMissingBlobs: blocked.isNotEmpty,
+        ),
       );
     } on SyncException catch (e) {
       if (e is SyncClientUpdateRequired) _downloads?.invalidateProtocol();
-      status.value = SyncStatus(
-        switch (e) {
-          SyncServerUpdateRequired() => SyncPhase.updateServer,
-          SyncClientUpdateRequired() => SyncPhase.updateClient,
-          _ => SyncPhase.failed,
-        },
-        lastSyncedAt: last,
-        error: e.message,
-        hasLockRecoveries: await _store.hasLockRecoveries(),
+      _publish(
+        SyncStatus(
+          switch (e) {
+            SyncServerUpdateRequired() => SyncPhase.updateServer,
+            SyncClientUpdateRequired() => SyncPhase.updateClient,
+            _ => SyncPhase.failed,
+          },
+          lastSyncedAt: last,
+          error: e.message,
+          hasLockRecoveries: await _store.hasLockRecoveries(),
+        ),
       );
     } catch (e) {
       // A bad address or an unexpected reply must not leave the status stuck
       // on syncing or crash the timer.
-      status.value = SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: '$e');
+      _publish(SyncStatus(SyncPhase.failed, lastSyncedAt: last, error: '$e'));
     }
   }
 

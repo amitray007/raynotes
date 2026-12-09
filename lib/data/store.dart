@@ -109,6 +109,27 @@ class NotesStore {
   final _meta = StoreRef<String, Object?>('meta');
   final _uuid = const Uuid();
   final _blobJobs = BlobJobQueue();
+  final _closeCallbacks = <Future<void> Function()>[];
+  Future<void>? _closing;
+
+  /// Registers cleanup for a service scoped to this store.
+  void addCloseCallback(Future<void> Function() callback) {
+    if (_closing != null) throw StateError('The notes store is closing.');
+    _closeCallbacks.add(callback);
+  }
+
+  /// Tears down store services before closing the database.
+  Future<void> close() => _closing ??= Future<void>.microtask(_close);
+
+  Future<void> _close() async {
+    try {
+      final cleanups = [for (final callback in _closeCallbacks) Future<void>.sync(callback)];
+      _closeCallbacks.clear();
+      await Future.wait(cleanups);
+    } finally {
+      await _db.close();
+    }
+  }
 
   Future<T> runBlobJob<T>(Future<T> Function() job) => _blobJobs.run(job);
 
