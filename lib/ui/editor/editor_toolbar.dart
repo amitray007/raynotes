@@ -39,7 +39,7 @@ class KeyboardToolbar extends StatefulWidget {
   State<KeyboardToolbar> createState() => _KeyboardToolbarState();
 }
 
-class _KeyboardToolbarState extends State<KeyboardToolbar> {
+class _KeyboardToolbarState extends State<KeyboardToolbar> with WidgetsBindingObserver {
   final _formatOpen = ValueNotifier(false);
   final _hasRange = ValueNotifier(false);
   final _inTable = ValueNotifier(false);
@@ -51,10 +51,15 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
   Selection? _range;
   Node? _node;
   late final StreamSubscription<EditorTransactionValue> _transactions;
+  bool _keyboardShown = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _keyboardShown = View.of(context).viewInsets.bottom > 0;
+    });
     widget.editor.selectionNotifier.addListener(_refresh);
     _transactions = widget.editor.transactionStream.listen((event) {
       if (event.$1 != TransactionTime.after) return;
@@ -97,8 +102,25 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
     _list.value = listStyleOf(node);
   }
 
+  /// Closing the keyboard ends editing, as in Notes: the toolbar gives way to
+  /// the page's bottom bar. The Format panel hides the keyboard on purpose,
+  /// and a sheet or page pushed on top takes the keyboard with it, so neither
+  /// ends editing.
+  @override
+  void didChangeMetrics() {
+    final shown = View.of(context).viewInsets.bottom > 0;
+    final hidden = _keyboardShown && !shown;
+    _keyboardShown = shown;
+    if (!hidden || _formatOpen.value) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    widget.onDismiss();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _transactions.cancel();
     widget.editor.selectionNotifier.removeListener(_refresh);
     _formatOpen.dispose();

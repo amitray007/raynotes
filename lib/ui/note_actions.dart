@@ -290,5 +290,9 @@ void showToast(BuildContext context, String message) {
     ),
   );
   overlay.insert(entry);
-  Future.delayed(const Duration(milliseconds: 1600), entry.remove);
+  Future.delayed(const Duration(milliseconds: 1600), () {
+    entry
+      ..remove()
+      ..dispose();
+  });
 }

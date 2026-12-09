@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Theme;
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../data/models.dart';
 import '../../theme/tokens.dart';
@@ -18,48 +20,81 @@ Color pageBackgroundColor(BuildContext context, PageBackground background) {
   };
 }
 
-class NotePhotoImage extends StatefulWidget {
+/// A photo stored in a note as a base64 `data:` URL.
+///
+/// The cache key is the photo's content, not a decoded byte array, so the
+/// same photo opened again, or shown in a row and a note, reuses one decoded
+/// image from Flutter's image cache. The base64 text is decoded only when the
+/// cache misses.
+@immutable
+class DataUrlImage extends ImageProvider<DataUrlImageKey> {
+  const DataUrlImage(this.dataUrl);
+
+  final String dataUrl;
+
+  @override
+  Future<DataUrlImageKey> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(DataUrlImageKey(dataUrl));
+
+  @override
+  ImageStreamCompleter loadImage(DataUrlImageKey key, ImageDecoderCallback decode) =>
+      MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1, debugLabel: 'DataUrlImage');
+
+  Future<ui.Codec> _load(ImageDecoderCallback decode) async {
+    final bytes = base64Decode(dataUrl.substring(dataUrl.indexOf(',') + 1));
+    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+  }
+
+  @override
+  bool operator ==(Object other) => other is DataUrlImage && other.dataUrl == dataUrl;
+
+  @override
+  int get hashCode => dataUrl.hashCode;
+}
+
+/// Identifies a [DataUrlImage] in the image cache without holding its text.
+@immutable
+class DataUrlImageKey {
+  DataUrlImageKey(String dataUrl)
+    : _length = dataUrl.length,
+      _hash = dataUrl.hashCode,
+      _tail = dataUrl.substring(math.max(0, dataUrl.length - 32));
+
+  final int _length;
+  final int _hash;
+  final String _tail;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DataUrlImageKey &&
+      other._length == _length &&
+      other._hash == _hash &&
+      other._tail == _tail;
+
+  @override
+  int get hashCode => Object.hash(_length, _hash);
+}
+
+class NotePhotoImage extends StatelessWidget {
   const NotePhotoImage(this.photo, {super.key});
 
   final String photo;
 
   @override
-  State<NotePhotoImage> createState() => _NotePhotoImageState();
-}
-
-class _NotePhotoImageState extends State<NotePhotoImage> {
-  late var _bytes = _decode();
-
-  Uint8List? _decode() {
-    try {
-      return base64Decode(widget.photo.substring(widget.photo.indexOf(',') + 1));
-    } on FormatException {
-      return null;
-    }
-  }
-
-  @override
-  void didUpdateWidget(NotePhotoImage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.photo != widget.photo) _bytes = _decode();
-  }
-
-  @override
   Widget build(BuildContext context) {
     const fallback = Center(child: Icon(CupertinoIcons.photo));
-    final bytes = _bytes;
-    if (bytes == null) return fallback;
     return LayoutBuilder(
       builder: (context, constraints) {
         final ratio = MediaQuery.devicePixelRatioOf(context);
         return Image(
           image: ResizeImage(
-            MemoryImage(bytes),
+            DataUrlImage(photo),
             width: (constraints.maxWidth * ratio).ceil().clamp(1, 1600),
             height: (constraints.maxHeight * ratio).ceil().clamp(1, 1600),
             policy: ResizeImagePolicy.fit,
           ),
           fit: BoxFit.cover,
+          gaplessPlayback: true,
           errorBuilder: (_, _, _) => fallback,
         );
       },

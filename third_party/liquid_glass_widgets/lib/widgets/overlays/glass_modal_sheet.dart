@@ -661,15 +661,10 @@ class GlassModalSheet extends StatefulWidget {
         // linear route animation would flatten the J-curve and the underdamped
         // catch, so the page passes straight through.
         if (morphing) return child;
-        return SlideTransition(
-          position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
-              .animate(
-            CurvedAnimation(
-              parent: animation,
-              curve: sheetAnimationStyle?.curve ?? Curves.easeOutQuart,
-              reverseCurve: sheetAnimationStyle?.reverseCurve,
-            ),
-          ),
+        return _SheetSlide(
+          animation: animation,
+          curve: sheetAnimationStyle?.curve ?? Curves.easeOutQuart,
+          reverseCurve: sheetAnimationStyle?.reverseCurve,
           child: child,
         );
       },
@@ -963,6 +958,62 @@ class _SheetSubScreen extends InheritedWidget {
   @override
   bool updateShouldNotify(_SheetSubScreen oldWidget) =>
       rect != oldWidget.rect || screenSize != oldWidget.screenSize;
+}
+
+/// Slides the sheet up from the bottom edge. The route rebuilds its
+/// transitions on every animation frame, so the curved animation lives in
+/// this state: one per sheet, disposed with it, instead of a new listener on
+/// the route animation each frame.
+class _SheetSlide extends StatefulWidget {
+  const _SheetSlide({
+    required this.animation,
+    required this.curve,
+    required this.reverseCurve,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Curve curve;
+  final Curve? reverseCurve;
+  final Widget child;
+
+  @override
+  State<_SheetSlide> createState() => _SheetSlideState();
+}
+
+class _SheetSlideState extends State<_SheetSlide> {
+  static final _offset = Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero);
+
+  late CurvedAnimation _curved = _curve();
+  late Animation<Offset> _position = _offset.animate(_curved);
+
+  CurvedAnimation _curve() => CurvedAnimation(
+        parent: widget.animation,
+        curve: widget.curve,
+        reverseCurve: widget.reverseCurve,
+      );
+
+  @override
+  void didUpdateWidget(_SheetSlide oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.curve != widget.curve ||
+        oldWidget.reverseCurve != widget.reverseCurve) {
+      _curved.dispose();
+      _curved = _curve();
+      _position = _offset.animate(_curved);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SlideTransition(position: _position, child: widget.child);
 }
 
 /// The dialog route [GlassModalSheet.show] pushes: a [RawDialogRoute] whose
