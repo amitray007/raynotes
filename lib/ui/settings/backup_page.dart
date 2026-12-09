@@ -333,7 +333,7 @@ class _RestorePageState extends State<_RestorePage> {
       await restoreBackupFrom(
         context,
         title: context.l10n.restoreBackupPrompt,
-        read: () => widget.backups.read(file),
+        open: () => widget.backups.openRead(file),
       );
     } finally {
       if (mounted) setState(() => _restoring = false);

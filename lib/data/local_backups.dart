@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -145,18 +146,23 @@ class LocalBackups {
     final directory = await (await _directory()).create(recursive: true);
     final staging = File('${directory.path}/.staging');
     var omittedDrafts = 0;
-    final text = await createBackup(
-      _store,
-      now: now,
-      onOmittedDrafts: (count) {
-        omittedDrafts = count;
-      },
-    );
-    // Listing can recover each archive's warning without reading its note bodies.
-    final suffix = omittedDrafts == 0 ? '' : '-omitted-$omittedDrafts';
-    final name = '$uniqueStamp$suffix.$backupExtension';
     try {
-      await staging.writeAsString(text, flush: true);
+      final file = await staging.open(mode: FileMode.write);
+      try {
+        await for (final chunk in backupBytes(
+          _store,
+          now: now,
+          onOmittedDrafts: (count) => omittedDrafts = count,
+        )) {
+          await file.writeFrom(chunk);
+        }
+        await file.flush();
+      } finally {
+        await file.close();
+      }
+      // Listing can recover each archive's warning without reading its note bodies.
+      final suffix = omittedDrafts == 0 ? '' : '-omitted-$omittedDrafts';
+      final name = '$uniqueStamp$suffix.$backupExtension';
       final location = tree == null
           ? (await staging.rename('${directory.path}/$name')).path
           : (await _folderChannel.invokeMethod<String>('write', {
@@ -193,11 +199,24 @@ class LocalBackups {
     }
   }
 
-  Future<String> read(LocalBackup backup) async => backup.shared
-      ? (await _folderChannel.invokeMethod<String>('read', backup._location))!
-      : File(backup._location).readAsString();
+  Stream<List<int>> openRead(LocalBackup backup) async* {
+    if (!backup.shared) {
+      yield* File(backup._location).openRead();
+      return;
+    }
+    final path = (await _folderChannel.invokeMethod<String>('copy', backup._location))!;
+    final file = File(path);
+    try {
+      yield* file.openRead();
+    } finally {
+      await file.delete();
+    }
+  }
 
-  Future<int> restore(LocalBackup backup) async => restoreBackup(_store, await read(backup));
+  Future<String> read(LocalBackup backup) => utf8.decoder.bind(openRead(backup)).join();
+
+  Future<int> restore(LocalBackup backup) async =>
+      restoreBackupStream(_store, openRead(backup), temporaryDirectory: await _directory());
 
   void _notifyRevision() {
     if (!_disposed) _revision.value++;

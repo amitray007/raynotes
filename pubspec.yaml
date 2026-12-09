@@ -24,6 +24,7 @@ dependencies:
   idb_shim: 2.11.4
   image_picker: ^1.2.4
   intl: ^0.20.3
+  json_events: ^1.2.2
   mime: ^2.1.0
   path_provider: ^2.1.6
   sembast: ^3.10.1

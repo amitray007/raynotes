@@ -48,9 +48,7 @@ class BackupFolder(private val activity: MainActivity, private val io: Executor)
             }
             "list" -> run(result) { list(Uri.parse(call.arguments as String)) }
             "write" -> run(result) { write(call) }
-            "read" -> run(result) {
-                requireNotNull(resolver.openInputStream(Uri.parse(call.arguments as String))).bufferedReader().use { it.readText() }
-            }
+            "copy" -> run(result) { copy(Uri.parse(call.arguments as String)) }
             "delete" -> run(result) { DocumentsContract.deleteDocument(resolver, Uri.parse(call.arguments as String)); null }
             else -> result.notImplemented()
         }
@@ -80,6 +78,19 @@ class BackupFolder(private val activity: MainActivity, private val io: Executor)
             }
         }
         return files
+    }
+
+    private fun copy(uri: Uri): String {
+        val file = File.createTempFile("raynotes-backup-", null, activity.cacheDir)
+        try {
+            requireNotNull(resolver.openInputStream(uri)).use { input ->
+                file.outputStream().use { input.copyTo(it) }
+            }
+            return file.path
+        } catch (e: Exception) {
+            file.delete()
+            throw e
+        }
     }
 
     private fun write(call: MethodCall): String {

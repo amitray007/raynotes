@@ -115,6 +115,105 @@ void main() {
     expect(firstImage((await target.note(note.id))!.document), 'AQID');
   });
 
+  test('stream restore reads old v3 JSON at arbitrary UTF-8 boundaries', () async {
+    final directory = await Directory.systemTemp.createTemp('raynotes-stream-test-');
+    addTearDown(() => directory.delete(recursive: true));
+    final source = await open('stream-v3-source', clock);
+    final note = await source.createNote(document: photoDocument('AQID'));
+    final archive = const JsonEncoder.withIndent('  ').convert({
+      'notes': [note.copyWith(title: '測試 📝 ["\\"]').toJson()],
+      'settings': {
+        'pref.example': {'blobs': 'keep this text'},
+      },
+      'format': 'raynotes-backup',
+      'version': 3,
+      'folders': [],
+    });
+    final target = await open('stream-v3-target', clock);
+
+    expect(
+      await restoreBackupStream(
+        target,
+        Stream.fromIterable(utf8.encode(archive).map((byte) => [byte])),
+        temporaryDirectory: directory,
+      ),
+      1,
+    );
+    expect((await target.note(note.id))!.title, '測試 📝 ["\\"]');
+    expect(firstImage((await target.note(note.id))!.document), 'AQID');
+    expect(await target.readMeta<Map>('pref.example'), {'blobs': 'keep this text'});
+    expect(await directory.list().toList(), isEmpty);
+  });
+
+  test(
+    'streamed v4 bytes match the original encoding and restore across chunk boundaries',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('raynotes-stream-test-');
+      addTearDown(() => directory.delete(recursive: true));
+      final sourceBlobs = await openTestBlobs();
+      final sourceDb = await newDatabaseFactoryMemory().openDatabase('stream-v4-source');
+      addTearDown(sourceDb.close);
+      final source = await NotesStore.open(
+        sourceDb,
+        binaries: BinaryResolver(store: Future.value(sourceBlobs)),
+      );
+      final bytes = Uint8List.fromList(List.generate(400001, (index) => index % 251));
+      final ref = await sourceBlobs.put(bytes);
+      final note = await source.createNote(document: photoDocument(ref));
+      final at = DateTime.utc(2026, 12, 9);
+      final chunks = await backupBytes(source, now: at).toList();
+      expect(chunks.length, greaterThan(1));
+      final archive = utf8.decode(chunks.expand((chunk) => chunk).toList());
+      expect(
+        archive,
+        jsonEncode({
+          'format': 'raynotes-backup',
+          'version': 4,
+          'exportedAt': at.toIso8601String(),
+          'blobs': {ref.substring(7): base64Encode(bytes)},
+          'folders': [for (final folder in await source.allFolders()) folder.toJson()],
+          'notes': [note.toJson()],
+          'recoveries': [],
+          'settings': {},
+        }),
+      );
+
+      final targetBlobs = await openTestBlobs();
+      final targetDb = await newDatabaseFactoryMemory().openDatabase('stream-v4-target');
+      addTearDown(targetDb.close);
+      final target = await NotesStore.open(
+        targetDb,
+        binaries: BinaryResolver(store: Future.value(targetBlobs)),
+      );
+      final damaged = archive.replaceFirst(base64Encode(bytes), 'AAAA');
+      for (final input in [damaged, archive.substring(0, archive.length - 1)]) {
+        await expectLater(
+          restoreBackupStream(
+            target,
+            Stream.value(utf8.encode(input)),
+            temporaryDirectory: directory,
+          ),
+          throwsFormatException,
+        );
+        expect(await target.note(note.id), isNull);
+        expect(await targetBlobs.list(), isEmpty);
+        expect(await directory.list().toList(), isEmpty);
+      }
+
+      expect(
+        await restoreBackupStream(
+          target,
+          Stream.fromIterable(chunks),
+          temporaryDirectory: directory,
+        ),
+        greaterThan(0),
+      );
+      expect((await target.note(note.id))!.document, note.document);
+      expect(await targetBlobs.get(ref), bytes);
+      expect(await directory.list().toList(), isEmpty);
+    },
+  );
+
   test('the file name carries the date', () {
     expect(backupFileName(DateTime(2026, 12, 7)), 'Raynotes Backup 2026-12-07.raynotes');
   });

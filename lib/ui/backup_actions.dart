@@ -1,5 +1,6 @@
 import 'dart:async' show DeferredLoadException;
 import 'dart:convert';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/backup.dart' deferred as backup;
+import '../data/models.dart';
 import '../data/note_lock.dart';
 import 'lock_ui.dart';
 import 'note_actions.dart' show showToast;
@@ -23,20 +25,31 @@ Future<void> exportBackup(BuildContext context) async {
   try {
     await backup.loadLibrary();
     var omittedDrafts = 0;
-    final text = await backup.createBackup(
+    final data = backup.backupBytes(
       scope.store,
       now: now,
-      onOmittedDrafts: (count) {
-        omittedDrafts = count;
-      },
+      onOmittedDrafts: (count) => omittedDrafts = count,
     );
-    final bytes = Uint8List.fromList(utf8.encode(text));
-    final destination = await FilePicker.saveFile(
-      dialogTitle: strings.exportBackup,
-      fileName: backup.backupFileName(now),
-      bytes: bytes,
-    );
-    if (!kIsWeb && destination == null) return;
+    final fileName = backup.backupFileName(now);
+    if (!kIsWeb && FilePicker.supportsSaveFileFromStream) {
+      final saved = await FilePicker.saveFileFromStream(
+        fileName: fileName,
+        data: data,
+        dialogTitle: strings.exportBackup,
+      );
+      if (saved == null) return;
+    } else {
+      final buffer = BytesBuilder(copy: false);
+      await for (final chunk in data) {
+        buffer.add(chunk);
+      }
+      final destination = await FilePicker.saveFile(
+        dialogTitle: strings.exportBackup,
+        fileName: fileName,
+        bytes: buffer.takeBytes(),
+      );
+      if (!kIsWeb && destination == null) return;
+    }
     await scope.store.writeMeta('backup.lastExport', now.millisecondsSinceEpoch);
     if (context.mounted) await announceBackupSaved(context, omittedDrafts);
   } on FormatException catch (e) {
@@ -68,21 +81,20 @@ Future<void> announceBackupSaved(BuildContext context, int omittedDrafts) async 
 
 /// Picks a backup, asks, then merges it into the notes on this device.
 Future<void> importBackup(BuildContext context) async {
-  final Uint8List? bytes;
+  final PlatformFile? picked;
   try {
-    bytes = await (await FilePicker.pickFile())?.readAsBytes();
+    picked = await FilePicker.pickFile();
   } catch (_) {
     if (context.mounted) {
       await showNotice(context, title: context.l10n.couldntOpenFilePicker);
     }
     return;
   }
-  final data = bytes;
-  if (data == null || !context.mounted) return;
+  if (picked == null || !context.mounted) return;
   await restoreBackupFrom(
     context,
     title: context.l10n.importBackupPrompt,
-    read: () async => utf8.decode(data),
+    open: picked.readAsByteStream,
   );
 }
 
@@ -91,7 +103,7 @@ enum _RestoreMode { merge, copies }
 Future<void> restoreBackupFrom(
   BuildContext context, {
   required String title,
-  required Future<String> Function() read,
+  required Stream<List<int>> Function() open,
 }) async {
   final scope = AppScope.of(context);
   final mode = await lg.GlassDialog.show<_RestoreMode>(
@@ -118,23 +130,34 @@ Future<void> restoreBackupFrom(
   if (mode == null || !context.mounted) return;
   try {
     await backup.loadLibrary();
-    final changed = await backup.restoreBackup(
-      scope.store,
-      await read(),
-      asNew: mode == _RestoreMode.copies,
-      locker: scope.locker,
-      requestCurrentPassword: () async => context.mounted && await ensureNotesPassword(context),
-      requestBackupPassword: (_) async => context.mounted
-          ? promptForText(
-              context,
-              title: context.l10n.backupPassword,
-              message: context.l10n.enterTheNotesPasswordFromTheBackupMessage,
-              placeholder: context.l10n.password,
-              confirmLabel: context.l10n.restore,
-              secure: true,
-            )
-          : null,
-    );
+    Future<bool> currentPassword() async => context.mounted && await ensureNotesPassword(context);
+    Future<String?> backupPassword(Note _) async => context.mounted
+        ? promptForText(
+            context,
+            title: context.l10n.backupPassword,
+            message: context.l10n.enterTheNotesPasswordFromTheBackupMessage,
+            placeholder: context.l10n.password,
+            confirmLabel: context.l10n.restore,
+            secure: true,
+          )
+        : null;
+    final changed = kIsWeb
+        ? await backup.restoreBackup(
+            scope.store,
+            await utf8.decoder.bind(open()).join(),
+            asNew: mode == _RestoreMode.copies,
+            locker: scope.locker,
+            requestCurrentPassword: currentPassword,
+            requestBackupPassword: backupPassword,
+          )
+        : await backup.restoreBackupStream(
+            scope.store,
+            open(),
+            asNew: mode == _RestoreMode.copies,
+            locker: scope.locker,
+            requestCurrentPassword: currentPassword,
+            requestBackupPassword: backupPassword,
+          );
     scope.sync.noteLocalChange();
     if (context.mounted) {
       showToast(context, changed == 0 ? context.l10n.alreadyUpToDate : context.l10n.backupRestored);

@@ -102,9 +102,10 @@ void main() {
     addTearDown(db.close);
     final restored = await NotesStore.open(db);
     await locker.configurePassword(restored, 'new notes password');
-    await restoreBackup(
+    await restoreBackupStream(
       restored,
-      text,
+      backups.openRead(archive),
+      temporaryDirectory: directory,
       locker: locker,
       requestBackupPassword: (_) async => 'notes',
     );
@@ -142,8 +143,10 @@ void main() {
           final name = call.arguments['name'] as String;
           files[name] = await File(call.arguments['file'] as String).readAsString();
           return name;
-        case 'read':
-          return files[call.arguments];
+        case 'copy':
+          final cached = File('${directory.path}/cached-backup');
+          await cached.writeAsString(files[call.arguments]!);
+          return cached.path;
         default:
           throw StateError(call.method);
       }
