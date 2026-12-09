@@ -6,7 +6,10 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:raynotes/data/blobs/binary_ref.dart';
 import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/blob_gc.dart';
+import 'package:raynotes/data/blobs/blob_migration.dart';
 import 'package:raynotes/data/blobs/blob_store.dart';
 import 'package:raynotes/data/blobs/blob_store_io.dart';
 import 'package:raynotes/data/note_content.dart';
@@ -28,6 +31,7 @@ class FakeServer implements SyncBackend {
   final blobs = <String, Uint8List>{};
   final blobCalls = <String>[];
   Future<Uint8List?> Function(String id)? onDownload;
+  Future<void> Function()? onPush;
 
   @override
   Future<Set<String>> missing(Set<String> ids) async {
@@ -54,6 +58,7 @@ class FakeServer implements SyncBackend {
   @override
   Future<PushResult> push(List<SyncRecord> incoming) async {
     blobCalls.add('push');
+    await onPush?.call();
     final accepted = <({SyncKey key, int updatedAt})>[];
     final newer = <SyncRecord>[];
     final rejectedLocks = <SyncKey>{};
@@ -433,6 +438,64 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     return dir;
   }
+
+  test(
+    'a migrated note uploads its photo before replacing the inline copy on the server',
+    () async {
+      final blobs = await FileBlobStore.open(await scratch());
+      final local = await device('migrate-blobs', blobs: blobs);
+      final bytes = fixtureBytes(1);
+      final note = await local.store.createNote(document: imageDocument([base64Encode(bytes)]));
+      final key = 'note/${note.id}';
+      await local.sync.syncNow();
+      expect(server.records[key]!.record.data['document'], note.document);
+      expect(await local.store.pendingChanges(), isEmpty);
+
+      expect(await BlobMigration(local.store, blobs).run(), isTrue);
+      server.blobCalls.clear();
+      await local.sync.syncNow();
+
+      final id = await blobIdFor(bytes);
+      final pushed = server.records[key]!.record;
+      expect(server.blobCalls, ['missing $id', 'upload $id', 'push']);
+      expect(server.blobs[id], bytes);
+      expect(pushed.updatedAt, note.updatedAt + 1);
+      expect(pushed.data['editedAt'], note.editedAt);
+      expect(pushed.data['document'], imageDocument(['rnblob:$id']));
+      expect(await local.store.pendingChanges(), isEmpty);
+    },
+    skip: !blobWritesEnabled,
+  );
+
+  test('local garbage collection waits for an active push', () async {
+    final folder = await scratch();
+    final blobs = await FileBlobStore.open(folder);
+    final local = await device('gc-during-sync', blobs: blobs);
+    final orphan = await blobs.put(fixtureBytes(1));
+    final now = DateTime.now();
+    await File('${folder.path}/blobs/${BinaryRef.idOf(orphan)}')
+        .setLastModified(now.subtract(const Duration(days: 8)));
+    await local.store.createNote(document: noteDocumentFromLines(['Pending note']));
+    await local.store.writeMeta(blobMigrationKey, 'done');
+
+    final started = Completer<void>();
+    final finish = Completer<void>();
+    server.onPush = () {
+      started.complete();
+      return finish.future;
+    };
+    final sync = local.sync.syncNow();
+    await started.future;
+    final gc = BlobGc(local.store, blobs, now: () => now).run();
+    try {
+      await Future<void>.delayed(Duration.zero);
+      expect(await blobs.has(orphan), isTrue);
+    } finally {
+      finish.complete();
+      await Future.wait([sync, gc]);
+    }
+    expect(await blobs.has(orphan), isFalse);
+  });
 
   test('uploads only missing blobs before pushing and keeps unavailable records queued', () async {
     final blobs = await FileBlobStore.open(await scratch());

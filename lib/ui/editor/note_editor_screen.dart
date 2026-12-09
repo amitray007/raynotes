@@ -97,6 +97,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   bool _changingLock = false;
   int _lockRevision = 0;
   late AppScope _scope;
+  late final void Function() _releaseNoteHold;
 
   @override
   void initState() {
@@ -110,6 +111,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _scope = AppScope.of(context);
     if (!_initialized) {
       _initialized = true;
+      _releaseNoteHold = _scope.store.holdNoteForEditing(widget.noteId, blobIds: _heldBlobIds);
       _scope.locker.addListener(_onLockChanged);
       // A new note is empty and can open with its keyboard immediately.
       final route = ModalRoute.of(context);
@@ -655,9 +657,26 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     if (await _scope.store.discardEmptyNote(base) != null) _scope.sync.noteLocalChange();
   }
 
+  Iterable<String> _heldBlobIds() sync* {
+    final document = _editor?.document.toJson() ?? _editBase?.document;
+    if (document != null) yield* noteBlobIds(document);
+    if (_lockedDraft case final draft?) yield* noteBlobIds(draft.document);
+  }
+
+  Future<void> _releaseAfterPendingWrites() async {
+    try {
+      await _saveInFlight;
+      await _rewriteInFlight;
+      await _draftWrite;
+    } finally {
+      _releaseNoteHold();
+    }
+  }
+
   @override
   void dispose() {
     _disposing = true;
+    unawaited(_releaseAfterPendingWrites());
     WidgetsBinding.instance.removeObserver(this);
     _entrance?.animation?.removeStatusListener(_openAfterEntrance);
     _finishEntrance();

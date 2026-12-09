@@ -45,6 +45,15 @@ void main() {
     }
   });
 
+  test('clear writers follow the blob writes build flag', () async {
+    const disabled = String.fromEnvironment('RAYNOTES_BLOB_WRITES') == 'false';
+    expect(blobWritesEnabled, !disabled);
+    final bytes = Uint8List.fromList([0, 17, 255]);
+    final blobs = await openTestBlobs();
+    final resolver = BinaryResolver(store: Future.value(blobs));
+    await expectWrittenBinary(await resolver.storeBinary(bytes), blobs, bytes);
+  });
+
   test('locked writers keep media inline while the blob store is available', () async {
     final bytes = Uint8List.fromList([0, 17, 255]);
     final blobs = await openTestBlobs();

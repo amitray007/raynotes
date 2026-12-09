@@ -11,6 +11,7 @@ import 'package:sembast/sembast.dart';
 import 'package:uuid/uuid.dart';
 
 import 'blobs/binary_resolver.dart';
+import 'blobs/blob_store.dart';
 import 'blobs/document_binaries.dart';
 import 'folder_tree.dart';
 import 'models.dart';
@@ -107,6 +108,9 @@ class NotesStore {
   final _unlockBases = StoreRef<String, String>('syncUnlockBases');
   final _meta = StoreRef<String, Object?>('meta');
   final _uuid = const Uuid();
+  final _blobJobs = BlobJobQueue();
+
+  Future<T> runBlobJob<T>(Future<T> Function() job) => _blobJobs.run(job);
 
   // Folders
 
@@ -1012,6 +1016,98 @@ class NotesStore {
       passwordCheck: (await _passwordState(txn)).check,
     ),
   );
+
+  final _openNoteEditors = <String, Set<Iterable<String> Function()>>{};
+
+  /// Defer rewrites and keep media while an editor holds a document it can save.
+  void Function() holdNoteForEditing(String id, {Iterable<String> Function()? blobIds}) {
+    final editors = _openNoteEditors.putIfAbsent(id, () => {});
+    Iterable<String> roots() => blobIds?.call() ?? const [];
+    editors.add(roots);
+    return () {
+      if (editors.remove(roots) && editors.isEmpty) _openNoteEditors.remove(id);
+    };
+  }
+
+  bool hasOpenNoteEditor(String id) => _openNoteEditors.containsKey(id);
+
+  StoreRef<String, Map<String, Object?>> _blobMigrationRows(bool recovery) =>
+      recovery ? _lockRecoveries : _notes;
+
+  Future<List<String>> blobMigrationKeys({required bool recovery}) =>
+      _blobMigrationRows(recovery).findKeys(
+        _db,
+        finder: Finder(
+          filter: Filter.and([Filter.isNull('lock'), Filter.notEquals('purged', true)]),
+          sortOrders: [SortOrder(Field.key)],
+        ),
+      );
+
+  Future<Note?> blobMigrationNote(String key, {required bool recovery}) async {
+    final json = await _blobMigrationRows(recovery).record(key).get(_db);
+    return json == null ? null : Note.fromJson(json);
+  }
+
+  Future<bool> replaceBlobMigrationDocument(
+    String key,
+    Note expected,
+    Map<String, Object?> document, {
+    required bool recovery,
+  }) => _db.transaction((txn) async {
+    final row = _blobMigrationRows(recovery).record(key);
+    final json = await row.get(txn);
+    if (json == null) return false;
+    final current = Note.fromJson(json);
+    if (current.locked ||
+        current.purged ||
+        !sameEditBase(expected, current) ||
+        (!recovery && hasOpenNoteEditor(key))) {
+      return false;
+    }
+    // Advance only one revision so the rewrite does not outrank newer edits
+    // made on another device while this note still held inline media.
+    final updated = current.copyWith(document: document, updatedAt: current.updatedAt + 1);
+    if (recovery) {
+      await row.put(txn, updated.toJson());
+    } else {
+      await _putNote(updated, txn);
+    }
+    return true;
+  });
+
+  Future<void> compactAfterBlobMigration() => _db.compact();
+
+  /// Take the root snapshot and sweep before another transaction changes any
+  /// note or queue. The pending sync store contains keys and versions only.
+  Future<void> sweepBlobRoots(DateTime now, Future<void> Function(Set<String>) sweep) =>
+      _db.transaction((txn) async {
+        final lastSweep = _meta.record('maintenance.blobGc.lastRun');
+        final last = await lastSweep.get(txn) as int?;
+        if (last != null && last > now.subtract(const Duration(days: 1)).millisecondsSinceEpoch) {
+          return;
+        }
+        final roots = <String>{};
+        for (final store in [_notes, _lockRecoveries]) {
+          for (final row in await store.find(txn)) {
+            if (row.value['document'] case final Map document) {
+              roots.addAll(noteBlobIds(document.cast<String, Object?>()));
+            }
+          }
+        }
+        for (final queue in (await _metaEntries(
+          txn,
+          'sync.blobDownloads.',
+        )).values.whereType<List>()) {
+          roots.addAll(queue.whereType<String>());
+        }
+        for (final editors in _openNoteEditors.values) {
+          for (final editor in editors) {
+            roots.addAll(editor());
+          }
+        }
+        await sweep(roots);
+        await lastSweep.put(txn, now.millisecondsSinceEpoch);
+      });
 
   /// Every folder, removed ones included, for a backup.
   Future<List<Folder>> allFolders() async =>

@@ -26,13 +26,23 @@ Future<Map<String, Object?>> extractNoteBlobs(
   BinaryResolver binaries,
 ) async {
   if (!blobWritesEnabled) return document;
-  return _replaceBinaries(document, (value) async {
-    final bytes = BinaryRef.parse(value)?.inlineBytes;
-    if (bytes == null) return value;
-    final stored = await binaries.storeBinary(bytes);
-    return BinaryRef.idOf(stored) == null ? value : stored;
-  });
+  return replaceInlineNoteBlobs(document, binaries.storeBinary);
 }
+
+bool mayHaveInlineNoteBlobs(Map<String, Object?> document) => _binaryFields(document).any((field) {
+  final (data, key) = field;
+  return !(data[key] as String).startsWith(BinaryRef.prefix);
+});
+
+Future<Map<String, Object?>> replaceInlineNoteBlobs(
+  Map<String, Object?> document,
+  BinaryWriter write,
+) => _replaceBinaries(document, (value) async {
+  final bytes = BinaryRef.parse(value)?.inlineBytes;
+  if (bytes == null) return value;
+  final stored = await write(bytes);
+  return BinaryRef.idOf(stored) == null ? value : stored;
+});
 
 Future<Map<String, Object?>> _replaceBinaries(
   Map<String, Object?> document,
@@ -44,12 +54,20 @@ Future<Map<String, Object?>> _replaceBinaries(
     if (!replacements.containsKey(value)) replacements[value] = await replace(value);
   }
   if (replacements.entries.every((entry) => entry.key == entry.value)) return document;
-  final copy = (jsonDecode(jsonEncode(document)) as Map).cast<String, Object?>();
+  final copy = _copyDocumentValue(document) as Map<String, Object?>;
   for (final (data, key) in _binaryFields(copy)) {
     data[key] = replacements[data[key]];
   }
   return copy;
 }
+
+Object? _copyDocumentValue(Object? value) => switch (value) {
+  Map() => <String, Object?>{
+    for (final entry in value.entries) entry.key as String: _copyDocumentValue(entry.value),
+  },
+  List() => value.map(_copyDocumentValue).toList(),
+  _ => value,
+};
 
 Iterable<(Map, String)> _binaryFields(Map<String, Object?> document) sync* {
   final root = document['document'];

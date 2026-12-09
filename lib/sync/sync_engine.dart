@@ -160,6 +160,7 @@ class SyncEngine {
   }
 
   Future<void> _run() async {
+    if (_disposed) return;
     final config = await settings();
     final last = await _store.readMeta<int>(_lastSyncedKey);
     if (!config.complete) {
@@ -167,6 +168,11 @@ class SyncEngine {
       status.value = SyncStatus(SyncPhase.off, lastSyncedAt: last);
       return;
     }
+    await _store.runBlobJob(() => _syncConfigured(config, last));
+  }
+
+  Future<void> _syncConfigured(SyncSettings config, int? last) async {
+    if (_disposed) return;
     status.value = SyncStatus(SyncPhase.syncing, lastSyncedAt: last);
     try {
       final downloads = _downloadsFor(config);

@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'binary_ref.dart';
 import 'blob_store.dart';
 
-const blobWritesEnabled = bool.fromEnvironment('RAYNOTES_BLOB_WRITES');
+const blobWritesEnabled = bool.fromEnvironment('RAYNOTES_BLOB_WRITES', defaultValue: true);
 
 typedef BinaryWriter = Future<String> Function(Uint8List bytes);
 

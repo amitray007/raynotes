@@ -11,6 +11,8 @@ import 'app.dart';
 import 'bench/benchmark.dart';
 import 'bench/frame_log.dart';
 import 'data/blobs/binary_resolver.dart';
+import 'data/blobs/blob_gc.dart';
+import 'data/blobs/blob_migration.dart';
 import 'data/blobs/blob_store.dart';
 import 'data/database.dart';
 import 'data/demo_seed.dart';
@@ -90,6 +92,16 @@ Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
         if (!benchEnabled && !demoMode) _whenIdle('open Welcome', () => _showWelcome(store, sync)),
         if (!benchEnabled && !demoMode && android)
           _whenIdle('start local backups', () => _startLocalBackups(store)),
+        if (!benchEnabled && blobWritesEnabled)
+          _whenIdle('migrate note media', () async {
+            final localBlobs = await blobs.future;
+            if (localBlobs == null) return;
+            final migration = BlobMigration(store, localBlobs);
+            while (!await migration.run(onChanged: sync.noteLocalChange)) {
+              await Future<void>.delayed(const Duration(seconds: 5));
+            }
+            await BlobGc(store, localBlobs).run();
+          }),
         _whenIdle('start sync', () async {
           if (!benchEnabled && demoMode) await seedDemoNotes(store);
           await sync.start();

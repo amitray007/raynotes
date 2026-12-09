@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import '../data/blobs/binary_ref.dart';
 import '../data/blobs/blob_store.dart';
-import '../data/note_content.dart';
+import '../data/blobs/document_binaries.dart';
 import '../data/store.dart';
 import '../data/sync_record.dart';
 import 'sync_backend.dart';
@@ -13,18 +13,7 @@ Set<String> recordBlobIds(SyncRecord record) {
   if (record.key.kind != SyncKind.note || record.data['lock'] != null) return const {};
   final document = record.data['document'];
   if (document is! Map<String, Object?>) return const {};
-  final page = document['document'];
-  final photo = readPagePhoto(document);
-  return {
-    for (final value in [
-      ...notePhotos(page),
-      ...noteAttachmentValues(page),
-      readPageCover(document),
-      photo?['source'],
-      photo?['blurred'],
-    ])
-      if (value case final String ref) ?BinaryRef.idOf(ref),
-  };
+  return noteBlobIds(document);
 }
 
 /// Owns the durable download queue and shares in-flight fetches with the resolver.
