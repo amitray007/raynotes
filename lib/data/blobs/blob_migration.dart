@@ -4,7 +4,9 @@ import 'blob_store.dart';
 import 'document_binaries.dart';
 
 const blobMigrationKey = 'migration.blobs.v1';
-const _batchSize = 8;
+// Amortize checkpoint writes and note list updates across more rows while
+// yielding to input between rows.
+const _batchSize = 32;
 
 /// Moves the clear media in an existing database into the blob store.
 class BlobMigration {
