@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 
-import 'note_content.dart' show firstImage;
+import 'note_content.dart' show documentLines, firstImage;
 
 /// A folder that groups notes. A removed folder stays as a tombstone so sync can
 /// tell other devices about the removal.
@@ -172,7 +172,7 @@ class NoteSummary implements NoteListItem {
 }
 
 /// A note. [document] holds the editor document as JSON; the other text fields
-/// are derived from it so lists and search never parse the document.
+/// are derived from it so lists can display notes without reading the body.
 class Note implements NoteListItem {
   const Note({
     required this.id,
@@ -180,7 +180,7 @@ class Note implements NoteListItem {
     required this.document,
     required this.title,
     required this.preview,
-    required this.plainText,
+    required this._plainText,
     required this.tags,
     required this.createdAt,
     required this.updatedAt,
@@ -198,6 +198,11 @@ class Note implements NoteListItem {
     this.pageBackground = PageBackground.none,
   });
 
+  static const _derivedTextKey = '_textFromDocument';
+  // Short notes keep their text ready for search. Duplicate long bodies cost much more on disk.
+  static const _storedTextLimit = 1024;
+  static final _derivedText = Expando<String>();
+
   @override
   final String id;
   @override
@@ -207,7 +212,10 @@ class Note implements NoteListItem {
   final String title;
   @override
   final String preview;
-  final String plainText;
+  final String? _plainText;
+  String get plainText => _plainText ?? (_derivedText[this] ??= _documentText(document));
+
+  static String _documentText(Map<String, Object?> document) => documentLines(document).join('\n');
   final List<String> tags;
   @override
   final int createdAt;
@@ -277,7 +285,7 @@ class Note implements NoteListItem {
     document: document ?? this.document,
     title: title ?? this.title,
     preview: preview ?? this.preview,
-    plainText: plainText ?? this.plainText,
+    plainText: plainText ?? (document == null ? _plainText : this.plainText),
     tags: tags ?? this.tags,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -295,14 +303,21 @@ class Note implements NoteListItem {
     pageBackground: pageBackground ?? this.pageBackground,
   );
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson() => _encode(plainText);
+
+  Map<String, Object?> toStoredJson() {
+    if (kIsWeb) return toJson();
+    return _plainText == null ? _encode(null) : compactJsonForStorage(_encode(_plainText));
+  }
+
+  Map<String, Object?> _encode(String? text) => {
     'id': id,
     'folderId': folderId,
     if (trashRootId != null) 'trashRootId': trashRootId,
     'document': document,
     'title': title,
     'preview': preview,
-    'plainText': plainText,
+    if (text == null) _derivedTextKey: true else 'plainText': text,
     'tags': tags,
     'createdAt': createdAt,
     'updatedAt': updatedAt,
@@ -319,14 +334,58 @@ class Note implements NoteListItem {
     if (pageBackground != PageBackground.none) 'pageBackground': pageBackground.name,
   };
 
-  factory Note.fromJson(Map<String, Object?> json) => Note(
+  /// Keeps the original text when a legacy or imported row differs from its document.
+  static Map<String, Object?> compactJsonForStorage(Map<String, Object?> json) {
+    final text = json['plainText'];
+    final document = json['document'];
+    final derive =
+        !kIsWeb &&
+        json['lock'] == null &&
+        json['purged'] != true &&
+        hasLongPlainText(text) &&
+        document is Map &&
+        _documentText(document.cast<String, Object?>()) == text;
+    if (!derive && !json.containsKey(_derivedTextKey)) return json;
+    return {
+      for (final entry in json.entries)
+        if (entry.key != _derivedTextKey)
+          if (derive && entry.key == 'plainText') _derivedTextKey: true else entry.key: entry.value,
+    };
+  }
+
+  static bool hasLongPlainText(Object? text) => text is String && text.length > _storedTextLimit;
+
+  /// Expands only the local marker and preserves other fields from the stored sync row.
+  static Map<String, Object?> expandStoredJson(Map<String, Object?> json) {
+    if (!_hasDerivedText(json)) return json;
+    return {
+      for (final entry in json.entries)
+        if (entry.key == _derivedTextKey)
+          'plainText': _documentText((json['document'] as Map).cast<String, Object?>())
+        else
+          entry.key: entry.value,
+    };
+  }
+
+  static bool _hasDerivedText(Map<String, Object?> json) =>
+      json[_derivedTextKey] == true &&
+      !json.containsKey('plainText') &&
+      json['lock'] == null &&
+      json['purged'] != true;
+
+  factory Note.fromJson(Map<String, Object?> json) => Note._decode(json, derivedText: false);
+
+  factory Note.fromStoredJson(Map<String, Object?> json) =>
+      Note._decode(json, derivedText: _hasDerivedText(json));
+
+  factory Note._decode(Map<String, Object?> json, {required bool derivedText}) => Note(
     id: json['id'] as String,
     folderId: json['folderId'] as String,
     trashRootId: json['trashRootId'] as String?,
     document: Map<String, Object?>.from(json['document'] as Map),
     title: json['title'] as String? ?? '',
     preview: json['preview'] as String? ?? '',
-    plainText: json['plainText'] as String? ?? '',
+    plainText: derivedText ? null : json['plainText'] as String? ?? '',
     tags: List<String>.from(json['tags'] as List? ?? const []),
     createdAt: json['createdAt'] as int,
     updatedAt: json['updatedAt'] as int,
