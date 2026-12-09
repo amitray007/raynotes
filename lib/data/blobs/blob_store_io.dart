@@ -9,10 +9,13 @@ import 'blob_store.dart';
 Future<BlobStore> openBlobStore() async =>
     FileBlobStore.open(await getApplicationSupportDirectory());
 
+Future<T> withOriginBlobLock<T>(Future<T> Function() job) => job();
+
 class FileBlobStore implements BlobStore {
   FileBlobStore._(this._directory);
 
   final Directory _directory;
+  final _writes = BlobJobQueue();
 
   static Future<FileBlobStore> open(Directory support) async {
     final directory = await Directory('${support.path}/blobs').create(recursive: true);
@@ -25,17 +28,22 @@ class FileBlobStore implements BlobStore {
   Future<String> put(Uint8List bytes) async {
     final content = Uint8List.fromList(bytes);
     final id = await blobIdFor(content);
-    final file = _file(id);
-    if (!await file.exists()) {
-      final temp = await _directory.createTemp('.write-');
-      try {
-        final pending = await File('${temp.path}/blob').writeAsBytes(content, flush: true);
-        await pending.rename(file.path);
-      } finally {
-        await temp.delete(recursive: true);
+    return _writes.run(() async {
+      final file = _file(id);
+      if (await file.exists()) {
+        // A writer can reuse an old blob before its note starts referencing it.
+        await file.setLastModified(DateTime.now());
+      } else {
+        final temp = await _directory.createTemp('.write-');
+        try {
+          final pending = await File('${temp.path}/blob').writeAsBytes(content, flush: true);
+          await pending.rename(file.path);
+        } finally {
+          await temp.delete(recursive: true);
+        }
       }
-    }
-    return '${BinaryRef.prefix}$id';
+      return '${BinaryRef.prefix}$id';
+    });
   }
 
   @override
@@ -56,11 +64,25 @@ class FileBlobStore implements BlobStore {
   }
 
   @override
-  Future<void> delete(String ref) async {
+  Future<void> delete(String ref) => _writes.run(() async {
+    final id = BinaryRef.idOf(ref);
+    if (id != null) await _delete(_file(id));
+  });
+
+  @override
+  Future<void> deleteIfOlderThan(String ref, DateTime cutoff) => _writes.run(() async {
     final id = BinaryRef.idOf(ref);
     if (id == null) return;
+    final file = _file(id);
+    final stat = await file.stat();
+    if (stat.type == FileSystemEntityType.file && stat.modified.isBefore(cutoff)) {
+      await _delete(file);
+    }
+  });
+
+  Future<void> _delete(File file) async {
     try {
-      await _file(id).delete();
+      await file.delete();
     } on PathNotFoundException {
       return;
     }

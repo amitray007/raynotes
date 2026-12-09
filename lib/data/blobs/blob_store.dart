@@ -2,6 +2,10 @@ import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 
+import 'blob_store_io.dart'
+    if (dart.library.js_interop) 'blob_store_web.dart'
+    show withOriginBlobLock;
+
 export 'blob_store_io.dart' if (dart.library.js_interop) 'blob_store_web.dart' show openBlobStore;
 
 abstract interface class BlobStore {
@@ -10,8 +14,23 @@ abstract interface class BlobStore {
   Future<bool> has(String ref);
   Future<void> delete(String ref);
 
+  /// Deletes only if the blob has aged past [cutoff] without another put.
+  Future<void> deleteIfOlderThan(String ref, DateTime cutoff);
+
   /// Lists the canonical references currently in the store.
   Future<List<String>> list();
+}
+
+/// Serializes blob maintenance and sync for one store. On web the same lock
+/// also covers other tabs on the origin.
+class BlobJobQueue {
+  Future<void> _tail = Future<void>.value();
+
+  Future<T> run<T>(Future<T> Function() job) {
+    final result = _tail.then((_) => withOriginBlobLock(job));
+    _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return result;
+  }
 }
 
 Future<String> blobIdFor(Uint8List bytes) async =>
