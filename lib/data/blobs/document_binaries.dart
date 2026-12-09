@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../note_content.dart';
 import 'binary_ref.dart';
 import 'binary_resolver.dart';
+import 'blob_store.dart';
 
 Set<String> noteBlobIds(Map<String, Object?> document) => {
   for (final (data, key) in _binaryFields(document)) ?BinaryRef.idOf(data[key] as String),
@@ -23,10 +24,11 @@ Future<Map<String, Object?>> inlineNoteBlobs(
 /// when the blob store cannot accept it.
 Future<Map<String, Object?>> extractNoteBlobs(
   Map<String, Object?> document,
-  BinaryResolver binaries,
-) async {
-  if (!blobWritesEnabled) return document;
-  return replaceInlineNoteBlobs(document, binaries.storeBinary);
+  BinaryResolver binaries, {
+  bool rejectOversized = false,
+}) async {
+  if (!blobWritesEnabled && !rejectOversized) return document;
+  return replaceInlineNoteBlobs(document, binaries.storeBinary, rejectOversized: rejectOversized);
 }
 
 bool mayHaveInlineNoteBlobs(Map<String, Object?> document) => _binaryFields(document).any((field) {
@@ -36,10 +38,16 @@ bool mayHaveInlineNoteBlobs(Map<String, Object?> document) => _binaryFields(docu
 
 Future<Map<String, Object?>> replaceInlineNoteBlobs(
   Map<String, Object?> document,
-  BinaryWriter write,
-) => _replaceBinaries(document, (value) async {
+  BinaryWriter write, {
+  bool rejectOversized = false,
+}) => _replaceBinaries(document, (value) async {
   final bytes = BinaryRef.parse(value)?.inlineBytes;
   if (bytes == null) return value;
+  if (bytes.length > maxBlobBytes) {
+    if (rejectOversized) throw const BlobTooLarge();
+    // Keep existing oversized media readable when migrating or unlocking.
+    return value;
+  }
   final stored = await write(bytes);
   return BinaryRef.idOf(stored) == null ? value : stored;
 });

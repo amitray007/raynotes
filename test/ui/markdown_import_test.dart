@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/blob_store.dart';
 import 'package:raynotes/data/models.dart';
 import 'package:raynotes/ui/note_sharing.dart';
 import 'package:raynotes/ui/editor/editor_commands.dart';
@@ -89,6 +90,17 @@ void main() {
     final url = nodes(document).single.attributes[ImageBlockKeys.url] as String;
     await expectWrittenBinary(url, blobs, bytes);
     expect(await noteToMarkdown(document, binaries: binaries), startsWith('![](data:image/'));
+  });
+
+  test('Markdown import rejects an oversized data URL without writing a blob', () async {
+    final encoded = base64Encode(Uint8List(25000001));
+    final blobs = await openTestBlobs();
+    final binaries = BinaryResolver(store: Future.value(blobs));
+    await expectLater(
+      markdownToNote('![](data:image/png;base64,$encoded)', binaries: binaries),
+      throwsA(isA<BlobTooLarge>()),
+    );
+    expect(await blobs.list(), isEmpty);
   });
 
   test('Markdown file export resolves small and replaces large or missing blob photos', () async {

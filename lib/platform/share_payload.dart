@@ -1,12 +1,17 @@
 import 'dart:typed_data';
 
 import '../data/blobs/binary_resolver.dart';
+import '../data/blobs/blob_store.dart';
 
 /// Uses the same delta attributes and photo values as the note editor.
 Future<List<Map<String, Object?>>> shareBlocks(
   Map<Object?, Object?> payload, {
   BinaryResolver binaries = const BinaryResolver(),
 }) async {
+  final images = (payload['images'] as List? ?? const []).whereType<Uint8List>();
+  for (final bytes in images) {
+    checkBlobSize(bytes.length);
+  }
   final blocks = <Map<String, Object?>>[];
   for (final value in (payload['text'] as List? ?? const []).whereType<String>()) {
     if (value.trim().isEmpty) continue;
@@ -17,7 +22,7 @@ Future<List<Map<String, Object?>>> shareBlocks(
       });
     }
   }
-  for (final bytes in (payload['images'] as List? ?? const []).whereType<Uint8List>()) {
+  for (final bytes in images) {
     if (bytes.isEmpty) continue;
     blocks.add({
       'type': 'image',

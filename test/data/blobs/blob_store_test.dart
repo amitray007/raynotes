@@ -42,6 +42,13 @@ Future<void> _exercise(BlobStore store, Future<BlobStore> Function() reopen) asy
   expect(await store.list(), isEmpty);
   expect(await store.get(_hello), isNull);
   expect(await store.has(_hello), isFalse);
+  final oversized = Uint8List(25000001);
+  await expectLater(store.put(oversized), throwsA(isA<BlobTooLarge>()));
+  await expectLater(
+    const BinaryResolver().storeBinary(oversized, inline: true),
+    throwsA(isA<BlobTooLarge>()),
+  );
+  expect(await store.list(), isEmpty);
 
   expect(await Future.wait([store.put(bytes), store.put(bytes)]), [_hello, _hello]);
   bytes[0] = 0;

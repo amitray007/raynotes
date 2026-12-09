@@ -66,6 +66,7 @@ void showImageMenu(
       onSubmitted: insertImage,
       onUpload: insertImage,
       encodeImageBytes: editorState.encodeImageBytes,
+      acceptImageSize: editorState.acceptImageSize,
     ),
   ).build();
   container.insert(imageMenuEntry);
@@ -89,6 +90,7 @@ class UploadImageMenu extends StatefulWidget {
     required this.onSubmitted,
     required this.onUpload,
     this.encodeImageBytes,
+    this.acceptImageSize,
   });
 
   final Color backgroundColor;
@@ -106,6 +108,7 @@ class UploadImageMenu extends StatefulWidget {
   final void Function(String text) onSubmitted;
   final void Function(String text) onUpload;
   final Future<String> Function(Uint8List bytes)? encodeImageBytes;
+  final bool Function(int size)? acceptImageSize;
 
   @override
   State<UploadImageMenu> createState() => _UploadImageMenuState();
@@ -356,7 +359,11 @@ class _UploadImageMenuState extends State<UploadImageMenu> {
                     withData: kIsWeb || widget.encodeImageBytes != null,
                   );
                   final file = result?.files.firstOrNull;
-                  if (mounted && file != null) {
+                  if (mounted &&
+                      file != null &&
+                      widget.acceptImageSize
+                              ?.call(file.bytes?.length ?? file.size) !=
+                          false) {
                     setState(() {
                       _imageBytes = file.bytes;
                       _imageFilePath =

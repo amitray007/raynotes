@@ -30,6 +30,7 @@ class IndexedDbBlobStore implements BlobStore {
 
   @override
   Future<String> put(Uint8List bytes) async {
+    checkBlobSize(bytes.length);
     final content = Uint8List.fromList(bytes);
     final id = await blobIdFor(content);
     final transaction = _writeTransaction();

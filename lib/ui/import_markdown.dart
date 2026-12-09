@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../l10n/strings.dart';
 import '../app.dart';
+import '../data/blobs/blob_store.dart';
 import '../data/store.dart';
 import 'editor/markdown_import.dart' deferred as markdown;
 import 'note_actions.dart' show showToast;
@@ -36,14 +37,24 @@ Future<void> importMarkdownFiles(BuildContext context, {String? folderId}) async
     if (context.mounted) showToast(context, context.l10n.couldntLoadMarkdownImport);
     return;
   }
+  var imported = 0;
+  var oversized = false;
   for (final file in files) {
     final text = utf8.decode(file.bytes!, allowMalformed: true);
-    await scope.store.createNote(
-      folderId: folderId ?? defaultFolderId,
-      document: await markdown.markdownToNote(text, binaries: scope.binaries),
-    );
+    try {
+      await scope.store.createNote(
+        folderId: folderId ?? defaultFolderId,
+        document: await markdown.markdownToNote(text, binaries: scope.binaries),
+      );
+      imported++;
+    } on BlobTooLarge {
+      oversized = true;
+    }
   }
-  scope.sync.noteLocalChange();
+  if (imported > 0) scope.sync.noteLocalChange();
   if (!context.mounted) return;
-  showToast(context, context.l10n.importedNotes(files.length));
+  showToast(
+    context,
+    oversized ? context.l10n.photoIsTooLarge : context.l10n.importedNotes(imported),
+  );
 }

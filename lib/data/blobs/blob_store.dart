@@ -8,6 +8,17 @@ import 'blob_store_io.dart'
 
 export 'blob_store_io.dart' if (dart.library.js_interop) 'blob_store_web.dart' show openBlobStore;
 
+// Match the sync Worker limit, in decimal bytes.
+const maxBlobBytes = 25000000;
+
+class BlobTooLarge implements Exception {
+  const BlobTooLarge();
+}
+
+void checkBlobSize(int size) {
+  if (size > maxBlobBytes) throw const BlobTooLarge();
+}
+
 abstract interface class BlobStore {
   Future<String> put(Uint8List bytes);
   Future<Uint8List?> get(String ref);

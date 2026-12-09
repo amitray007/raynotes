@@ -15,6 +15,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../app.dart';
 import '../../data/blobs/binary_ref.dart';
 import '../../data/blobs/binary_resolver.dart';
+import '../../data/blobs/blob_store.dart';
 import '../../l10n/strings.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
@@ -148,13 +149,13 @@ Future<({String? photo})?> choosePageCover(
   );
   if (!context.mounted || source == null) return null;
   if (source == 'remove') return (photo: null);
-  if (source == 'note') {
-    final photo = await Navigator.of(context)
-        .push<String>(CupertinoPageRoute(builder: (_) => _CoverPhotos(photos)));
-    if (photo == null) return null;
-    return (photo: await _storePhoto(photo, writeBinary));
-  }
   try {
+    if (source == 'note') {
+      final photo = await Navigator.of(context)
+          .push<String>(CupertinoPageRoute(builder: (_) => _CoverPhotos(photos)));
+      if (photo == null) return null;
+      return (photo: await _storePhoto(photo, writeBinary));
+    }
     if (source == 'imageUrl' || source == 'webpage') {
       final url = await promptForText(
         context,
@@ -178,6 +179,9 @@ Future<({String? photo})?> choosePageCover(
       return null;
     }
     return (photo: await writeBinary(await picked.readAsBytes()));
+  } on BlobTooLarge {
+    if (context.mounted) showToast(context, context.l10n.photoIsTooLarge);
+    return null;
   } catch (_) {
     if (context.mounted) showToast(context, context.l10n.couldntLoadPhoto);
     return null;
@@ -394,6 +398,9 @@ Future<Map<String, Object?>?> choosePagePhoto(
       }
     }
     return selected;
+  } on BlobTooLarge {
+    if (context.mounted) showToast(context, context.l10n.photoIsTooLarge);
+    return null;
   } catch (_) {
     if (context.mounted) showToast(context, context.l10n.couldntLoadPhoto);
     return null;

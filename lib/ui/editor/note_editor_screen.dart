@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/strings.dart';
 import '../../app.dart';
 import '../../data/blobs/binary_ref.dart';
+import '../../data/blobs/blob_store.dart';
 import '../../data/blobs/document_binaries.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
@@ -363,6 +364,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
       encodeImageBytes: _writeEditorBinary,
+      acceptImageSize: (size) {
+        if (size <= maxBlobBytes) return true;
+        if (mounted) showToast(context, context.l10n.photoIsTooLarge);
+        return false;
+      },
     );
     _folds = CollapsibleBlocks(editor);
     _editorScroll = EditorScrollController(editorState: editor, cacheExtent: 0);

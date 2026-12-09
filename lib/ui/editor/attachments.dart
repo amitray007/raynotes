@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../app.dart';
 import '../../data/blobs/binary_resolver.dart';
+import '../../data/blobs/blob_store.dart';
 import '../../l10n/strings.dart';
 import '../../data/note_content.dart';
 import '../../platform/attachment_open.dart';
@@ -72,13 +73,9 @@ Future<void> attach(
     final file = await pick;
     if (file == null || !context.mounted || editor.isDisposed) return;
     final limit = isPhoto ? _maxPhotoBytes : _maxFileBytes;
-    if (await file.length() > limit) {
-      if (context.mounted) {
-        showToast(context, isPhoto ? context.l10n.photoIsTooLarge : context.l10n.fileExceeds10Mb);
-      }
-      return;
-    }
+    if (await file.length() > limit) throw const BlobTooLarge();
     final bytes = await file.readAsBytes();
+    if (bytes.length > limit) throw const BlobTooLarge();
     if (!context.mounted || editor.isDisposed) return;
     if (isPhoto) {
       final photo = await writeBinary(bytes);
@@ -90,6 +87,10 @@ Future<void> attach(
         editor,
         Node(type: attachmentBlockType, attributes: attachment.toAttributes()),
       );
+    }
+  } on BlobTooLarge {
+    if (context.mounted) {
+      showToast(context, isPhoto ? context.l10n.photoIsTooLarge : context.l10n.fileExceeds10Mb);
     }
   } on PlatformException catch (error) {
     if (error.code == 'CANCELLED' || error.message == 'Operation cancelled') return;
@@ -104,9 +105,10 @@ Future<XFile?> _pickFile() async {
   final file = result?.files.single;
   if (file == null) return null;
   if (!kIsWeb) return file.xFile;
-  if (file.size > _maxFileBytes) throw StateError('File exceeds 10 MB');
+  if (file.size > _maxFileBytes) throw const BlobTooLarge();
   final bytes = BytesBuilder(copy: false);
   await for (final chunk in file.readStream!) {
+    if (bytes.length + chunk.length > _maxFileBytes) throw const BlobTooLarge();
     bytes.add(chunk);
   }
   return XFile.fromData(bytes.takeBytes(), name: file.name);
@@ -123,7 +125,7 @@ Future<XFile?> _scanDocument(String name) async {
     final uri = Uri.tryParse(path);
     final file = File(uri?.scheme == 'file' ? uri!.toFilePath() : path);
     try {
-      if (await file.length() > _maxFileBytes) throw StateError('Scan exceeds 10 MB');
+      if (await file.length() > _maxFileBytes) throw const BlobTooLarge();
       return XFile.fromData(await file.readAsBytes(), path: '$name.pdf');
     } finally {
       if (await file.exists()) await file.delete();
@@ -158,7 +160,9 @@ Future<XFile?> _recordAudio(BuildContext context) async {
     }
     final path = await recorder.stop();
     if (path == null) return null;
-    return XFile.fromData(await File(path).readAsBytes(), path: path);
+    final file = File(path);
+    if (await file.length() > _maxFileBytes) throw const BlobTooLarge();
+    return XFile.fromData(await file.readAsBytes(), path: path);
   } finally {
     await recorder.dispose();
     await directory?.delete(recursive: true);

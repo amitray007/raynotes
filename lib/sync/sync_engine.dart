@@ -266,11 +266,15 @@ class SyncEngine {
     final blobs = await _blobs;
     final unavailable = <String>{};
     for (final id in missing) {
-      final bytes = await blobs?.get('${BinaryRef.prefix}$id');
-      if (bytes == null) {
+      try {
+        final bytes = await blobs?.get('${BinaryRef.prefix}$id');
+        if (bytes == null || bytes.length > maxBlobBytes) {
+          unavailable.add(id);
+        } else {
+          await backend.upload(id, bytes);
+        }
+      } catch (_) {
         unavailable.add(id);
-      } else {
-        await backend.upload(id, bytes);
       }
     }
     return {

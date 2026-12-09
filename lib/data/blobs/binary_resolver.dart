@@ -16,6 +16,7 @@ class BinaryResolver {
 
   Future<String> storeBinary(Uint8List bytes, {bool inline = false}) async {
     if (blobWritesEnabled && !inline) {
+    checkBlobSize(bytes.length);
       try {
         final blobs = await store;
         if (blobs != null) return await blobs.put(bytes);

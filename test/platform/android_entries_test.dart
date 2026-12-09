@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/blob_store.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/platform/share_payload.dart';
@@ -19,6 +20,21 @@ void main() {
       'images': [bytes],
     }, binaries: BinaryResolver(store: Future.value(blobs)));
     await expectWrittenBinary((blocks.first['data'] as Map)['url'] as String, blobs, bytes);
+  });
+
+  test('Android share rejects oversized photo bytes before writing any blobs', () async {
+    final blobs = await openTestBlobs();
+    final binaries = BinaryResolver(store: Future.value(blobs));
+    await expectLater(
+      shareBlocks({
+        'images': [
+          Uint8List.fromList([1]),
+          Uint8List(25000001),
+        ],
+      }, binaries: binaries),
+      throwsA(isA<BlobTooLarge>()),
+    );
+    expect(await blobs.list(), isEmpty);
   });
 
   test('shares paragraphs, links and photos in editor order', () async {

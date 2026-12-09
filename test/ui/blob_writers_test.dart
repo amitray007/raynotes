@@ -12,11 +12,13 @@ import 'package:raynotes/data/blobs/binary_resolver.dart';
 import 'package:raynotes/data/blobs/blob_store_indexed_db.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
+import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:raynotes/l10n/delegates.dart';
 import 'package:raynotes/sync/sync_engine.dart';
 import 'package:raynotes/theme/tokens.dart';
 import 'package:raynotes/ui/editor/attachments.dart';
+import 'package:raynotes/ui/editor/note_editor_screen.dart';
 import 'package:raynotes/ui/editor/note_options.dart';
 import 'package:sembast/sembast_memory.dart';
 
@@ -105,6 +107,27 @@ void main() {
     });
   }
 
+  testWidgets('an oversized attachment shows the file limit and does not write', (tester) async {
+    final fixture = await _launch(tester);
+    final file = fixture.write('report.dat', Uint8List(1));
+    file.openSync(mode: FileMode.append)
+      ..truncateSync(25000001)
+      ..closeSync();
+    FilePicker.platform = _Picker(
+      PlatformFile(path: file.path, name: 'report.dat', size: 25000001),
+    );
+
+    await tester.runAsync(() => fixture.addAttachment(AttachSource.file));
+    await tester.pump();
+
+    expect(find.text('File exceeds 10 MB'), findsOneWidget);
+    expect(
+      fixture.editor.document.root.children.where((node) => node.type == attachmentBlockType),
+      isEmpty,
+    );
+    expect(await tester.runAsync(fixture.blobs.list), isEmpty);
+  });
+
   testWidgets('cover gallery stores the picked bytes', (tester) async {
     final fixture = await _launch(tester);
     final photo = fixture.write('cover.png', _png);
@@ -165,6 +188,30 @@ void main() {
       expect(bytes.take(8), _png.take(8));
       await expectWrittenBinary(blurred, fixture.blobs, bytes);
     });
+  });
+
+  testWidgets('the slash menu rejects an image above 25 MB at selection', (tester) async {
+    final fixture = await _launch(tester, openEditor: true);
+    final bytes = Uint8List(25000001);
+    FilePicker.platform = _Picker(
+      PlatformFile(name: 'oversized.png', size: bytes.length, bytes: bytes),
+    );
+    final state = fixture.editor;
+    state.selection = Selection.collapsed(Position(path: [0], offset: 1));
+    showImageMenu(
+      Overlay.of(fixture.context),
+      state,
+      SelectionMenu(context: fixture.context, editorState: state, selectionMenuItems: []),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AppFlowyEditorL10n.current.chooseImage));
+    await tester.pump();
+
+    expect(find.text('Photo is too large'), findsOneWidget);
+    expect(state.document.root.children.where((node) => node.type == ImageBlockKeys.type), isEmpty);
+    expect(await tester.runAsync(fixture.blobs.list), isEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('AppFlowy image upload stores picker bytes through the editor hook', (tester) async {
@@ -264,25 +311,22 @@ class _Fixture {
       attach(context, editor, source, () => true, binaries.storeBinary);
 }
 
-Future<_Fixture> _launch(WidgetTester tester) async {
-  final (directory, blobs, store) = (await tester.runAsync(() async {
+Future<_Fixture> _launch(WidgetTester tester, {bool openEditor = false}) async {
+  final (directory, blobs, store, noteId) = (await tester.runAsync(() async {
     final directory = await Directory.systemTemp.createTemp('raynotes-writers-');
     addTearDown(() => directory.delete(recursive: true));
     final blobs = await openTestBlobs();
     final db = await newDatabaseFactoryMemory().openDatabase('writer-ui.db');
     addTearDown(db.close);
     final store = await NotesStore.open(db, binaries: BinaryResolver(store: Future.value(blobs)));
-    return (directory, blobs, store);
+    await store.setReduceTransparency(true);
+    final note = openEditor
+        ? await store.createNote(document: noteDocumentFromLines(['Title']))
+        : null;
+    return (directory, blobs, store, note?.id);
   }))!;
-  final editor = EditorState(
-    document: Document(
-      root: pageNode(children: [paragraphNode(text: 'Title')]),
-    ),
-    encodeImageBytes: store.binaries.storeBinary,
-  );
   final sync = SyncEngine(store);
   final locker = NoteLocker(iterations: 1);
-  addTearDown(editor.dispose);
   addTearDown(sync.dispose);
   addTearDown(locker.dispose);
   late BuildContext context;
@@ -295,17 +339,32 @@ Future<_Fixture> _launch(WidgetTester tester) async {
       child: MaterialApp(
         theme: notesTheme(Brightness.light),
         localizationsDelegates: localizationsDelegates,
-        home: Scaffold(
-          body: Builder(
-            builder: (inner) {
-              context = inner;
-              return const SizedBox();
-            },
-          ),
-        ),
+        home: noteId == null
+            ? Scaffold(
+                body: Builder(
+                  builder: (inner) {
+                    context = inner;
+                    return const SizedBox();
+                  },
+                ),
+              )
+            : NoteEditorScreen(noteId: noteId),
       ),
     ),
   );
+  if (openEditor) {
+    final view = find.byType(AppFlowyEditor);
+    await _pumpUntil(tester, () => view.evaluate().isNotEmpty);
+    final editor = tester.widget<AppFlowyEditor>(view).editorState;
+    return _Fixture(directory, blobs, store.binaries, editor, tester.element(view));
+  }
+  final editor = EditorState(
+    document: Document(
+      root: pageNode(children: [paragraphNode(text: 'Title')]),
+    ),
+    encodeImageBytes: store.binaries.storeBinary,
+  );
+  addTearDown(editor.dispose);
   return _Fixture(directory, blobs, store.binaries, editor, context);
 }
 

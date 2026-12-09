@@ -31,6 +31,7 @@ class FakeServer implements SyncBackend {
   final blobs = <String, Uint8List>{};
   final blobCalls = <String>[];
   Future<Uint8List?> Function(String id)? onDownload;
+  Future<void> Function(String id)? onUpload;
   Future<void> Function()? onPush;
 
   @override
@@ -42,6 +43,7 @@ class FakeServer implements SyncBackend {
   @override
   Future<void> upload(String id, Uint8List bytes) async {
     blobCalls.add('upload $id');
+    await onUpload?.call(id);
     blobs[id] = bytes;
   }
 
@@ -548,6 +550,52 @@ void main() {
     expect(server.records.keys, contains('note/${blocked.id}'));
     expect(await local.store.pendingChanges(), isEmpty);
     expect(local.sync.status.value.hasMissingBlobs, isFalse);
+    await local.store
+        .watchMeta<List>('sync.blobDownloads.https://sync.test')
+        .firstWhere((queue) => queue == null);
+  });
+
+  test('upload failures block only the notes that use those blobs', () async {
+    final blobs = await FileBlobStore.open(await scratch());
+    final local = await device('upload-failure', blobs: blobs);
+    final remote = await device('remote-during-upload-failure');
+    final incoming = await remote.store.createNote(document: noteDocumentFromLines(['Remote']));
+    await remote.sync.syncNow();
+
+    final rejected = await blobs.put(fixtureBytes(1));
+    final interrupted = await blobs.put(fixtureBytes(2));
+    final valid = await blobs.put(fixtureBytes(3));
+    final blocked = [
+      await local.store.createNote(document: imageDocument([rejected])),
+      await local.store.createNote(document: imageDocument([interrupted])),
+      await local.store.createNote(document: imageDocument([rejected, valid])),
+    ];
+    final ready = await local.store.createNote(document: imageDocument([valid]));
+    final text = await local.store.createNote(document: noteDocumentFromLines(['Text']));
+    server.onUpload = (id) async {
+      if (id == BinaryRef.idOf(rejected)) throw const SyncException('413 Blob exceeds 25 MB.');
+      if (id == BinaryRef.idOf(interrupted)) throw StateError('Interrupted upload');
+    };
+
+    await local.sync.syncNow();
+
+    expect(local.sync.status.value.phase, SyncPhase.idle);
+    expect(local.sync.status.value.hasMissingBlobs, isTrue);
+    expect((await local.store.note(incoming.id))?.title, 'Remote');
+    expect(
+      server.records.keys,
+      unorderedEquals(['note/${incoming.id}', 'note/${ready.id}', 'note/${text.id}']),
+    );
+    expect(
+      (await local.store.pendingChanges()).map((record) => record.key.id),
+      unorderedEquals(blocked.map((note) => note.id)),
+    );
+
+    server.onUpload = null;
+    await local.sync.syncNow();
+    expect(await local.store.pendingChanges(), isEmpty);
+    expect(local.sync.status.value.hasMissingBlobs, isFalse);
+    expect(server.records.keys, containsAll(blocked.map((note) => 'note/${note.id}')));
   });
 
   test(

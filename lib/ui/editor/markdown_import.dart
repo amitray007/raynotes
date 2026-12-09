@@ -28,7 +28,11 @@ Future<Map<String, Object?>> markdownToNote(
   final document = Document(
     root: pageNode(children: blocks.roots.isEmpty ? [paragraphNode()] : blocks.roots),
   );
-  return extractNoteBlobs(Map<String, Object?>.from(document.toJson()), binaries);
+  return extractNoteBlobs(
+    Map<String, Object?>.from(document.toJson()),
+    binaries,
+    rejectOversized: true,
+  );
 }
 
 /// Top-level blocks, with deeper ones attached to the nearest shallower block.
@@ -74,7 +78,7 @@ final _bulleted = RegExp(r'^[*+]\s+(.*)$');
 final _numbered = RegExp(r'^\d+[.)]\s+(.*)$');
 final _quote = RegExp(r'^>\s?(.*)$');
 final _rule = RegExp(r'^(-{3,}|\*{3,}|_{3,})$');
-final _photo = RegExp(r'^!\[[^\]]*\]\((data:image/[^)\s]+)\)$');
+final _photoEnd = RegExp(r'[)\s]');
 final _codeLine = RegExp(r'^`([^`]+)`$');
 
 Node _blockOf(String text) {
@@ -83,7 +87,7 @@ Node _blockOf(String text) {
     return headingNode(level: m!.group(1)!.length, delta: _inline(m.group(2)!));
   }
   if (_rule.hasMatch(text)) return dividerNode();
-  if ((m = _photo.firstMatch(text)) != null) return imageNode(url: m!.group(1)!);
+  if (_photoUrl(text) case final url?) return imageNode(url: url);
   if ((m = _checklist.firstMatch(text)) != null) {
     return todoListNode(checked: m!.group(1) != ' ', delta: _inline(m.group(2)!));
   }
@@ -99,6 +103,18 @@ Node _blockOf(String text) {
   if ((m = _quote.firstMatch(text)) != null) return quoteNode(delta: _inline(m!.group(1)!));
   if ((m = _codeLine.firstMatch(text)) != null) return _monostyled(m!.group(1)!);
   return paragraphNode(delta: _inline(text));
+}
+
+// Scan the URL without asking the regexp engine to backtrack through base64 data.
+String? _photoUrl(String text) {
+  if (!text.startsWith('![') || !text.endsWith(')')) return null;
+  const prefix = '](data:image/';
+  final altEnd = text.indexOf(']', 2);
+  if (altEnd == -1 || !text.startsWith(prefix, altEnd)) return null;
+  final payloadStart = altEnd + prefix.length;
+  final end = text.length - 1;
+  if (payloadStart >= end || text.indexOf(_photoEnd, payloadStart) != end) return null;
+  return text.substring(altEnd + 2, end);
 }
 
 Node _monostyled(String text) =>
