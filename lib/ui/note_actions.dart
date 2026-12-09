@@ -18,21 +18,30 @@ import 'note_sharing.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
 
-Future<void> openNote(BuildContext context, String noteId, {bool isNew = false}) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => NoteEditorScreen(noteId: noteId, isNew: isNew),
-      ),
-    );
+Future<void> openNote(
+  BuildContext context,
+  String noteId, {
+  bool isNew = false,
+  Future<void>? created,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => NoteEditorScreen(noteId: noteId, isNew: isNew, created: created),
+  ),
+);
 
+/// Opens the page for a new note at once and writes the note while the page
+/// slides in, so the tap answers without waiting for the database.
 Future<void> createAndOpenNote(BuildContext context, {String? folderId}) async {
   final store = AppScope.of(context).store;
-  final style = await store.newNoteStyle();
-  final note = await store.createNote(
-    folderId: folderId ?? defaultFolderId,
-    document: emptyNoteDocument(headingLevel: style.headingLevel),
+  final id = store.newNoteId();
+  final created = store.newNoteStyle().then(
+    (style) => store.createNote(
+      id: id,
+      folderId: folderId ?? defaultFolderId,
+      document: emptyNoteDocument(headingLevel: style.headingLevel),
+    ),
   );
-  if (context.mounted) await openNote(context, note.id, isNew: true);
+  await openNote(context, id, isNew: true, created: created);
 }
 
 Future<void> moveNoteToFolder(BuildContext context, Note note) =>

@@ -23,6 +23,8 @@ Future<void> openSearch(BuildContext context) async {
   if (!chromeBar.beginSearch(route)) return;
   try {
     final noteId = await navigator.push(route);
+    // Bring the bottom bar back as the search fades out, not after.
+    chromeBar.endSearch(route);
     await route.completed;
     if (noteId != null && navigator.mounted) {
       // Dismiss search before entering the editor so it cannot take focus back.
@@ -56,6 +58,9 @@ class _SearchOverlay extends PopupRoute<String> {
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 200);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 150);
 
   @override
   Widget buildPage(

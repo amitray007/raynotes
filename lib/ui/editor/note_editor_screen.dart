@@ -43,10 +43,13 @@ String _editorDate(BuildContext context, int millis) =>
     context.dateFormat('yMMMMd').add_jm().format(DateTime.fromMillisecondsSinceEpoch(millis));
 
 class NoteEditorScreen extends StatefulWidget {
-  const NoteEditorScreen({super.key, required this.noteId, this.isNew = false});
+  const NoteEditorScreen({super.key, required this.noteId, this.isNew = false, this.created});
 
   final String noteId;
   final bool isNew;
+
+  /// Completes once a new note is written; the page opens before that.
+  final Future<void>? created;
 
   @override
   State<NoteEditorScreen> createState() => _NoteEditorScreenState();
@@ -155,8 +158,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       if (mounted && step != _fontStep) setState(() => _fontStep = step);
     });
     _checkedSortChanges = _scope.store.watchCheckedSort().listen((value) => _checkedSort = value);
-    _stored = _scope.store
-        .watchNote(widget.noteId)
+    final store = _scope.store;
+    // A new note opens before its record exists; watch it once it does.
+    _stored = Stream.fromFuture(widget.created ?? Future<void>.value())
+        .asyncExpand((_) => store.watchNote(widget.noteId))
         .asyncMap((note) async {
           if (_note == null) {
             await _openInitialNote(note);
@@ -164,7 +169,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
             await _onStoredNote(note);
           }
         })
-        .listen((_) {});
+        .listen(
+          (_) {},
+          onError: (Object error) {
+            debugPrint('Raynotes: couldn’t open note ${widget.noteId}: $error');
+            if (mounted) Navigator.of(context).maybePop();
+          },
+        );
   }
 
   Future<void> _openInitialNote(Note? note) async {
@@ -683,8 +694,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final colors = NotesColors.of(context);
     final editor = _lockedDraft == null ? _editor : null;
     final note = _note;
-    final media = MediaQuery.of(context);
-    final keyboard = media.viewInsets.bottom;
+    // Only padding and size here: the keyboard inset changes on every frame
+    // of the keyboard animation, so the parts that follow it read it in
+    // their own small builders instead of rebuilding the whole editor.
+    final padding = MediaQuery.paddingOf(context);
+    final screenHeight = MediaQuery.sizeOf(context).height;
     final find = _find;
     final scale = effectiveNoteScale(note?.textSize ?? NoteTextSize.standard, _fontStep);
     final background = pageBackgroundColor(context, note?.pageBackground ?? PageBackground.none);
@@ -738,17 +752,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           if (note.mathResults == MathResults.insert) insertMathResultEvent,
                           ...standardCharacterShortcutEvents,
                         ],
-                        blockComponentBuilders: notesBlockBuilders(
-                          strings: context.l10n,
-                          colors,
-                          editor: editor,
-                          onChecked: (item) {
-                            if (_checkedSort == CheckedSort.automatic) {
-                              sinkCheckedItem(editor, item);
-                            }
-                          },
-                        ),
-                        autoScrollTopInset: media.padding.top + 64,
+                        blockComponentBuilders: _blockBuilders(editor, colors),
+                        autoScrollTopInset: padding.top + 64,
                         blockWrapper: (context, {required node, required child}) {
                           if (node.type == ImageBlockKeys.type) {
                             child = NotePhoto(view: _attachmentView, node: node, child: child);
@@ -765,7 +770,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                               builder: (context, date, _) => _DateLine(
                                 text: _editorDate(context, date),
                                 readOnly: note.readOnly,
-                                top: media.padding.top + 64,
+                                top: padding.top + 64,
                                 colors: colors,
                               ),
                             ),
@@ -778,7 +783,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           // selection on this tap, so the caret is placed after them.
                           onPointerUp: (_) =>
                               WidgetsBinding.instance.addPostFrameCallback((_) => _editAtEnd()),
-                          child: SizedBox(height: keyboard + 160 + media.size.height / 2),
+                          child: _KeyboardBuilder(
+                            builder: (keyboard) =>
+                                SizedBox(height: keyboard + 160 + screenHeight / 2),
+                          ),
                         ),
                       ),
                     ),
@@ -791,10 +799,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       child: const CupertinoActivityIndicator(),
                     ),
                   ),
-                _TopFade(height: media.padding.top + 64, color: background),
+                _TopFade(height: padding.top + 64, color: background),
                 Positioned(
                   key: const ValueKey('note-editor-top-bar'),
-                  top: media.padding.top + 8,
+                  top: padding.top + 8,
                   left: NotesMetrics.gutter,
                   right: NotesMetrics.gutter,
                   child: RepaintBoundary(
@@ -823,19 +831,21 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                       valueListenable: _math,
                       builder: (context, suggestion, _) => suggestion == null
                           ? const SizedBox.shrink()
-                          : MathSuggestionOverlay(
-                              editor: editor,
-                              suggestion: suggestion,
-                              scrollOffset: _editorScroll!.offsetNotifier,
-                              topInset: media.padding.top + 64,
-                              bottomInset: keyboard + 66,
+                          : _KeyboardBuilder(
+                              builder: (keyboard) => MathSuggestionOverlay(
+                                editor: editor,
+                                suggestion: suggestion,
+                                scrollOffset: _editorScroll!.offsetNotifier,
+                                topInset: padding.top + 64,
+                                bottomInset: keyboard + 66,
+                              ),
                             ),
                     ),
                   ),
-                Positioned(
+                _KeyboardPositioned(
                   left: NotesMetrics.gutter / 2,
                   right: NotesMetrics.gutter / 2,
-                  bottom: keyboard > 0 ? keyboard + 9 : media.padding.bottom + 12,
+                  bottom: (keyboard) => keyboard > 0 ? keyboard + 9 : padding.bottom + 12,
                   child: RepaintBoundary(
                     child: find != null && note != null
                         ? FindBar(controller: find, onDone: _closeFind, readOnly: note.readOnly)
@@ -885,6 +895,28 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         child: child!,
       ),
     );
+  }
+
+  // The editor swaps its renderer, and rebuilds every block, whenever the
+  // builder map changes, so the map is kept until its inputs change.
+  Map<String, BlockComponentBuilder>? _builders;
+  Object? _buildersKey;
+
+  Map<String, BlockComponentBuilder> _blockBuilders(EditorState editor, NotesColors colors) {
+    final strings = context.l10n;
+    final key = (editor, colors, strings);
+    if (_builders == null || _buildersKey != key) {
+      _buildersKey = key;
+      _builders = notesBlockBuilders(
+        strings: strings,
+        colors,
+        editor: editor,
+        onChecked: (item) {
+          if (_checkedSort == CheckedSort.automatic) sinkCheckedItem(editor, item);
+        },
+      );
+    }
+    return _builders!;
   }
 
   /// The caret when the attach menu opened; the menu may clear the selection.
@@ -1519,11 +1551,11 @@ class _LockedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    final media = MediaQuery.of(context);
+    final padding = MediaQuery.paddingOf(context);
     return Stack(
       children: [
         PositionedDirectional(
-          top: media.padding.top + 8,
+          top: padding.top + 8,
           start: NotesMetrics.gutter,
           child: GlassIconButton(
             icon: NotesIcons.back(context),
@@ -1555,4 +1587,39 @@ class _LockedView extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Rebuilds only [builder] when the keyboard inset changes, which happens on
+/// every frame while the keyboard slides.
+class _KeyboardBuilder extends StatelessWidget {
+  const _KeyboardBuilder({required this.builder});
+
+  final Widget Function(double keyboard) builder;
+
+  @override
+  Widget build(BuildContext context) => builder(MediaQuery.viewInsetsOf(context).bottom);
+}
+
+/// A [Positioned] whose bottom follows the keyboard without rebuilding the
+/// rest of the editor screen.
+class _KeyboardPositioned extends StatelessWidget {
+  const _KeyboardPositioned({
+    required this.left,
+    required this.right,
+    required this.bottom,
+    required this.child,
+  });
+
+  final double left;
+  final double right;
+  final double Function(double keyboard) bottom;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: left,
+    right: right,
+    bottom: bottom(MediaQuery.viewInsetsOf(context).bottom),
+    child: child,
+  );
 }
