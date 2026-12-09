@@ -23,6 +23,7 @@ import 'widgets/folder_glyph.dart';
 import 'widgets/glass.dart';
 import 'widgets/inset_group.dart';
 import 'widgets/notes_page.dart';
+import 'widgets/route_shown.dart';
 
 class FoldersScreen extends StatefulWidget {
   const FoldersScreen({super.key});
@@ -31,7 +32,7 @@ class FoldersScreen extends StatefulWidget {
   State<FoldersScreen> createState() => _FoldersScreenState();
 }
 
-class _FoldersScreenState extends State<FoldersScreen> {
+class _FoldersScreenState extends State<FoldersScreen> with RouteShownState<FoldersScreen> {
   // Cache each stretch of rows as one paint layer while the glass bars move
   // over it. Longer outlines still build in bounded groups as they scroll.
   static const _rootsPerGroup = 4;
@@ -48,7 +49,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
     if (identical(store, _store)) return;
     _store = store;
     _folders = store.watchFolders(includeTrash: true).map(_outline);
-    _notes = store.watchNoteCounts();
+    _notes = whileShown(store.watchNoteCounts);
   }
 
   Widget _dim(Widget row) =>

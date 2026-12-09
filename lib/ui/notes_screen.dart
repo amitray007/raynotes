@@ -23,6 +23,7 @@ import 'widgets/folder_glyph.dart';
 import 'widgets/inset_group.dart';
 import 'widgets/note_row.dart';
 import 'widgets/notes_page.dart';
+import 'widgets/route_shown.dart';
 
 /// Which notes a list shows.
 sealed class NotesScope {
@@ -78,7 +79,7 @@ class NotesScreen extends StatefulWidget {
 
 typedef _FolderIndex = ({Map<String, String> names, List<Folder> trash});
 
-class _NotesScreenState extends State<NotesScreen> {
+class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScreen> {
   final _collapsed = <String>{};
   final _selected = <String>{};
   bool _selecting = false;
@@ -146,7 +147,7 @@ class _NotesScreenState extends State<NotesScreen> {
       }
       return (names: names, trash: trash);
     });
-    _notes = _watch(store).map((notes) {
+    _notes = whileShown(() => _watch(store)).map((notes) {
       if (scope case TrashScope(folder: null)) {
         final standalone = <Note>[];
         _trashCounts = {};
