@@ -184,40 +184,84 @@ Map<String, Object?> noteDocumentFromLines(List<String> lines) => {
   },
 };
 
-NoteText readNoteText(Map<String, Object?> document) {
-  final lines = documentLines(document);
-  final nonEmpty = lines.map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
-  final plainText = lines.join('\n');
+/// Reuses line text and tags across editor saves. The editor replaces delta
+/// lists when it changes text, so a list's contents stay fixed.
+class EditorNoteTextCache {
+  final _lines = Expando<_NoteLine>();
+
+  _NoteLine _read(List<Object?> delta) => _lines[delta] ??= _NoteLine.fromDelta(delta);
+}
+
+class _NoteLine {
+  _NoteLine.fromDelta(List<Object?> delta) : text = deltaText(delta);
+
+  final String text;
+  late final String trimmed = text.trim();
+  late final List<String> tags = text.contains('#') ? extractTags(text) : const [];
+}
+
+NoteText readNoteText(Map<String, Object?> document, {EditorNoteTextCache? editorCache}) {
+  final plainText = StringBuffer();
+  final preview = StringBuffer();
+  final tags = <String>{};
+  String? title;
+  var first = true;
+  _visitTextDeltas(document, (delta) {
+    final line = editorCache?._read(delta) ?? _NoteLine.fromDelta(delta);
+    if (!first) plainText.write('\n');
+    first = false;
+    plainText.write(line.text);
+    tags.addAll(line.tags);
+    if (preview.length > _maxPreview || line.trimmed.isEmpty) return;
+    if (title == null) {
+      title = _clip(line.trimmed, _maxTitle);
+      return;
+    }
+    if (preview.isNotEmpty) preview.write(' ');
+    // One extra character distinguishes an exact fit from a clipped preview.
+    final remaining = _maxPreview + 1 - preview.length;
+    preview.write(
+      line.trimmed.length > remaining ? line.trimmed.substring(0, remaining) : line.trimmed,
+    );
+  });
   return NoteText(
-    title: nonEmpty.isEmpty ? '' : _clip(nonEmpty.first, _maxTitle),
-    preview: _clip(nonEmpty.skip(1).join(' '), _maxPreview),
-    plainText: plainText,
-    tags: extractTags(plainText),
+    title: title ?? '',
+    preview: _clip(preview.toString(), _maxPreview),
+    plainText: plainText.toString(),
+    tags: tags.toList()..sort(),
   );
 }
 
 /// One string per text block, in document order, nested blocks included.
 List<String> documentLines(Map<String, Object?> document) {
-  final root = document['document'];
-  if (root is! Map) return const [];
   final lines = <String>[];
+  _visitTextDeltas(document, (delta) => lines.add(deltaText(delta)));
+  return lines;
+}
+
+void _visitTextDeltas(Map<String, Object?> document, void Function(List<Object?>) visit) {
   void walk(Object? node) {
     if (node is! Map) return;
     final data = node['data'];
-    if (data is Map && data['delta'] is List) {
-      lines.add(deltaText(data['delta'] as List));
-    }
+    if (data is Map && data['delta'] is List) visit(data['delta'] as List);
     final children = node['children'];
     if (children is List) children.forEach(walk);
   }
 
-  final children = root['children'];
-  if (children is List) children.forEach(walk);
-  return lines;
+  final root = document['document'];
+  if (root is Map && root['children'] is List) {
+    (root['children'] as List).forEach(walk);
+  }
 }
 
-String deltaText(List<Object?> delta) =>
-    delta.whereType<Map>().map((op) => op['insert']).whereType<String>().join();
+String deltaText(List<Object?> delta) {
+  if (delta.length == 1) {
+    final op = delta.single;
+    final insert = op is Map ? op['insert'] : null;
+    return insert is String ? insert : '';
+  }
+  return delta.whereType<Map>().map((op) => op['insert']).whereType<String>().join();
+}
 
 /// The first photo value in the document, for list thumbnails.
 String? firstImage(Map<String, Object?> document) {

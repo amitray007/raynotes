@@ -37,6 +37,29 @@ void main() {
     expect(text.plainText, '\nGroceries\nMilk\nEggs');
   });
 
+  test('editor saves keep exact body text and recompute tags in changed blocks', () {
+    final cache = EditorNoteTextCache();
+    final title = block('heading', '  Title #Work  ');
+    final preview = block('paragraph', 'p' * 160);
+    final before = doc([title, preview, block('paragraph', '#Old')]);
+    final initial = readNoteText(before, editorCache: cache);
+    expect(initial.preview, '${'p' * 159}…');
+    expect(initial.plainText, '  Title #Work  \n${'p' * 160}\n#Old');
+    expect(initial.tags, ['old', 'work']);
+
+    final after = doc([
+      title,
+      preview,
+      block('bulleted_list', '  ', children: [block('paragraph', '#NEW and word#ignored')]),
+    ]);
+    final edited = readNoteText(after, editorCache: cache);
+    expect(edited.title, 'Title #Work');
+    expect(edited.preview, initial.preview);
+    expect(edited.plainText, '  Title #Work  \n${'p' * 160}\n  \n#NEW and word#ignored');
+    expect(edited.tags, ['new', 'work']);
+    expect(readNoteText(doc([title, preview]), editorCache: cache).preview, 'p' * 160);
+  });
+
   test('nested blocks are read in document order', () {
     final lines = documentLines(
       doc([

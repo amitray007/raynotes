@@ -499,17 +499,21 @@ class NotesStore {
     return created;
   }
 
-  Future<Note?> updateDocument(String id, Map<String, Object?> document, {Note? expected}) =>
-      _update(
-        id,
-        (note) => _withDocument(note, document),
-        edited: true,
-        where: (note) =>
-            note.visible &&
-            !note.locked &&
-            !note.readOnly &&
-            (expected == null || sameEditBase(expected, note)),
-      );
+  Future<Note?> updateDocument(
+    String id,
+    Map<String, Object?> document, {
+    Note? expected,
+    EditorNoteTextCache? editorCache,
+  }) => _update(
+    id,
+    (note) => _withDocument(note, document, editorCache: editorCache),
+    edited: true,
+    where: (note) =>
+        note.visible &&
+        !note.locked &&
+        !note.readOnly &&
+        (expected == null || sameEditBase(expected, note)),
+  );
 
   /// Drops the placeholder only if it is still the empty note the editor opened.
   Future<Note?> discardEmptyNote(Note expected) => _update(
@@ -533,8 +537,8 @@ class NotesStore {
     return _withDocument(note, edit(note.document));
   }, edited: true);
 
-  Note _withDocument(Note note, Map<String, Object?> document) {
-    final text = readNoteText(document);
+  Note _withDocument(Note note, Map<String, Object?> document, {EditorNoteTextCache? editorCache}) {
+    final text = readNoteText(document, editorCache: editorCache);
     return note.copyWith(
       document: document,
       title: text.title,

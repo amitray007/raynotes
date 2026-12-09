@@ -68,6 +68,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   CheckedSort _checkedSort = CheckedSort.manual;
   Timer? _saveTimer;
   bool _dirty = false;
+  EditorNoteTextCache? _editorTextCache;
   ({Note base, Map<String, Object?> document, NoteKey? key})? _lockedDraft;
   LockRecovery? _quarantinedDraft;
   Future<LockRecovery?>? _draftWrite;
@@ -371,6 +372,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     );
     _folds = CollapsibleBlocks(editor);
     _editorScroll = EditorScrollController(editorState: editor, cacheExtent: 0);
+    if (!note.locked) _editorTextCache = EditorNoteTextCache();
     _changes = editor.transactionStream.listen((event) {
       if (event.$1 != TransactionTime.after || event.$2.operations.isEmpty) return;
       _editRevision++;
@@ -406,6 +408,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _editor?.dispose();
     _editor = null;
     _unlockedBinaries = null;
+    _editorTextCache = null;
     _math.value = null;
   }
 
@@ -619,10 +622,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   Future<Note?> _writeDocument(Note base, Map<String, Object?> document) async {
     if (!base.locked) {
       final cache = _unlockedBinaries;
+      final editorCache = _editorTextCache;
       final clear = cache == null
           ? document
           : await extractNoteBlobs(document, _scope.store.binaries, cache: cache);
-      return _scope.store.updateDocument(base.id, clear, expected: base);
+      return _scope.store.updateDocument(base.id, clear, expected: base, editorCache: editorCache);
     }
     final key = _key;
     if (key == null) return null;
