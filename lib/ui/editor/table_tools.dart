@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
 import '../widgets/dialogs.dart';
+import 'editor_style.dart';
 import 'editor_surface.dart';
 
 enum TableEdit { rowAbove, rowBelow, columnLeft, columnRight, deleteRow, deleteColumn, deleteTable }
@@ -64,7 +65,8 @@ void _placeCaret(EditorState state, Path tablePath) {
       : Selection.collapsed(Position(path: at != null ? tablePath : root.last.path, offset: 0));
 }
 
-/// Touch handles on the active column and row. The accessory still exposes
+/// Touch handles on the active column and row, drawn over the page so the
+/// table sits flush with the text, as in Notes. The accessory still exposes
 /// the full table menu when a handle is outside the horizontal viewport.
 class TableEdges extends StatefulWidget {
   const TableEdges({super.key, required this.editor, required this.table, required this.child});
@@ -79,11 +81,14 @@ class TableEdges extends StatefulWidget {
 
 class _TableEdgesState extends State<TableEdges> {
   TableSpot? _cell;
+  final _link = LayerLink();
+  final _handles = OverlayPortalController();
 
   @override
   void initState() {
     super.initState();
     _cell = _activeCell();
+    _handles.show();
     widget.editor.selectionNotifier.addListener(_onSelection);
   }
 
@@ -130,19 +135,32 @@ class _TableEdgesState extends State<TableEdges> {
             final width = dimensions!.getCell(col, 0).attributes[TableCellBlockKeys.width];
             return double.tryParse('$width') ?? TableDefaults.colWidth;
           }, border);
+    final active = cell != null && rowCenter != null && colCenter != null;
     return LayoutBuilder(
-      builder: (context, constraints) => Stack(
-        children: [
-          Padding(padding: const EdgeInsets.only(top: 44, left: 44), child: widget.child),
-          if (cell != null && rowCenter != null && colCenter != null) ...[
-            Positioned(top: 44 + rowCenter, left: 0, child: _handle(cell, colors, row: true)),
-            if (colCenter + 88 <= constraints.maxWidth)
-              Positioned(top: 0, left: 44 + colCenter, child: _handle(cell, colors, row: false)),
-          ],
-        ],
+      builder: (context, constraints) => OverlayPortal(
+        controller: _handles,
+        overlayChildBuilder: (context) => !active
+            ? const SizedBox.shrink()
+            : Stack(
+                children: [
+                  // The row handle sits in the left margin, the column
+                  // handle on the top edge of the grid.
+                  _follow(Offset(-32, tableGap + rowCenter), _handle(cell, colors, row: true)),
+                  if (colCenter + 44 <= constraints.maxWidth)
+                    _follow(Offset(colCenter, tableGap - 30), _handle(cell, colors, row: false)),
+                ],
+              ),
+        child: CompositedTransformTarget(link: _link, child: widget.child),
       ),
     );
   }
+
+  Widget _follow(Offset offset, Widget child) => CompositedTransformFollower(
+    link: _link,
+    showWhenUnlinked: false,
+    offset: offset,
+    child: Align(alignment: Alignment.topLeft, child: child),
+  );
 
   double _center(int index, double Function(int) size, double border) {
     var start = 0.0;

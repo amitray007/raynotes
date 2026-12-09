@@ -406,8 +406,9 @@ dynamic newCellNode(Node tableNode, n) {
 
   if (!n.attributes.containsKey(TableCellBlockKeys.height)) {
     double nodeHeight = double.tryParse(
-      tableNode.attributes[TableBlockKeys.rowDefaultHeight].toString(),
-    )!;
+          tableNode.attributes[TableBlockKeys.rowDefaultHeight].toString(),
+        ) ??
+        TableDefaults.rowHeight;
     if (row < rowsLen) {
       nodeHeight = double.tryParse(
             getCellNode(tableNode, 0, row)!
@@ -421,8 +422,9 @@ dynamic newCellNode(Node tableNode, n) {
 
   if (!n.attributes.containsKey(TableCellBlockKeys.width)) {
     double nodeWidth = double.tryParse(
-      tableNode.attributes[TableBlockKeys.colDefaultWidth].toString(),
-    )!;
+          tableNode.attributes[TableBlockKeys.colDefaultWidth].toString(),
+        ) ??
+        TableDefaults.colWidth;
     if (col < colsLen) {
       nodeWidth = double.tryParse(
             getCellNode(tableNode, col, 0)!

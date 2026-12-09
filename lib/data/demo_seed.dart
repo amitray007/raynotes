@@ -55,6 +55,27 @@ Future<void> seedDemoNotes(NotesStore store) async {
       _bullet('Divider lines'),
     ]),
   );
+  // Mirrors the table in the iOS reference frames, plus every list style.
+  await store.createNote(
+    folderId: work.id,
+    document: _doc([
+      _heading('Weekly schedule', 1),
+      _table([
+        ['Time', 'Monday', 'Tuesday'],
+        ['6:00–7:00', 'Wake up + Workout', 'Wake up + Workout'],
+        ['7:00–8:00', 'Breakfast', 'School drop'],
+      ]),
+      _paragraph(''),
+      _heading('Packing', 3),
+      _todo('Charger', checked: true),
+      _todo('Passport'),
+      _bullet('Clothes', [_bullet('Shirts'), _bullet('Jacket')]),
+      _block('bulleted_list', 'Dashed line', {'dashed': true}),
+      _numbered('Book the cab'),
+      _numbered('Check in online'),
+      _quote('Leave by 7.'),
+    ]),
+  );
   await store.createNote(
     document: _doc([
       _heading('Book list', 1),
@@ -88,7 +109,31 @@ Map<String, Object?> _block(String type, String text, [Map<String, Object?> extr
 
 Map<String, Object?> _heading(String text, int level) => _block('heading', text, {'level': level});
 Map<String, Object?> _paragraph(String text) => _block('paragraph', text);
-Map<String, Object?> _bullet(String text) => _block('bulleted_list', text);
+Map<String, Object?> _bullet(String text, [List<Map<String, Object?>> children = const []]) => {
+  ..._block('bulleted_list', text),
+  if (children.isNotEmpty) 'children': children,
+};
+
+/// A table whose first row is the header, in the editor's table layout.
+Map<String, Object?> _table(List<List<String>> rows) => {
+  'type': 'table',
+  'data': {
+    'colsLen': rows.first.length,
+    'rowsLen': rows.length,
+    'colDefaultWidth': 120,
+    'rowDefaultHeight': 36,
+    'colMinimumWidth': 40,
+  },
+  'children': [
+    for (var col = 0; col < rows.first.length; col++)
+      for (var row = 0; row < rows.length; row++)
+        {
+          'type': 'table/cell',
+          'data': {'colPosition': col, 'rowPosition': row},
+          'children': [_paragraph(rows[row][col])],
+        },
+  ],
+};
 Map<String, Object?> _numbered(String text) => _block('numbered_list', text);
 Map<String, Object?> _quote(String text) => _block('quote', text);
 Map<String, Object?> _todo(String text, {bool checked = false}) =>

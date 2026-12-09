@@ -32,36 +32,38 @@ class _TableViewState extends State<TableView> {
             Row(
               children: [
                 ..._buildColumns(context),
-                TableActionButton(
-                  padding: const EdgeInsets.only(),
-                  icon: widget.tableStyle.addIcon,
-                  width: 28,
-                  height: widget.tableNode.colsHeight,
-                  onPressed: () {
-                    TableActions.add(
-                      widget.tableNode.node,
-                      widget.tableNode.colsLen,
-                      widget.editorState,
-                      TableDirection.col,
-                    );
-                  },
-                ),
+                if (widget.tableStyle.addButtons)
+                  TableActionButton(
+                    padding: const EdgeInsets.only(),
+                    icon: widget.tableStyle.addIcon,
+                    width: 28,
+                    height: widget.tableNode.colsHeight,
+                    onPressed: () {
+                      TableActions.add(
+                        widget.tableNode.node,
+                        widget.tableNode.colsLen,
+                        widget.editorState,
+                        TableDirection.col,
+                      );
+                    },
+                  ),
               ],
             ),
-            TableActionButton(
-              padding: const EdgeInsets.only(top: 1, right: 30),
-              icon: widget.tableStyle.addIcon,
-              height: 28,
-              width: widget.tableNode.tableWidth,
-              onPressed: () {
-                TableActions.add(
-                  widget.tableNode.node,
-                  widget.tableNode.rowsLen,
-                  widget.editorState,
-                  TableDirection.row,
-                );
-              },
-            ),
+            if (widget.tableStyle.addButtons)
+              TableActionButton(
+                padding: const EdgeInsets.only(top: 1, right: 30),
+                icon: widget.tableStyle.addIcon,
+                height: 28,
+                width: widget.tableNode.tableWidth,
+                onPressed: () {
+                  TableActions.add(
+                    widget.tableNode.node,
+                    widget.tableNode.rowsLen,
+                    widget.editorState,
+                    TableDirection.row,
+                  );
+                },
+              ),
           ],
         ),
       ],

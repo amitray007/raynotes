@@ -120,13 +120,40 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
     ...standardBlockComponentBuilderMap,
     attachmentBlockType: AttachmentBlockBuilder(editor),
     TableBlockKeys.type: TableBlockComponentBuilder(
+      configuration: config.copyWith(
+        padding: (_) => const EdgeInsets.symmetric(vertical: tableGap),
+      ),
       menuBuilder: (_, _, _, _, _, _) => const SizedBox.shrink(),
+      // Notes draws tables with faint hairlines and roomy columns.
+      tableStyle: TableStyle(
+        colWidth: tableColumnWidth,
+        rowHeight: tableRowHeight,
+        borderWidth: 1,
+        borderColor: _tableLine(colors),
+        borderHoverColor: colors.accent,
+        // Touch edits tables through the table menu; only a mouse hovers.
+        addButtons: kIsWeb,
+        scrollPadding: kIsWeb
+            ? const EdgeInsets.only(top: 10, left: 10, bottom: 4)
+            : EdgeInsets.zero,
+      ),
     ),
     ParagraphBlockKeys.type: ParagraphBlockComponentBuilder(
       configuration: config.copyWith(
-        textStyle: (node, {textSpan}) => node.attributes['monostyled'] == true
-            ? TextStyle(fontFamily: 'monospace', fontSize: 15, color: noteInk(colors))
-            : const TextStyle(),
+        padding: (node) => _tableRow(node) == null
+            ? const EdgeInsets.symmetric(vertical: 3)
+            : const EdgeInsets.fromLTRB(4, 7, 4, 7),
+        textStyle: (node, {textSpan}) {
+          if (node.attributes['monostyled'] == true) {
+            return TextStyle(fontFamily: 'monospace', fontSize: 15, color: noteInk(colors));
+          }
+          // Table text runs a size smaller, with a bold header row.
+          return switch (_tableRow(node)) {
+            null => const TextStyle(),
+            0 => const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            _ => const TextStyle(fontSize: 15),
+          };
+        },
       ),
     ),
     HeadingBlockKeys.type: HeadingBlockComponentBuilder(
@@ -179,6 +206,24 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
       height: 1,
     ),
   };
+}
+
+/// The space above and below a table.
+const tableGap = 10.0;
+
+/// The default size of a new table cell.
+const tableColumnWidth = 120.0;
+const tableRowHeight = 36.0;
+
+/// The table grid: lighter than a divider, as in Notes.
+Color _tableLine(NotesColors colors) =>
+    colors.label.computeLuminance() > 0.5 ? const Color(0x2EFFFFFF) : const Color(0x1A000000);
+
+/// The row of the table cell that holds [node], or null outside a table.
+int? _tableRow(Node node) {
+  final cell = node.parent;
+  if (cell?.type != TableCellBlockKeys.type) return null;
+  return cell!.attributes[TableCellBlockKeys.rowPosition] as int?;
 }
 
 /// Notes adds no extra space around headings; blank lines set the rhythm.
