@@ -58,6 +58,8 @@ const _rotationBaseKey = 'rotationBase';
 const deviceDraftLockKey = 'deviceDraft';
 const _deviceDraftKey = 'lock.recoveryDraftKey';
 const _draftKeyCompaction = 'migration.compactDraftKey';
+const _noteTextMigrationKey = 'migration.noteText.v1';
+const _noteTextMigrationBatch = 64;
 const _previousRevisionsKey = 'previousRevisions';
 const _localSyncCopyPrefix = 'local-';
 
@@ -108,6 +110,8 @@ class NotesStore {
       await db.compact();
       await store.deleteMeta(_draftKeyCompaction);
     }
+    // The append-only file is native. Older web tabs share the IndexedDB schema.
+    if (!kIsWeb) await store._migrateNoteText();
     return store;
   }
 
@@ -265,7 +269,7 @@ class NotesStore {
       ),
     );
     for (final row in rows) {
-      await _trashWithFolder(Note.fromJson(row.value), id, now, txn);
+      await _trashWithFolder(Note.fromStoredJson(row.value), id, now, txn);
     }
   });
 
@@ -331,7 +335,7 @@ class NotesStore {
       );
     }
     for (final row in await _notes.find(txn, finder: match)) {
-      final note = Note.fromJson(row.value);
+      final note = Note.fromStoredJson(row.value);
       if (note.inTrash) await _restoreNote(note, txn);
     }
   }
@@ -369,7 +373,7 @@ class NotesStore {
         ),
       )
       .onSnapshots(_db)
-      .map((rows) => rows.map((row) => Note.fromJson(row.value)).toList());
+      .map((rows) => rows.map((row) => Note.fromStoredJson(row.value)).toList());
 
   Stream<List<NoteSummary>> get _summarySnapshots => Stream.multi((controller) {
     final index = _summaries ??= _NoteSummaryIndex(_notes, _db);
@@ -440,11 +444,11 @@ class NotesStore {
       watchNoteCounts().map((counts) => counts.tags).distinct(listEquals);
 
   Stream<Note?> watchNote(String id) =>
-      _notes.record(id).onSnapshot(_db).map((r) => r == null ? null : Note.fromJson(r.value));
+      _notes.record(id).onSnapshot(_db).map((r) => r == null ? null : Note.fromStoredJson(r.value));
 
   Future<Note?> note(String id) async {
     final json = await _notes.record(id).get(_db);
-    return json == null ? null : Note.fromJson(json);
+    return json == null ? null : Note.fromStoredJson(json);
   }
 
   /// A fresh note id, for opening a note page before [createNote] finishes.
@@ -532,7 +536,7 @@ class NotesStore {
       mathResults: copy.mathResults,
       pageBackground: copy.pageBackground,
     );
-    await _putNote(created);
+    await _db.transaction((txn) => _putNote(created, txn));
     return created;
   }
 
@@ -677,7 +681,7 @@ class NotesStore {
   ) => _db.transaction((txn) async {
     final current = await _notes.record(expected.id).get(txn);
     if (current == null || !isLocalSyncCopy(expected.id)) return null;
-    final source = Note.fromJson(current);
+    final source = Note.fromStoredJson(current);
     if (!source.visible ||
         !sameEditBase(expected, source) ||
         !samePasswordState(password, await _passwordState(txn))) {
@@ -879,7 +883,7 @@ class NotesStore {
   Future<void> moveNote(String id, String folderId) => _db.transaction((txn) async {
     final json = await _notes.record(id).get(txn);
     if (json == null) return;
-    final note = Note.fromJson(json);
+    final note = Note.fromStoredJson(json);
     if (!note.visible) return;
     await _putNote(
       note.copyWith(
@@ -905,7 +909,7 @@ class NotesStore {
     for (final id in ids) {
       final json = await _notes.record(id).get(txn);
       if (json == null) continue;
-      final note = Note.fromJson(json);
+      final note = Note.fromStoredJson(json);
       if (!note.visible) continue;
       await _putNote(
         note.copyWith(
@@ -921,7 +925,7 @@ class NotesStore {
   Future<void> restoreNote(String id) => _db.transaction((txn) async {
     final json = await _notes.record(id).get(txn);
     if (json == null) return;
-    final note = Note.fromJson(json);
+    final note = Note.fromStoredJson(json);
     if (note.inTrash) await _restoreNote(note, txn);
   });
 
@@ -969,7 +973,7 @@ class NotesStore {
       finder: Finder(filter: Filter.and([filter, Filter.notEquals('purged', true)])),
     );
     await _forTrashRows(notes, (row) async {
-      final note = Note.fromJson(row.value);
+      final note = Note.fromStoredJson(row.value);
       if (keepEditsAfter != null && note.editedAt > keepEditsAfter) return;
       await _putNote(_purgedNote(note).copyWith(updatedAt: _nextVersion(now, note.updatedAt)), txn);
     });
@@ -1008,10 +1012,10 @@ class NotesStore {
       ),
     );
     await _forTrashRows(notes, (row) async {
-      final note = Note.fromJson(row.value);
+      final note = Note.fromStoredJson(row.value);
       // The folder tombstone already syncs this change. Keep the note version
       // so an explicit note tombstone can still apply when it arrives.
-      await _notes.record(note.id).put(txn, _standaloneTrashNote(note).toJson());
+      await _notes.record(note.id).put(txn, _standaloneTrashNote(note).toStoredJson());
     });
   }
 
@@ -1083,6 +1087,45 @@ class NotesStore {
     }
   }
 
+  Future<void> _migrateNoteText() async {
+    final checkpoint = _meta.record(_noteTextMigrationKey);
+    if (await checkpoint.get(_db) == 'done') return;
+    final keys = await _notes.findKeys(
+      _db,
+      finder: Finder(
+        filter: Filter.and([
+          Filter.isNull('lock'),
+          Filter.notEquals('purged', true),
+          Filter.custom((row) => Note.hasLongPlainText(row['plainText'])),
+        ]),
+      ),
+    );
+    final needsCompaction = await _db.transaction((txn) async {
+      final state = await checkpoint.get(txn);
+      if (state == 'done') return false;
+      if (state == 'running') return true;
+      // Make the need to compact durable before appending any rewritten rows.
+      await checkpoint.put(txn, keys.isEmpty ? 'done' : 'running');
+      return keys.isNotEmpty;
+    });
+    if (!needsCompaction) return;
+    for (var start = 0; start < keys.length; start += _noteTextMigrationBatch) {
+      final batch = keys.skip(start).take(_noteTextMigrationBatch);
+      await _db.transaction((txn) async {
+        for (final key in batch) {
+          final record = _notes.record(key);
+          final original = await record.get(txn);
+          // Another tab can compact this row between the scan and this transaction.
+          if (original == null || !Note.hasLongPlainText(original['plainText'])) continue;
+          final compact = Note.compactJsonForStorage(original);
+          if (!identical(original, compact)) await record.put(txn, compact);
+        }
+      });
+    }
+    await _db.compact();
+    await checkpoint.put(_db, 'done');
+  }
+
   /// Stored records for encoding a backup outside the UI isolate.
   Future<BackupRows> backupRows() => _db.transaction(
     (txn) async => (
@@ -1132,7 +1175,8 @@ class NotesStore {
 
   Future<Note?> blobMigrationNote(String key, {required bool recovery}) async {
     final json = await _blobMigrationRows(recovery).record(key).get(_db);
-    return json == null ? null : Note.fromJson(json);
+    if (json == null) return null;
+    return recovery ? Note.fromJson(json) : Note.fromStoredJson(json);
   }
 
   Future<List<String>> replaceBlobMigrationDocuments(
@@ -1145,7 +1189,7 @@ class NotesStore {
       final row = rows.record(key);
       final json = await row.get(txn);
       if (json == null) continue;
-      final current = Note.fromJson(json);
+      final current = recovery ? Note.fromJson(json) : Note.fromStoredJson(json);
       if (current.locked ||
           current.purged ||
           !sameEditBase(expected, current) ||
@@ -1154,7 +1198,8 @@ class NotesStore {
         continue;
       }
       // A storage rewrite keeps the original revision and any queued user edit.
-      await row.put(txn, current.copyWith(document: document).toJson());
+      final updated = current.copyWith(document: document);
+      await row.put(txn, recovery ? updated.toJson() : updated.toStoredJson());
     }
     return deferred;
   });
@@ -1573,7 +1618,7 @@ class NotesStore {
           SyncRecord(
             key: key,
             updatedAt: json['updatedAt'] as int,
-            data: _safeSyncData(key, json),
+            data: key.kind == SyncKind.note ? _safeNoteSyncData(Note.expandStoredJson(json)) : json,
             unlockBase: key.kind == SyncKind.note && json['lock'] == null
                 ? await _unlockBases.record(key.id).get(txn)
                 : null,
@@ -1626,10 +1671,13 @@ class NotesStore {
       if (key.kind == SyncKind.note) await _rememberSyncedMac(txn, key.id, acceptedLock);
       final pending = _pending.record(key.toString());
       final pendingAt = await pending.get(txn);
-      if (pendingAt != null && pendingAt <= updatedAt) {
+      if (pendingAt == null) continue;
+      final note = key.kind == SyncKind.note ? await _notes.record(key.id).get(txn) : null;
+      final currentAt = (note?['updatedAt'] as int?) ?? pendingAt;
+      if (currentAt <= updatedAt) {
         await pending.delete(txn);
         if (key.kind == SyncKind.note) await _unlockBases.record(key.id).delete(txn);
-      } else if (pendingAt != null && acceptedRevision != null && key == notePasswordSyncKey) {
+      } else if (acceptedRevision != null && key == notePasswordSyncKey) {
         final local = (await _meta.record(notePasswordCheckKey).get(txn) as Map)
             .cast<String, Object?>();
         await _meta.record(notePasswordCheckKey).put(txn, {
@@ -1698,7 +1746,7 @@ class NotesStore {
           continue;
         }
         if (lockConflict && local['purged'] != true) {
-          final copy = await _newCopy(txn, Note.fromJson(local), localOnly: true);
+          final copy = await _newCopy(txn, Note.fromStoredJson(local), localOnly: true);
           await _putNote(copy, txn);
         }
         if (supersedesLock && isPending) {
@@ -1708,7 +1756,10 @@ class NotesStore {
           await _rememberSyncedMac(txn, record.key.id, incomingLock);
           await _unlockBases.record(record.key.id).delete(txn);
         }
-        await store.record(record.key.id).put(txn, _safeSyncData(record.key, record.data));
+        final data = record.key.kind == SyncKind.note
+            ? Note.compactJsonForStorage(_safeNoteSyncData(record.data))
+            : record.data;
+        await store.record(record.key.id).put(txn, data);
         await pending.delete(txn);
         applied++;
       }
@@ -1810,14 +1861,14 @@ class NotesStore {
       ),
     );
     for (final row in rows) {
-      final note = Note.fromJson(row.value);
+      final note = Note.fromStoredJson(row.value);
       final folder = unavailable[note.folderId]!;
       if (folder.removed) {
         if (note.visible) {
           final moved = _standaloneTrashNote(note);
           await _putNote(moved.copyWith(updatedAt: _nextVersion(_now(), note.updatedAt)), txn);
         } else {
-          await _notes.record(note.id).put(txn, _standaloneTrashNote(note).toJson());
+          await _notes.record(note.id).put(txn, _standaloneTrashNote(note).toStoredJson());
         }
       } else if (note.visible) {
         await _trashWithFolder(note, folder.trashRootId ?? folder.id, _now(), txn);
@@ -1872,7 +1923,7 @@ class NotesStore {
     await _db.transaction((txn) async {
       final json = await _notes.record(id).get(txn);
       if (json == null) return;
-      final note = Note.fromJson(json);
+      final note = Note.fromStoredJson(json);
       if (where != null && !where(note)) return;
       if (expectedPassword != null || expectedLockRevision != null) {
         final current = await _passwordState(txn);
@@ -1897,8 +1948,8 @@ class NotesStore {
     return updated;
   }
 
-  Map<String, Object?> _safeSyncData(SyncKey key, Map<String, Object?> json) {
-    if (key.kind != SyncKind.note || (json['purged'] != true && json['lock'] == null)) return json;
+  Map<String, Object?> _safeNoteSyncData(Map<String, Object?> json) {
+    if (json['purged'] != true && json['lock'] == null) return json;
     final note = Note.fromJson(json);
     return (note.purged ? _purgedNote(note) : _sealedNote(note, note.lock!, note.title)).toJson();
   }
@@ -1918,11 +1969,10 @@ class NotesStore {
     if (base != null) await _unlockBases.record(id).put(txn, base);
   }
 
-  Future<void> _putNote(Note note, [DatabaseClient? client]) async {
-    final db = client ?? _db;
+  Future<void> _putNote(Note note, DatabaseClient db) async {
     final record = _notes.record(note.id);
     if (isLocalSyncCopy(note.id)) {
-      await record.put(db, note.toJson());
+      await record.put(db, note.toStoredJson());
       return;
     }
     if (note.locked) await _unlockBases.record(note.id).delete(db);
@@ -1930,14 +1980,16 @@ class NotesStore {
       final previous = await record.get(db);
       await _rememberUnlockBase(db, note.id, previous?['lock'] as Map?);
     }
+    final pending = _pending.record(SyncKey(SyncKind.note, note.id).toString());
+    final queued = (!kIsWeb || note.locked) && await pending.exists(db);
     // Capture the base of an envelope first synced by an older app.
-    if (note.locked &&
-        !await _pending.record(SyncKey(SyncKind.note, note.id).toString()).exists(db)) {
+    if (note.locked && !queued) {
       final previous = await record.get(db);
       await _rememberSyncedMac(db, note.id, previous?['lock'] as Map?);
     }
-    await record.put(db, note.toJson());
-    await _pending.record(SyncKey(SyncKind.note, note.id).toString()).put(db, note.updatedAt);
+    await record.put(db, note.toStoredJson());
+    // The current note row carries each new revision while the queue entry stays valid.
+    if (kIsWeb || !queued) await pending.put(db, note.updatedAt);
   }
 
   Future<void> _putFolder(Folder folder, [DatabaseClient? client]) async {
@@ -1947,7 +1999,7 @@ class NotesStore {
   }
 
   Future<List<Note>> _notesWhere(DatabaseClient client, bool Function(Note) test) async =>
-      (await _notes.find(client)).map((r) => Note.fromJson(r.value)).where(test).toList();
+      (await _notes.find(client)).map((r) => Note.fromStoredJson(r.value)).where(test).toList();
 
   List<Folder> _sortFolders(Iterable<Folder> folders) {
     final list = folders.toList()
@@ -2003,7 +2055,7 @@ class _NoteSummaryIndex {
 
   Note? readNote(String id) {
     final value = _notes.record(id).getSync(_db);
-    return value == null || value['purged'] == true ? null : Note.fromJson(value);
+    return value == null || value['purged'] == true ? null : Note.fromStoredJson(value);
   }
 
   List<NoteSummary>? _refresh() {

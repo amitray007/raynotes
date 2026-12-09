@@ -161,7 +161,7 @@ Stream<List<int>> _jsonArray(Iterable<Map<String, Object?>> rows) async* {
 }
 
 Map<String, Object?> _backupNote(Map<String, Object?> json) {
-  final note = Note.fromJson(json);
+  final note = Note.fromStoredJson(json);
   return (note.locked
           ? note.copyWith(document: const {}, title: '', preview: '', plainText: '', tags: const [])
           : note)

@@ -48,6 +48,98 @@ void main() {
   var now = 1000;
   int clock() => now;
 
+  test('local text migration resumes and preserves v4 backup and sync data', () async {
+    final dir = await Directory.systemTemp.createTemp('raynotes-note-text-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/notes.db';
+    final notes = stringMapStoreFactory.store('notes');
+    final pending = StoreRef<String, int>('pending');
+    final marker = StoreRef<String, Object?>('meta').record('migration.noteText.v1');
+    final body = '\n${'§' * 2000}\nA Searchable Tail';
+    final document = noteDocumentFromLines(['Title', '', '§' * 2000, 'A Searchable Tail']);
+    const now = 1234;
+    final first = Note(
+      id: 'migrated-first',
+      folderId: defaultFolderId,
+      document: document,
+      title: 'Title',
+      preview: 'Preview',
+      plainText: 'Title\n$body',
+      tags: const [],
+      createdAt: now - 2,
+      updatedAt: now,
+      editedAt: now - 1,
+    );
+    final queued = first.copyWith(id: 'queued-second');
+    final custom = first.copyWith(id: 'variant-third', plainText: 'Legacy variant $body');
+    var db = await databaseFactoryIo.openDatabase(path);
+    addTearDown(() => db.close());
+    // This older append survives an interrupted migration until the final compaction.
+    await notes.record(first.id).put(db, first.toJson());
+    await notes.record(first.id).put(db, first.toStoredJson());
+    await marker.put(db, 'running');
+    await notes.record(queued.id).put(db, queued.toJson());
+    await notes.record(custom.id).put(db, custom.toJson());
+    final key = SyncKey(SyncKind.note, queued.id);
+    await pending.record(key.toString()).put(db, now);
+    await db.close();
+
+    db = await databaseFactoryIo.openDatabase(path);
+    final store = await NotesStore.open(db);
+    expect(await marker.get(db), 'done');
+    expect(await notes.record(queued.id).get(db), isNot(contains('plainText')));
+    expect(await notes.record(custom.id).get(db), custom.toJson());
+    expect(
+      (await store.search('SEARCHABLE TAIL')).map((note) => note.id),
+      unorderedEquals([first.id, queued.id, custom.id]),
+    );
+    final outbound = (await store.pendingChanges()).where(
+      (record) => record.key.kind == SyncKind.note,
+    );
+    expect(outbound.single.key, key);
+    expect(outbound.single.updatedAt, now);
+    expect(jsonEncode(outbound.single.data), jsonEncode(queued.toJson()));
+    final backupAt = DateTime.utc(2026, 12, 10);
+    final archive = jsonDecode(await createBackup(store, now: backupAt)) as Map;
+    expect(archive['version'], 4);
+    expect(archive['notes'], unorderedEquals([first.toJson(), queued.toJson(), custom.toJson()]));
+
+    final saved = (await store.updateDocument(queued.id, document))!;
+    expect((await notes.record(saved.id).get(db))!.containsKey('plainText'), isFalse);
+    expect((await store.note(saved.id))!.plainText, queued.plainText);
+    expect(await pending.record(key.toString()).get(db), now);
+    await store.markSynced(key, now);
+    expect(
+      (await store.pendingChanges()).singleWhere((record) => record.key == key).updatedAt,
+      saved.updatedAt,
+    );
+    await store.markSyncedBatch([
+      (
+        key: SyncKey(SyncKind.note, 'already-synced'),
+        updatedAt: now,
+        acceptedRevision: null,
+        acceptedLock: null,
+      ),
+      (key: key, updatedAt: saved.updatedAt, acceptedRevision: null, acceptedLock: null),
+    ]);
+    expect(await pending.record(key.toString()).exists(db), isFalse);
+    final pulled = queued.copyWith(id: 'pulled', updatedAt: saved.updatedAt + 1);
+    final pulledKey = SyncKey(SyncKind.note, pulled.id);
+    await store.applyRemote([
+      SyncRecord(key: pulledKey, updatedAt: pulled.updatedAt, data: pulled.toJson()),
+    ]);
+    expect(await notes.record(pulled.id).get(db), isNot(contains('plainText')));
+    expect(await pending.record(pulledKey.toString()).exists(db), isFalse);
+    expect((await store.note(pulled.id))!.toJson(), pulled.toJson());
+    await store.close();
+
+    final diskRows = (await File(path).readAsLines()).map((line) => jsonDecode(line) as Map);
+    final migratedFirst = diskRows.where(
+      (row) => row['store'] == 'notes' && row['key'] == first.id,
+    );
+    expect(migratedFirst.single['value'], isNot(contains('plainText')));
+  });
+
   test('version 4 restores exactly the referenced blobs before publishing rows', () async {
     final sourceBlobs = await openTestBlobs();
     final sourceDb = await newDatabaseFactoryMemory().openDatabase('v4-source');
