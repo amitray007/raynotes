@@ -50,6 +50,10 @@ again. Locked notes are rare, and this keeps every locked byte under the note ke
 second encryption scheme. The clear blobs of a note that becomes locked are removed by
 garbage collection once nothing else references them.
 
+An offline device can add a photo while another device locks the note. Sync may upload that
+photo before the server rejects the stale clear edit. The unreferenced blob stays in the
+owner's private, token-protected R2 bucket until a future server sweep.
+
 ### Sync (protocol 4)
 
 New Worker routes, all behind the existing bearer token:
