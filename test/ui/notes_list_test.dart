@@ -423,12 +423,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getBottomRight(close).dy, closeTo(844 - 320 - 8, 0.01));
 
-    final field = find.byType(CupertinoSearchTextField);
+    final field = find.descendant(of: search, matching: find.byType(CupertinoTextField));
     final semantics = tester.ensureSemantics();
     try {
       final editable = find.descendant(of: field, matching: find.byType(EditableText));
       expect(tester.getSemantics(editable).flagsCollection.isEnabled, Tristate.isTrue);
-      final focus = tester.widget<CupertinoSearchTextField>(field).focusNode!;
+      final focus = tester.widget<CupertinoTextField>(field).focusNode!;
       focus.unfocus();
       await tester.pump();
       await tester.tap(editable);

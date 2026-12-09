@@ -11,7 +11,7 @@ import '../app.dart';
 import '../data/blobs/binary_resolver.dart';
 import '../data/models.dart';
 import '../data/note_content.dart';
-import 'editor/markdown.dart';
+import 'editor/markdown.dart' deferred as markdown;
 import 'editor/pdf_export.dart' deferred as pdf;
 import 'note_actions.dart' show showToast;
 import 'widgets/dialogs.dart';
@@ -99,8 +99,7 @@ Future<({String name, String mimeType, Uint8List bytes})> buildNotesExport(
       documents.map((doc) => readNoteText(doc).plainText).join('\n\n'),
     ),
     ShareFormat.markdown => utf8.encode(
-      [for (final doc in documents) await noteToMarkdown(doc, binaries: binaries)]
-          .join('\n\n---\n\n'),
+      [for (final doc in documents) await exportNoteMarkdown(doc, binaries)].join('\n\n---\n\n'),
     ),
     ShareFormat.pdf => await _pdfBytes(_combineDocuments(documents), binaries),
   };
@@ -136,12 +135,23 @@ Future<void> shareNoteAs(BuildContext context, Note note, ShareFormat format) as
         context.l10n.copiedAsText,
       );
     case ShareFormat.markdown:
-      final markdown = await noteToMarkdown(note.document, binaries: AppScope.binariesOf(context));
-      if (!context.mounted) return;
-      await _shareText(context, note, markdown, context.l10n.copiedAsMarkdown);
+      final binaries = AppScope.binariesOf(context);
+      try {
+        final text = await exportNoteMarkdown(note.document, binaries);
+        if (context.mounted) {
+          await _shareText(context, note, text, context.l10n.copiedAsMarkdown);
+        }
+      } catch (_) {
+        if (context.mounted) showToast(context, context.l10n.couldntOpenThisItem);
+      }
     case ShareFormat.pdf:
       await _sharePdf(context, note);
   }
+}
+
+Future<String> exportNoteMarkdown(Map<String, Object?> document, BinaryResolver binaries) async {
+  await markdown.loadLibrary();
+  return markdown.noteToMarkdown(document, binaries: binaries);
 }
 
 /// Opens the system share sheet; copies [text] when the platform has none.

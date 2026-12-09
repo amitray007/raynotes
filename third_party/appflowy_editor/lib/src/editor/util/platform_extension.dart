@@ -1,13 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:universal_html/html.dart' show window;
 import 'package:universal_platform/universal_platform.dart';
 
-extension PlatformExtension on Platform {
-  static String get _webPlatform =>
-      window.navigator.platform?.toLowerCase() ?? '';
+import 'web_platform_stub.dart'
+    if (dart.library.js_interop) 'web_platform_browser.dart';
 
+extension PlatformExtension on Platform {
   /// Returns true if the operating system is macOS and not running on Web platform.
   static bool get isMacOS => UniversalPlatform.isMacOS;
 
@@ -29,7 +28,7 @@ extension PlatformExtension on Platform {
       return false;
     }
 
-    return _webPlatform.contains('mac') == true;
+    return webPlatform().contains('mac');
   }
 
   /// Returns true if the operating system is Windows and running on Web platform.
@@ -38,7 +37,7 @@ extension PlatformExtension on Platform {
       return false;
     }
 
-    return _webPlatform.contains('windows') == true;
+    return webPlatform().contains('windows');
   }
 
   /// Returns true if the operating system is Linux and running on Web platform.
@@ -47,7 +46,7 @@ extension PlatformExtension on Platform {
       return false;
     }
 
-    return _webPlatform.contains('linux') == true;
+    return webPlatform().contains('linux');
   }
 
   static bool get isDesktopOrWeb =>

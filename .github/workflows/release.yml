@@ -46,10 +46,12 @@ jobs:
           done
       - name: Build the web app
         run: |
-          flutter build web --release
+          sudo apt-get update
+          sudo apt-get install -y woff2
+          bash tool/build_web.sh
           cd build/web
-          # The dart2js build uses CanvasKit on every browser.
-          zip -qr "$GITHUB_WORKSPACE/raynotes-web-$GITHUB_REF_NAME.zip" . -x 'canvaskit/skwasm*' 'canvaskit/wimp*'
+          # Keep CanvasKit for browsers that fall back to the JavaScript build.
+          zip -qr "$GITHUB_WORKSPACE/raynotes-web-$GITHUB_REF_NAME.zip" . -x 'canvaskit/wimp*'
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

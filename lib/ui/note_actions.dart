@@ -9,9 +9,8 @@ import '../data/models.dart';
 import '../data/note_content.dart';
 import '../data/preferences.dart';
 import '../data/store.dart';
-import 'editor/markdown.dart';
-import 'editor/note_editor_screen.dart';
 import '../theme/tokens.dart';
+import 'editor/open.dart' if (dart.library.js_interop) 'editor/open_web.dart';
 import 'lock_ui.dart';
 import 'folder_move.dart';
 import 'note_sharing.dart';
@@ -23,25 +22,33 @@ Future<void> openNote(
   String noteId, {
   bool isNew = false,
   Future<void>? created,
-}) => Navigator.of(context).push(
-  MaterialPageRoute<void>(
-    builder: (_) => NoteEditorScreen(noteId: noteId, isNew: isNew, created: created),
-  ),
+}) => _pushEditor(
+  context,
+  buildNoteEditor(noteId, isNew: isNew, create: created == null ? null : () => created),
 );
+
+Future<void> _pushEditor(BuildContext context, Widget editor) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => editor));
 
 /// Opens the page for a new note at once and writes the note while the page
 /// slides in, so the tap answers without waiting for the database.
 Future<void> createAndOpenNote(BuildContext context, {String? folderId}) async {
   final store = AppScope.of(context).store;
   final id = store.newNoteId();
-  final created = store.newNoteStyle().then(
-    (style) => store.createNote(
-      id: id,
-      folderId: folderId ?? defaultFolderId,
-      document: emptyNoteDocument(headingLevel: style.headingLevel),
+  await _pushEditor(
+    context,
+    buildNoteEditor(
+      id,
+      isNew: true,
+      create: () => store.newNoteStyle().then(
+        (style) => store.createNote(
+          id: id,
+          folderId: folderId ?? defaultFolderId,
+          document: emptyNoteDocument(headingLevel: style.headingLevel),
+        ),
+      ),
     ),
   );
-  await openNote(context, id, isNew: true, created: created);
 }
 
 Future<void> moveNoteToFolder(BuildContext context, Note note) =>
@@ -73,7 +80,14 @@ Future<void> trashNote(BuildContext context, Note note) async {
 }
 
 Future<void> copyNoteAsMarkdown(BuildContext context, Note note) async {
-  final markdown = await noteToMarkdown(note.document, binaries: AppScope.binariesOf(context));
+  final binaries = AppScope.binariesOf(context);
+  final String markdown;
+  try {
+    markdown = await exportNoteMarkdown(note.document, binaries);
+  } catch (_) {
+    if (context.mounted) showToast(context, context.l10n.couldntOpenThisItem);
+    return;
+  }
   if (!context.mounted) return;
   await Clipboard.setData(ClipboardData(text: markdown));
   if (context.mounted) showToast(context, context.l10n.copiedAsMarkdown);

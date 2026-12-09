@@ -171,18 +171,27 @@ class _SearchScreenState extends State<SearchScreen> {
                                   child: MergeSemantics(
                                     child: Semantics(
                                       enabled: true,
-                                      child: CupertinoSearchTextField(
+                                      child: CupertinoTextField(
                                         controller: _input,
                                         focusNode: _focus,
                                         autofocus: true,
+                                        // Search queries do not need a persistent web form.
+                                        autofillHints: null,
+                                        textInputAction: TextInputAction.search,
                                         placeholder: context.l10n.search,
                                         decoration: const BoxDecoration(),
+                                        padding: const EdgeInsetsDirectional.fromSTEB(
+                                          5.5,
+                                          8,
+                                          5.5,
+                                          8,
+                                        ),
+                                        prefix: _searchIcon(context),
                                         style: NotesText.body.copyWith(color: colors.label),
                                         placeholderStyle: NotesText.body.copyWith(
                                           color: colors.secondaryLabel,
                                         ),
                                         onChanged: _changeQuery,
-                                        suffixMode: OverlayVisibilityMode.never,
                                       ),
                                     ),
                                   ),
@@ -222,6 +231,22 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _searchIcon(BuildContext context) {
+    final size = MediaQuery.textScalerOf(context).scale(20);
+    final color = CupertinoDynamicColor.resolve(CupertinoColors.secondaryLabel, context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(6, 8, 0, 8),
+      child: ListenableBuilder(
+        listenable: _focus,
+        builder: (context, _) => Icon(
+          CupertinoIcons.search,
+          size: size >= 30 && _focus.hasFocus ? 0 : size,
+          color: color,
         ),
       ),
     );
