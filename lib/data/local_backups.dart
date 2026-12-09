@@ -40,7 +40,9 @@ class LocalBackup {
 
 /// App-private snapshots in the same format as manual .raynotes exports.
 class LocalBackups {
-  LocalBackups(this._store, {this._directory = _backupDirectory});
+  LocalBackups(this._store, {this._directory = _backupDirectory}) {
+    _store.addCloseCallback(_dispose);
+  }
 
   final NotesStore _store;
   final Future<Directory> Function() _directory;
@@ -49,7 +51,10 @@ class LocalBackups {
 
   Future<LocalBackup?>? _pending;
   String? _activeTree;
-  bool _started = false;
+  AppLifecycleListener? _lifecycle;
+  StreamSubscription<BackupSchedule>? _scheduleSubscription;
+  Timer? _timer;
+  bool _disposed = false;
   String? automaticError;
 
   Future<Map?> get _destination => _store.readMeta<Map>(_folderKey);
@@ -59,14 +64,14 @@ class LocalBackups {
 
   Future<void> chooseFolder() async {
     final picked = await _folderChannel.invokeMapMethod<String, String>('pick');
-    if (picked == null) return;
+    if (picked == null || _disposed) return;
     await _store.writeMeta(_folderKey, picked);
-    _revision.value++;
+    _notifyRevision();
   }
 
   Future<void> useAppFolder() async {
     await _store.deleteMeta(_folderKey);
-    _revision.value++;
+    _notifyRevision();
   }
 
   Future<List<LocalBackup>> list() async => _list((await _destination)?['uri'] as String?);
@@ -101,17 +106,17 @@ class LocalBackups {
 
   Future<LocalBackup> backupNow(DateTime now) async {
     final tree = (await _destination)?['uri'] as String?;
-    return (await _enqueue(tree, now))!;
+    return await _enqueue(tree, now) ?? (throw StateError('Local backups are closed.'));
   }
 
   Future<LocalBackup?> backupIfDue(BackupSchedule schedule, DateTime now) async {
     final interval = schedule.interval;
-    if (interval == null) return null;
+    if (interval == null || _disposed) return null;
     return _enqueue((await _destination)?['uri'] as String?, now, interval: interval);
   }
 
   Future<LocalBackup?> _enqueue(String? tree, DateTime now, {Duration? interval}) async {
-    while (_pending != null) {
+    while (!_disposed && _pending != null) {
       if (_activeTree == tree) {
         final saved = await _pending;
         if (saved != null || interval != null) return saved;
@@ -124,6 +129,7 @@ class LocalBackups {
         }
       }
     }
+    if (_disposed) return null;
     _activeTree = tree;
     return _pending = _write(tree, now, interval: interval).whenComplete(() => _pending = null);
   }
@@ -176,7 +182,7 @@ class LocalBackups {
         }
       }
       automaticError = null;
-      _revision.value++;
+      _notifyRevision();
       return saved;
     } finally {
       try {
@@ -193,23 +199,27 @@ class LocalBackups {
 
   Future<int> restore(LocalBackup backup) async => restoreBackup(_store, await read(backup));
 
+  void _notifyRevision() {
+    if (!_disposed) _revision.value++;
+  }
+
   void _setAutomaticError(String? message) {
-    if (automaticError == message) return;
+    if (_disposed || automaticError == message) return;
     automaticError = message;
-    _revision.value++;
+    _notifyRevision();
   }
 
   /// Checks on resume and periodically during use. An enabled schedule does
   /// not need a separate process to open the live database.
   void startAutomatic() {
-    if (_started) return;
-    _started = true;
+    if (_disposed || _lifecycle != null) return;
 
-    Timer? timer;
     var schedule = BackupSchedule.off;
     Future<void> check() async {
       final state = WidgetsBinding.instance.lifecycleState;
-      if (schedule == BackupSchedule.off || (state != null && state != AppLifecycleState.resumed)) {
+      if (_disposed ||
+          schedule == BackupSchedule.off ||
+          (state != null && state != AppLifecycleState.resumed)) {
         return;
       }
       try {
@@ -224,17 +234,31 @@ class LocalBackups {
     }
 
     void checkWhenIdle() {
-      unawaited(SchedulerBinding.instance.scheduleTask(check, Priority.idle));
+      if (!_disposed) unawaited(SchedulerBinding.instance.scheduleTask(check, Priority.idle));
     }
 
-    AppLifecycleListener(onResume: checkWhenIdle);
-    _store.watchBackupSchedule().distinct().listen((value) {
+    _lifecycle = AppLifecycleListener(onResume: checkWhenIdle);
+    _scheduleSubscription = _store.watchBackupSchedule().distinct().listen((value) {
       schedule = value;
-      timer?.cancel();
+      _timer?.cancel();
       if (value != BackupSchedule.off) {
         checkWhenIdle();
-        timer = Timer.periodic(const Duration(minutes: 15), (_) => checkWhenIdle());
+        _timer = Timer.periodic(const Duration(minutes: 15), (_) => checkWhenIdle());
       }
     });
+  }
+
+  Future<void> _dispose() async {
+    _disposed = true;
+    _timer?.cancel();
+    _lifecycle?.dispose();
+    _revision.dispose();
+    await _scheduleSubscription?.cancel();
+    try {
+      // A write already in progress can finish before the store closes the DB.
+      await _pending;
+    } catch (_) {
+      // The original caller receives the write failure.
+    }
   }
 }
