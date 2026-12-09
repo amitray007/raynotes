@@ -278,7 +278,9 @@ class EditorState {
   UnmodifiableMapView<String, dynamic> get toggledStyle =>
       UnmodifiableMapView<String, dynamic>(_toggledStyle);
   final _toggledStyle = Attributes();
-  late final toggledStyleNotifier = ValueNotifier<Attributes>(toggledStyle);
+  ValueNotifier<Attributes>? _toggledStyleNotifier;
+  ValueNotifier<Attributes> get toggledStyleNotifier =>
+      _toggledStyleNotifier ??= ValueNotifier<Attributes>(toggledStyle);
 
   void updateToggledStyle(String key, dynamic value) {
     _toggledStyle[key] = value;
@@ -432,6 +434,8 @@ class EditorState {
     onDispose.dispose();
     document.dispose();
     selectionNotifier.dispose();
+    editableNotifier.dispose();
+    _toggledStyleNotifier?.dispose();
     _subscription?.cancel();
     _onScrollViewScrolledListeners.clear();
   }
@@ -470,7 +474,7 @@ class EditorState {
 
     if (isRemote) {
       _selectionUpdateReason = SelectionUpdateReason.remote;
-      selection = _applyTransactionFromRemote(transaction);
+      selection = document.deferNodeDisposal(() => _applyTransactionFromRemote(transaction));
     } else {
       // broadcast to other users here, before applying the transaction
       if (!_observer.isClosed) {
@@ -481,7 +485,7 @@ class EditorState {
         _asyncObserver.add((TransactionTime.before, transaction, options));
       }
 
-      _applyTransactionInLocal(transaction);
+      document.deferNodeDisposal(() => _applyTransactionInLocal(transaction));
 
       // broadcast to other users here, after applying the transaction
       if (!_observer.isClosed) {
@@ -734,7 +738,8 @@ class EditorState {
   }
 
   void _applyTransactionInLocal(Transaction transaction) {
-    for (final op in transaction.operations) {
+    for (final entry in transaction.operations.asMap().entries) {
+      final op = entry.value;
       AppFlowyEditorLog.editor.debug('apply op (local): ${op.toJson()}');
 
       if (op is InsertOperation) {
@@ -747,7 +752,11 @@ class EditorState {
       } else if (op is UpdateNodeTypeOperation) {
         _applyUpdateNodeTypeOperation(op);
       } else if (op is DeleteOperation) {
-        document.delete(op.path, op.nodes.length);
+        final removed = document.removeNodes(op.path, op.nodes.length);
+        // History needs the original payload if the path no longer resolves in full.
+        if (removed.length == op.nodes.length) {
+          transaction.operations[entry.key] = DeleteOperation(op.path, removed);
+        }
       } else if (op is UpdateTextOperation) {
         document.updateText(op.path, op.delta);
       }

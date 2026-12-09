@@ -1,0 +1,12 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    unintended_html_in_doc_comment: ignore
+
+linter:
+  rules:
+    library_private_types_in_public_api: false
+    prefer_initializing_formals: false
+    unnecessary_library_name: false
+    use_super_parameters: false

@@ -100,16 +100,15 @@ class FindController extends ChangeNotifier {
 
   /// Searches again, for text that changed under the bar.
   void refresh() {
-    if (query.isEmpty || _replacing) return;
+    if (_closed || query.isEmpty || _replacing) return;
     _refreshTimer?.cancel();
     _refreshTimer = Timer(const Duration(milliseconds: 120), _flushRefresh);
   }
 
   void _flushRefresh() {
-    if (_refreshTimer == null) return;
-    _refreshTimer?.cancel();
-    _refreshTimer = null;
-    _search(keepCurrent: true);
+    if (_refreshTimer != null || !_matchesByNode.keys.every(editor.document.isNodeAttached)) {
+      _search(keepCurrent: true);
+    }
   }
 
   void step(int delta) {
@@ -117,8 +116,9 @@ class FindController extends ChangeNotifier {
     if (matches.isEmpty) return;
     final previous = matches[current].node;
     current = (current + delta) % matches.length;
-    previous.notify();
-    if (!identical(previous, matches[current].node)) matches[current].node.notify();
+    final next = matches[current].node;
+    _notifyMatchNode(previous);
+    if (!identical(previous, next)) _notifyMatchNode(next);
     notifyListeners();
     _reveal();
   }
@@ -172,7 +172,9 @@ class FindController extends ChangeNotifier {
     _refreshTimer?.cancel();
     _refreshTimer = null;
     final old = matches;
-    matches = findMatches(editor.document, query, matchCase: matchCase, wholeWords: wholeWords);
+    matches = editor.isDisposed
+        ? const []
+        : findMatches(editor.document, query, matchCase: matchCase, wholeWords: wholeWords);
     current = keepCurrent && current < matches.length ? current : 0;
     if (next != null) {
       final index = matches.indexWhere(
@@ -194,8 +196,12 @@ class FindController extends ChangeNotifier {
   /// Blocks draw their text only when they change, so each one is nudged.
   void _redraw(List<FindMatch> hits) {
     for (final node in hits.map((m) => m.node).toSet()) {
-      node.notify();
+      _notifyMatchNode(node);
     }
+  }
+
+  void _notifyMatchNode(Node node) {
+    if (editor.document.isNodeAttached(node)) node.notify();
   }
 
   void _reveal() {

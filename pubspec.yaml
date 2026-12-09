@@ -17,7 +17,8 @@ dependencies:
   cryptography_flutter: ^2.3.4
   appflowy_editor:
     path: third_party/appflowy_editor
-  flutter_slidable: ^5.2.0
+  flutter_slidable:
+    path: third_party/flutter_slidable
   html: ^0.15.7
   http: ^1.6.0
   idb_shim: 2.11.4
