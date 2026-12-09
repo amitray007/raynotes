@@ -692,13 +692,19 @@ void main() {
     };
     final blobs = await FileBlobStore.open(await scratch());
     final local = await device('retry-device', blobs: blobs);
+    final available = <String>[];
+    final subscription = local.sync.availableBlobs.listen(available.add);
+    addTearDown(subscription.cancel);
+    final firstArrival = local.sync.availableBlobs.first;
     await local.sync.syncNow();
+    expect(await firstArrival, id);
     await local.store
         .watchMeta<List>('sync.blobDownloads.https://sync.test')
         .firstWhere((queue) => queue == null);
     expect(await blobs.list(), ['rnblob:$id']);
     expect(await blobs.get('rnblob:$id'), bytes);
     expect(server.blobCalls.where((call) => call == 'download $id'), hasLength(2));
+    expect(available, [id]);
   });
 
   test('on-demand readers share one download and use the stored copy afterward', () async {

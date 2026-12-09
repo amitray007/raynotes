@@ -78,6 +78,9 @@ class SyncEngine {
   Timer? _editTimer;
   Future<void>? _running;
 
+  final _availableBlobs = StreamController<String>.broadcast();
+  Stream<String> get availableBlobs => _availableBlobs.stream;
+
   BlobDownloads? _downloads;
   bool _disposed = false;
 
@@ -101,6 +104,9 @@ class SyncEngine {
       backendFactory(config),
       config.endpoint,
       config.token,
+      onAvailable: (id) {
+        if (!_disposed) _availableBlobs.add(id);
+      },
     );
   }
 
@@ -155,6 +161,7 @@ class SyncEngine {
   void dispose() {
     _disposed = true;
     _downloads?.dispose();
+    unawaited(_availableBlobs.close());
     _timer?.cancel();
     _editTimer?.cancel();
   }

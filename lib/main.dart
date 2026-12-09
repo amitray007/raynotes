@@ -33,6 +33,7 @@ Future<void> main() async {
   final binaries = BinaryResolver(
     store: blobs.future,
     fetchBlob: (id) async => await _sync?.fetchBlob(id),
+    availableBlobs: () => _sync?.availableBlobs,
   );
   if (benchEnabled) {
     await runBench(

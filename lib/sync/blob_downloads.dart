@@ -18,13 +18,21 @@ Set<String> recordBlobIds(SyncRecord record) {
 
 /// Owns the durable download queue and shares in-flight fetches with the resolver.
 class BlobDownloads {
-  BlobDownloads(this._store, this._blobs, this.backend, this.endpoint, this.token);
+  BlobDownloads(
+    this._store,
+    this._blobs,
+    this.backend,
+    this.endpoint,
+    this.token, {
+    required this._onAvailable,
+  });
 
   final NotesStore _store;
   final Future<BlobStore?>? _blobs;
   final SyncBackend backend;
   final String endpoint;
   final String token;
+  final void Function(String id) _onAvailable;
 
   final _fetches = <String, Future<Uint8List?>>{};
   Future<String?>? _checking;
@@ -81,6 +89,7 @@ class BlobDownloads {
       throw const SyncException('A downloaded file did not match its blob ID.');
     }
     await blobs.put(bytes);
+    _onAvailable(id);
     return bytes;
   }
 

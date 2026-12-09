@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:appflowy_editor/appflowy_editor.dart' show ReloadableImage;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Material;
 import 'package:flutter_slidable/flutter_slidable.dart';
@@ -391,20 +392,24 @@ class _Thumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final decodeSize = (_size * MediaQuery.devicePixelRatioOf(context)).round();
+    final source = DataUrlImage(photo, binaries: AppScope.binariesOf(context));
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image(
-        image: ResizeImage(
-          DataUrlImage(photo, binaries: AppScope.binariesOf(context)),
-          width: decodeSize,
-          height: decodeSize,
-          policy: ResizeImagePolicy.fit,
+      child: ReloadableImage.wrap(
+        Image(
+          image: ResizeImage(
+            source,
+            width: decodeSize,
+            height: decodeSize,
+            policy: ResizeImagePolicy.fit,
+          ),
+          width: _size,
+          height: _size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const SizedBox.square(dimension: _size),
+          gaplessPlayback: true,
         ),
-        width: _size,
-        height: _size,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const SizedBox.square(dimension: _size),
-        gaplessPlayback: true,
+        source,
       ),
     );
   }

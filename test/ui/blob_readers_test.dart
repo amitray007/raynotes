@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/app.dart';
 import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/blob_store.dart';
 import 'package:raynotes/data/blobs/blob_store_io.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
@@ -49,6 +51,49 @@ void main() {
     await _expectPainted(tester, find.byType(NoteCoverImage));
     await _expectPainted(tester, find.byType(PagePhotoImage));
     await _expectPainted(tester, find.byType(ImageBlockComponentWidget));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mounted cover and editor photos retry when their blob arrives', (tester) async {
+    final arrivals = StreamController<String>.broadcast();
+    addTearDown(arrivals.close);
+    final bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4qDLzPwAGZgKuUz/3MQAAAABJRU5ErkJggg==',
+    );
+    final id = (await tester.runAsync(() => blobIdFor(bytes)))!;
+    late FileBlobStore store;
+    await _launch(tester, (blobs) async {
+      store = blobs;
+      return {
+        'document': {
+          'type': 'page',
+          'data': {pageCoverAttribute: 'rnblob:$id'},
+          'children': [
+            paragraphNode(text: 'Pending photo').toJson(),
+            imageNode(url: 'rnblob:$id', width: 100, height: 100).toJson(),
+          ],
+        },
+      };
+    }, availableBlobs: arrivals.stream);
+
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, find.text('Pending photo'));
+    final error = find.text(AppFlowyEditorL10n.current.imageLoadFailed);
+    await _pumpUntil(tester, () => error.evaluate().isNotEmpty);
+    expect(error, findsOneWidget);
+    final cover = find.byType(NoteCoverImage);
+    expect(_paintedInside(cover), findsNothing);
+
+    await tester.runAsync(() => store.put(bytes));
+    arrivals.add('another-blob');
+    await tester.pumpAndSettle();
+    expect(error, findsOneWidget);
+    expect(_paintedInside(cover), findsNothing);
+
+    arrivals.add(id);
+    await _expectPainted(tester, cover);
+    await _expectPainted(tester, find.byType(ImageBlockComponentWidget));
+    expect(error, findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -109,8 +154,9 @@ void main() {
 
 Future<Directory> _launch(
   WidgetTester tester,
-  Future<Map<String, Object?>> Function(FileBlobStore blobs) document,
-) async {
+  Future<Map<String, Object?>> Function(FileBlobStore blobs) document, {
+  Stream<String>? availableBlobs,
+}) async {
   final (directory, store, blobs) = (await tester.runAsync(() async {
     final directory = await Directory.systemTemp.createTemp('raynotes-blob-ui-');
     addTearDown(() => directory.delete(recursive: true));
@@ -131,7 +177,7 @@ Future<Directory> _launch(
       store: store,
       sync: sync,
       locker: locker,
-      binaries: BinaryResolver(store: Future.value(blobs)),
+      binaries: BinaryResolver(store: Future.value(blobs), availableBlobs: () => availableBlobs),
     ),
   );
   await tester.pumpAndSettle();
@@ -144,13 +190,15 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 Future<void> _expectPainted(WidgetTester tester, Finder parent) async {
-  final decoded = find.descendant(
-    of: parent,
-    matching: find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null),
-  );
+  final decoded = _paintedInside(parent);
   await _pumpUntil(tester, () => decoded.evaluate().isNotEmpty);
   expect(decoded, findsOneWidget);
 }
+
+Finder _paintedInside(Finder parent) => find.descendant(
+  of: parent,
+  matching: find.byWidgetPredicate((widget) => widget is RawImage && widget.image != null),
+);
 
 Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
   // File reads and image decoding finish outside the widget test clock.

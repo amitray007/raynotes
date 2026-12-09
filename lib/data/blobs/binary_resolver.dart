@@ -9,14 +9,15 @@ const blobWritesEnabled = bool.fromEnvironment('RAYNOTES_BLOB_WRITES', defaultVa
 typedef BinaryWriter = Future<String> Function(Uint8List bytes);
 
 class BinaryResolver {
-  const BinaryResolver({this.store, this.fetchBlob});
+  const BinaryResolver({this.store, this.fetchBlob, this.availableBlobs});
 
   final Future<BlobStore?>? store;
   final Future<Uint8List?> Function(String id)? fetchBlob;
+  final Stream<String>? Function()? availableBlobs;
 
   Future<String> storeBinary(Uint8List bytes, {bool inline = false}) async {
-    if (blobWritesEnabled && !inline) {
     checkBlobSize(bytes.length);
+    if (blobWritesEnabled && !inline) {
       try {
         final blobs = await store;
         if (blobs != null) return await blobs.put(bytes);

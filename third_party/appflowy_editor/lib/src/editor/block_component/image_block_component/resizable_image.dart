@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -126,7 +127,7 @@ class _ResizableImageState extends State<ResizableImage> {
 
     return Stack(
       children: [
-        child,
+        ReloadableImage.wrap(child, _image),
         if (widget.editable) ...[
           _buildEdgeGesture(
             context,
@@ -245,4 +246,63 @@ class _ResizableImageState extends State<ResizableImage> {
       ),
     );
   }
+}
+
+typedef ImageReloads = ({Stream<String> events, String id});
+
+/// Signals when image bytes for this source are ready to read again.
+abstract interface class ImageAvailability {
+  ImageReloads? get reloads;
+}
+
+class ReloadableImage extends StatefulWidget {
+  const ReloadableImage._(this.image, this.reloads);
+
+  static Widget wrap(Image image, ImageProvider source) => switch (source) {
+        ImageAvailability(reloads: final reloads?) =>
+          ReloadableImage._(image, reloads),
+        _ => image,
+      };
+
+  final Image image;
+  final ImageReloads reloads;
+
+  @override
+  State<ReloadableImage> createState() => _ReloadableImageState();
+}
+
+class _ReloadableImageState extends State<ReloadableImage> {
+  StreamSubscription<String>? _subscription;
+  int _revision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(ReloadableImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reloads != widget.reloads) _listen();
+  }
+
+  void _listen() {
+    unawaited(_subscription?.cancel());
+    final reloads = widget.reloads;
+    _subscription = reloads.events.where((id) => id == reloads.id).listen((_) async {
+      await widget.image.image.evict();
+      if (mounted && widget.reloads == reloads) setState(() => _revision++);
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_subscription?.cancel());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      KeyedSubtree(key: ValueKey(_revision), child: widget.image);
 }

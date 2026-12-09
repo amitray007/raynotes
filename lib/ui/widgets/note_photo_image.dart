@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:appflowy_editor/appflowy_editor.dart'
+    show ImageAvailability, ImageReloads, ReloadableImage;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/foundation.dart';
@@ -24,11 +26,19 @@ Color pageBackgroundColor(BuildContext context, PageBackground background) {
 
 /// Loads note photos on a cache miss, including photos stored by content hash.
 @immutable
-class DataUrlImage extends ImageProvider<DataUrlImageKey> {
+class DataUrlImage extends ImageProvider<DataUrlImageKey> implements ImageAvailability {
   const DataUrlImage(this.dataUrl, {this.binaries = const BinaryResolver()});
 
   final String dataUrl;
   final BinaryResolver binaries;
+
+  @override
+  ImageReloads? get reloads {
+    final id = BinaryRef.idOf(dataUrl);
+    if (id == null) return null;
+    final events = binaries.availableBlobs?.call();
+    return events == null ? null : (events: events, id: id);
+  }
 
   @override
   Future<DataUrlImageKey> obtainKey(ImageConfiguration configuration) =>
@@ -95,16 +105,20 @@ class NotePhotoImage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final ratio = MediaQuery.devicePixelRatioOf(context);
-        return Image(
-          image: ResizeImage(
-            DataUrlImage(photo, binaries: AppScope.binariesOf(context)),
-            width: (constraints.maxWidth * ratio).ceil().clamp(1, 1600),
-            height: (constraints.maxHeight * ratio).ceil().clamp(1, 1600),
-            policy: ResizeImagePolicy.fit,
+        final source = DataUrlImage(photo, binaries: AppScope.binariesOf(context));
+        return ReloadableImage.wrap(
+          Image(
+            image: ResizeImage(
+              source,
+              width: (constraints.maxWidth * ratio).ceil().clamp(1, 1600),
+              height: (constraints.maxHeight * ratio).ceil().clamp(1, 1600),
+              policy: ResizeImagePolicy.fit,
+            ),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => fallback,
           ),
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => fallback,
+          source,
         );
       },
     );
