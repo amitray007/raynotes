@@ -73,7 +73,9 @@ Future<void> trashNote(BuildContext context, Note note) async {
 }
 
 Future<void> copyNoteAsMarkdown(BuildContext context, Note note) async {
-  await Clipboard.setData(ClipboardData(text: noteToMarkdown(note.document)));
+  final markdown = await noteToMarkdown(note.document, binaries: AppScope.binariesOf(context));
+  if (!context.mounted) return;
+  await Clipboard.setData(ClipboardData(text: markdown));
   if (context.mounted) showToast(context, context.l10n.copiedAsMarkdown);
 }
 

@@ -12,7 +12,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('a note becomes a PDF', () async {
-    final document = markdownToNote('''# Trip plan
+    final document = await markdownToNote('''# Trip plan
 Some **bold**, _italic_ and `code` with a [link](https://x.org).
 - [ ] Passport
 - [x] Charger
@@ -28,7 +28,7 @@ Some **bold**, _italic_ and `code` with a [link](https://x.org).
   });
 
   test('an empty note still makes a PDF', () async {
-    final bytes = await noteToPdf(markdownToNote(''));
+    final bytes = await noteToPdf(await markdownToNote(''));
     expect(ascii.decode(bytes.sublist(0, 4)), '%PDF');
   });
 

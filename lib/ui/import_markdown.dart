@@ -40,7 +40,7 @@ Future<void> importMarkdownFiles(BuildContext context, {String? folderId}) async
     final text = utf8.decode(file.bytes!, allowMalformed: true);
     await scope.store.createNote(
       folderId: folderId ?? defaultFolderId,
-      document: markdown.markdownToNote(text),
+      document: await markdown.markdownToNote(text, binaries: scope.binaries),
     );
   }
   scope.sync.noteLocalChange();
