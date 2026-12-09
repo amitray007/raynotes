@@ -2,6 +2,18 @@
 
 See the [sync setup](../README.md#sync) for deployment and app configuration.
 
+## Sync protocol 4
+
+Use `X-Raynotes-Protocol: 4` for push, pull, and password rotation. Older clients get
+`426` with an update message. `/health` and `/v1/health` both report protocol 4.
+
+Use the sync bearer token on all blob requests. Send up to 500 lowercase SHA-256 IDs
+to `POST /v4/blobs/missing` as `{"ids":[...]}`. Upload each missing blob with
+`PUT /v4/blobs/<id>` (up to 25,000,000 bytes, success `204`). The Worker verifies
+the SHA-256 before R2 can publish the object. It streams uploads with a known length
+and buffers up to the size limit when the length is unknown. Download with
+`GET /v4/blobs/<id>`. The response includes an ETag and private, immutable caching.
+
 ## Remove old locked-note bodies from R2
 
 Switch all traffic to this Worker version and let requests from the previous version finish.
