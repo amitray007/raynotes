@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import '../l10n/strings.dart';
 import '../app.dart';
 import '../data/backup.dart';
+import '../data/blobs/binary_resolver.dart';
 import '../data/store.dart';
 import '../theme/tokens.dart';
 import 'note_actions.dart' show openNote, showToast;
@@ -37,6 +38,7 @@ class StorageScreen extends StatefulWidget {
 class _StorageScreenState extends State<StorageScreen> {
   StorageUsage? _usage;
   NotesStore? _store;
+  late BinaryResolver _binaries;
   var _sort = _StorageSort.size;
   List<NoteStorage> _ordered = const [];
   var _selecting = false;
@@ -46,15 +48,18 @@ class _StorageScreenState extends State<StorageScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final store = AppScope.of(context).store;
-    if (_store == store) return;
-    _store = store;
+    final scope = AppScope.of(context);
+    if (_store == scope.store && _binaries == scope.binaries) return;
+    _store = scope.store;
+    _binaries = scope.binaries;
     _measure();
   }
 
   Future<void> _measure() async {
-    final usage = await measureStorage(_store!);
-    if (!mounted) return;
+    final store = _store!;
+    final binaries = _binaries;
+    final usage = await measureStorage(store, binaries: binaries);
+    if (!mounted || store != _store || binaries != _binaries) return;
     setState(() {
       _usage = usage;
       _reorder();

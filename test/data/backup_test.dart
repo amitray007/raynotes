@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/backup.dart';
+import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/blob_store_io.dart';
 import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
@@ -572,6 +575,41 @@ void main() {
       () => restoreBackup(store, '{"format":"raynotes-backup","version":1,"folders":1}'),
       throwsFormatException,
     );
+  });
+
+  test('storage counts locally stored blobs once and includes each note’s media', () async {
+    final support = await Directory.systemTemp.createTemp('raynotes-storage-');
+    addTearDown(() => support.delete(recursive: true));
+    final blobs = await FileBlobStore.open(support);
+    final photo = await blobs.put(Uint8List.fromList([1, 2, 3]));
+    final background = await blobs.put(Uint8List.fromList([4, 5]));
+    final attachment = await blobs.put(Uint8List.fromList([6, 7, 8, 9]));
+    await blobs.put(Uint8List.fromList([10])); // No note references this blob.
+    final missing = 'rnblob:${'0' * 64}';
+
+    final doc = photoDocument(photo);
+    final root = doc['document'] as Map;
+    root['data'] = {
+      pageCoverAttribute: photo,
+      pagePhotoAttribute: {'source': background, 'blurred': missing},
+    };
+    (root['children'] as List).add({
+      'type': attachmentBlockType,
+      'data': {'name': 'attachment.txt', 'size': 4, 'bytes': attachment},
+    });
+
+    final store = await open('blob-storage.db', clock);
+    final first = await store.createNote(document: doc);
+    final second = await store.createNote(document: photoDocument(photo));
+    final inlineOnly = await measureStorage(store);
+    final usage = await measureStorage(store, binaries: BinaryResolver(store: Future.value(blobs)));
+    expect(usage.photos, 3);
+    expect(usage.photoBytes, 5);
+    expect(usage.noteBytes, inlineOnly.noteBytes + 5);
+    int sizeFor(StorageUsage usage, String id) =>
+        usage.noteSizes.singleWhere((n) => n.id == id).bytes;
+    expect(sizeFor(usage, first.id), sizeFor(inlineOnly, first.id) + 9);
+    expect(sizeFor(usage, second.id), sizeFor(inlineOnly, second.id) + 3);
   });
 
   test('storage counts notes, photos, folders and deleted notes', () async {

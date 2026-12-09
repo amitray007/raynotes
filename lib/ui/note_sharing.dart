@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../l10n/strings.dart';
 import '../app.dart';
+import '../data/blobs/binary_resolver.dart';
 import '../data/models.dart';
 import '../data/note_content.dart';
 import 'editor/markdown.dart';
@@ -65,7 +66,12 @@ Future<bool> exportNotes(BuildContext context, List<Note> notes) async {
     return false;
   }
 
-  final file = await buildNotesExport(current, format, strings: context.l10n);
+  final file = await buildNotesExport(
+    current,
+    format,
+    strings: context.l10n,
+    binaries: AppScope.binariesOf(context),
+  );
   if (!context.mounted) return false;
   return _shareFile(context.l10n, file.name, file.mimeType, file.bytes);
 }
@@ -75,6 +81,7 @@ Future<({String name, String mimeType, Uint8List bytes})> buildNotesExport(
   List<Note> notes,
   ShareFormat format, {
   AppLocalizations? strings,
+  BinaryResolver binaries = const BinaryResolver(),
 }) async {
   if (notes.isEmpty || notes.any((note) => note.locked)) {
     throw ArgumentError('Export requires at least one readable note');
@@ -92,15 +99,15 @@ Future<({String name, String mimeType, Uint8List bytes})> buildNotesExport(
       documents.map((doc) => readNoteText(doc).plainText).join('\n\n'),
     ),
     ShareFormat.markdown => utf8.encode(documents.map(noteToMarkdown).join('\n\n---\n\n')),
-    ShareFormat.pdf => await _pdfBytes(_combineDocuments(documents)),
+    ShareFormat.pdf => await _pdfBytes(_combineDocuments(documents), binaries),
   };
   return (name: '$name.$extension', mimeType: mimeType, bytes: bytes);
 }
 
 /// Loads the PDF exporter on first use; on web it is a separate download.
-Future<Uint8List> _pdfBytes(Map<String, Object?> document) async {
+Future<Uint8List> _pdfBytes(Map<String, Object?> document, BinaryResolver binaries) async {
   await pdf.loadLibrary();
-  return pdf.noteToPdf(document);
+  return pdf.noteToPdf(document, binaries: binaries);
 }
 
 Map<String, Object?> _combineDocuments(Iterable<Map<String, Object?>> documents) => {
@@ -147,8 +154,7 @@ Future<void> _sharePdf(BuildContext context, Note note) async {
   final l10n = context.l10n;
   final name = '${fileNameFor(note.title, l10n)}.pdf';
   try {
-    await pdf.loadLibrary();
-    final bytes = await pdf.noteToPdf(note.document);
+    final bytes = await _pdfBytes(note.document, AppScope.binariesOf(context));
     await _shareFile(l10n, name, 'application/pdf', bytes, subject: note.title);
   } catch (_) {
     if (context.mounted) {

@@ -1,9 +1,11 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+
+import '../../data/blobs/binary_resolver.dart';
+import '../../data/note_content.dart';
 
 /// The fonts of a note PDF. Inter is the app's own font; Monostyled and code
 /// use the PDF standard Courier.
@@ -37,9 +39,22 @@ Future<PdfFonts> loadPdfFonts() async {
 
 /// A clean A4 PDF of the note document JSON: headings, text, lists,
 /// checklists, quotes, tables, Monostyled lines and photos.
-Future<Uint8List> noteToPdf(Map<String, Object?> document, {PdfFonts? fonts}) async {
-  final writer = _PdfWriter(fonts ?? await loadPdfFonts());
+Future<Uint8List> noteToPdf(
+  Map<String, Object?> document, {
+  PdfFonts? fonts,
+  BinaryResolver binaries = const BinaryResolver(),
+}) async {
   final root = document['document'];
+  final images = <String, pw.MemoryImage>{};
+  for (final value in notePhotos(root).toSet()) {
+    try {
+      final bytes = await binaries.loadBinary(value);
+      if (bytes != null) images[value] = pw.MemoryImage(bytes);
+    } catch (_) {
+      // A missing or damaged photo does not prevent exporting the note.
+    }
+  }
+  final writer = _PdfWriter(fonts ?? await loadPdfFonts(), images);
   final blocks = root is Map ? _childrenOf(root) : const <Map>[];
   final pdf = pw.Document()
     ..addPage(
@@ -65,9 +80,10 @@ List<Map> _childrenOf(Map node) => [
 Map _dataOf(Map node) => node['data'] is Map ? node['data'] as Map : const {};
 
 class _PdfWriter {
-  _PdfWriter(this.fonts);
+  _PdfWriter(this.fonts, this.images);
 
   final PdfFonts fonts;
+  final Map<String, pw.MemoryImage> images;
 
   pw.TextStyle get _base =>
       pw.TextStyle(font: fonts.regular, fontSize: _bodySize, lineSpacing: 3, color: _ink);
@@ -166,20 +182,15 @@ class _PdfWriter {
   );
 
   pw.Widget _photo(Map node) {
-    final url = _dataOf(node)['url'];
-    if (url is! String) return pw.SizedBox();
-    try {
-      final image = pw.MemoryImage(base64Decode(url.substring(url.indexOf(',') + 1)));
-      return pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 6),
-        child: pw.ConstrainedBox(
-          constraints: const pw.BoxConstraints(maxHeight: 320),
-          child: pw.Image(image, fit: pw.BoxFit.contain),
-        ),
-      );
-    } catch (_) {
-      return pw.SizedBox();
-    }
+    final image = images[_dataOf(node)['url']];
+    if (image == null) return pw.SizedBox();
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 6),
+      child: pw.ConstrainedBox(
+        constraints: const pw.BoxConstraints(maxHeight: 320),
+        child: pw.Image(image, fit: pw.BoxFit.contain),
+      ),
+    );
   }
 
   pw.Widget _table(Map node) {
