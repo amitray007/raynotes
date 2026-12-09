@@ -16,6 +16,7 @@ import 'note_actions.dart';
 import 'widgets/chrome_bar.dart';
 import 'widgets/glass.dart';
 import 'widgets/note_row.dart';
+import 'widgets/route_shown.dart';
 
 Future<void> openSearch(BuildContext context) async {
   final navigator = Navigator.of(context);
@@ -238,7 +239,7 @@ class _SearchResults extends StatefulWidget {
   State<_SearchResults> createState() => _SearchResultsState();
 }
 
-class _SearchResultsState extends State<_SearchResults> {
+class _SearchResultsState extends State<_SearchResults> with RouteShownState<_SearchResults> {
   static const _rowCacheLimit = 32;
   NotesStore? _store;
   late Stream<List<Note>> _notes;
@@ -259,7 +260,7 @@ class _SearchResultsState extends State<_SearchResults> {
     _index.clear();
     _rows.clear();
     _folderNames = store.watchFolders().map((folders) => {for (final f in folders) f.id: f.name});
-    _notes = store.watchNotes().map((notes) {
+    _notes = whileShown(store.watchNotes).map((notes) {
       final currentIds = notes.map((note) => note.id).toSet();
       _index.removeWhere((id, _) => !currentIds.contains(id));
       _rows.removeWhere((id, _) => !currentIds.contains(id));
