@@ -9,7 +9,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
@@ -315,13 +314,7 @@ class AttachmentTile extends StatelessWidget {
       } else if (kIsWeb) {
         await FilePicker.platform.saveFile(fileName: name, bytes: bytes);
       } else {
-        final directory = await (await getTemporaryDirectory()).createTemp('attachment-');
-        final file = await File('${directory.path}/$name').writeAsBytes(bytes);
-        final result = await OpenFilex.open(file.path);
-        if (result.type != ResultType.done) {
-          await directory.delete(recursive: true);
-          if (context.mounted) showToast(context, context.l10n.noAppCanOpenThisFile);
-        }
+        showToast(context, context.l10n.noAppCanOpenThisFile);
       }
     } catch (_) {
       if (context.mounted) showToast(context, context.l10n.couldntOpenAttachment);
