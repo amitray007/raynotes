@@ -120,6 +120,7 @@ enum TransactionTime {
 class EditorState {
   EditorState({
     required this.document,
+    this.encodeImageBytes,
     this.minHistoryItemDuration = const Duration(milliseconds: 50),
     int? maxHistoryItemSize,
   }) {
@@ -142,6 +143,8 @@ class EditorState {
         );
 
   final Document document;
+
+  final Future<String> Function(Uint8List bytes)? encodeImageBytes;
 
   // the minimum duration for saving the history item.
   final Duration minHistoryItemDuration;

@@ -17,6 +17,8 @@ import 'package:raynotes/data/sync_record.dart';
 import 'package:sembast/sembast_io.dart' show databaseFactoryIo;
 import 'package:sembast/sembast_memory.dart';
 
+import '../support/test_blobs.dart';
+
 Future<NotesStore> open(String name, int Function() now) async =>
     NotesStore.open(await newDatabaseFactoryMemory().openDatabase(name), now: now);
 
@@ -45,6 +47,73 @@ void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   var now = 1000;
   int clock() => now;
+
+  test('version 4 restores exactly the referenced blobs before publishing rows', () async {
+    final sourceBlobs = await openTestBlobs();
+    final sourceDb = await newDatabaseFactoryMemory().openDatabase('v4-source');
+    addTearDown(sourceDb.close);
+    final source = await NotesStore.open(
+      sourceDb,
+      binaries: BinaryResolver(store: Future.value(sourceBlobs)),
+    );
+    final bytes = Uint8List.fromList([3, 5, 8]);
+    final ref = await sourceBlobs.put(bytes);
+    final attachment = await sourceBlobs.put(Uint8List.fromList([0, 17, 255]));
+    await sourceBlobs.put(Uint8List.fromList([42]));
+    final document = photoDocument(ref);
+    final root = document['document'] as Map;
+    root['data'] = {
+      pageCoverAttribute: ref,
+      pagePhotoAttribute: {'source': ref, 'blurred': ref},
+    };
+    (root['children'] as List).add({
+      'type': attachmentBlockType,
+      'data': {'name': 'scan.pdf', 'size': 3, 'bytes': attachment},
+    });
+    final note = await source.createNote(document: document);
+    await source.trashNote(note.id);
+    final at = DateTime.utc(2026, 12, 9);
+    final text = await createBackup(source, now: at);
+    final json = jsonDecode(text) as Map;
+    expect(json['version'], 4);
+    expect(json['blobs'], {ref.substring(7): 'AwUI', attachment.substring(7): 'ABH/'});
+    expect((await backupSize(source)).bytes, closeTo(utf8.encode(text).length, 3));
+
+    final targetBlobs = await openTestBlobs();
+    final targetDb = await newDatabaseFactoryMemory().openDatabase('v4-target');
+    addTearDown(targetDb.close);
+    final target = await NotesStore.open(
+      targetDb,
+      binaries: BinaryResolver(store: Future.value(targetBlobs)),
+    );
+    final malformed = {
+      ...json,
+      'blobs': {...json['blobs'] as Map, ref.substring(7): 'AAA='},
+    };
+    await expectLater(restoreBackup(target, jsonEncode(malformed)), throwsFormatException);
+    expect(await target.note(note.id), isNull);
+    final missing = {...json, 'blobs': <String, String>{}};
+    await expectLater(restoreBackup(target, jsonEncode(missing)), throwsFormatException);
+    expect(await target.note(note.id), isNull);
+
+    expect(await restoreBackup(target, text), greaterThan(0));
+    expect((await target.note(note.id))!.document, document);
+    expect(await targetBlobs.get(ref), bytes);
+    expect(await targetBlobs.get(attachment), [0, 17, 255]);
+    await sourceBlobs.delete(ref);
+    await expectLater(createBackup(source, now: at), throwsFormatException);
+  });
+
+  test('a version 3 backup still restores an inline photo without a blob store', () async {
+    final source = await open('v3-source', clock);
+    final note = await source.createNote(document: photoDocument('AQID'));
+    final json = jsonDecode(await createBackup(source, now: DateTime.utc(2026, 12, 9))) as Map;
+    json['version'] = 3;
+    json.remove('blobs');
+    final target = await open('v3-target', clock);
+    expect(await restoreBackup(target, jsonEncode(json)), greaterThan(0));
+    expect(firstImage((await target.note(note.id))!.document), 'AQID');
+  });
 
   test('the file name carries the date', () {
     expect(backupFileName(DateTime(2026, 12, 7)), 'Raynotes Backup 2026-12-07.raynotes');

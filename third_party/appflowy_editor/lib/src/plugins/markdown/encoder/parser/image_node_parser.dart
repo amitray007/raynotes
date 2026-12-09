@@ -8,6 +8,8 @@ class ImageNodeParser extends NodeParser {
 
   @override
   String transform(Node node, DocumentMarkdownEncoder? encoder) {
-    return '![](${node.attributes[ImageBlockKeys.url]})';
+    final url = node.attributes[ImageBlockKeys.url];
+    final photo = url is String && url.isNotEmpty ? '![]($url)' : '[Photo]';
+    return node.next == null ? photo : '$photo\n';
   }
 }

@@ -160,8 +160,8 @@ class _AndroidEntriesState extends State<AndroidEntries> with WidgetsBindingObse
           await _channel.invokeMethod<void>('select', {'widget': entry['widget'], 'id': target});
         }
       case 'share':
-        final blocks = shareBlocks(entry);
-        if (blocks.isEmpty) return;
+        final blocks = await shareBlocks(entry, binaries: store.binaries);
+        if (blocks.isEmpty || !context.mounted) return;
         final choice = await _choose(context, context.l10n.saveToRaynotes, [
           ('new', context.l10n.newNote),
           ('add', context.l10n.addToNote),

@@ -124,6 +124,9 @@ class NoteAttachment {
   factory NoteAttachment.fromBytes(String name, List<int> bytes) =>
       NoteAttachment._(name, bytes.length, base64Encode(bytes));
 
+  static Future<NoteAttachment> write(String name, Uint8List bytes, BinaryWriter writer) async =>
+      NoteAttachment._(name, bytes.length, await writer(bytes));
+
   static NoteAttachment? fromAttributes(Map<dynamic, dynamic> attributes) {
     final name = attributes['name'];
     final size = attributes['size'];

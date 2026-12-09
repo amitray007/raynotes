@@ -1,12 +1,17 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 
+import '../../data/blobs/binary_resolver.dart';
+import '../../data/blobs/document_binaries.dart';
 import 'editor_commands.dart';
 
 /// Reads Markdown into a note document, the reverse of `noteToMarkdown`:
 /// headings, bulleted, dashed, numbered and checklist items, quotes, rules,
 /// photos, fenced code and a lone `code` line as Monostyled, and inline
 /// bold, italic, strikethrough, underline, code and links.
-Map<String, Object?> markdownToNote(String markdown) {
+Future<Map<String, Object?>> markdownToNote(
+  String markdown, {
+  BinaryResolver binaries = const BinaryResolver(),
+}) async {
   final blocks = _Blocks();
   var fence = false;
   for (final raw in markdown.replaceAll('\r\n', '\n').split('\n')) {
@@ -20,10 +25,10 @@ Map<String, Object?> markdownToNote(String markdown) {
       blocks.add(depth, _blockOf(text));
     }
   }
-  return Map<String, Object?>.from(
-    Document(root: pageNode(children: blocks.roots.isEmpty ? [paragraphNode()] : blocks.roots))
-        .toJson(),
+  final document = Document(
+    root: pageNode(children: blocks.roots.isEmpty ? [paragraphNode()] : blocks.roots),
   );
+  return extractNoteBlobs(Map<String, Object?>.from(document.toJson()), binaries);
 }
 
 /// Top-level blocks, with deeper ones attached to the nearest shallower block.

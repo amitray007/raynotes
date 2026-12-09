@@ -5,6 +5,7 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/widgets.dart';
 
+import 'blobs/document_binaries.dart';
 import 'models.dart';
 import 'note_content.dart';
 import 'store.dart';
@@ -248,7 +249,7 @@ class NoteLocker extends ChangeNotifier {
     if (password == null || expectedPassword == null) return null;
     final key = await _freshKey(password);
     final clear = document ?? expected.document;
-    final envelope = await seal(clear, key);
+    final envelope = await _sealDocument(store, clear, key);
     if (session != _session) return null;
     final note = await store.saveLocked(
       expected.id,
@@ -272,7 +273,7 @@ class NoteLocker extends ChangeNotifier {
       if (clear == null || session != _session) return null;
       document = clear;
     }
-    final sealed = await seal(document, await newKey());
+    final sealed = await _sealDocument(store, document, await newKey());
     if (session != _session) return null;
     return store.copyLockedForSync(source, sealed, readNoteText(document).title, state);
   }
@@ -285,7 +286,7 @@ class NoteLocker extends ChangeNotifier {
   ) async {
     if (key != null) {
       return store.quarantineDraft(base, {
-        ...await seal(document, key),
+        ...await _sealDocument(store, document, key),
         lockRevisionKey: ?base.lock?[lockRevisionKey],
       });
     }
@@ -294,14 +295,14 @@ class NoteLocker extends ChangeNotifier {
       final state = _verifiedPassword;
       if (password != null && state != null) {
         return store.quarantineDraft(base, {
-          ...await seal(document, await _freshKey(password)),
+          ...await _sealDocument(store, document, await _freshKey(password)),
           lockRevisionKey: ?passwordRevision(state),
         });
       }
     }
     // A remote lock can arrive before this device has ever seen its password.
     final bytes = (await store.deviceDraftKey(create: true))!;
-    final sealed = await seal(document, NoteKey(SecretKeyData(bytes), const [], 1));
+    final sealed = await _sealDocument(store, document, NoteKey(SecretKeyData(bytes), const [], 1));
     return store.quarantineDraft(base, {...sealed, 'kdf': 'device-key', deviceDraftLockKey: true});
   }
 
@@ -332,7 +333,7 @@ class NoteLocker extends ChangeNotifier {
     }
     final session = _session;
     if (expectedPassword != null) key = await newKey();
-    final envelope = await seal(document, key);
+    final envelope = await _sealDocument(store, document, key);
     if (session != _session) return null;
     final updated = await store.saveLocked(
       base.id,
@@ -401,7 +402,7 @@ class NoteLocker extends ChangeNotifier {
     NotePasswordState password,
   ) async {
     final session = _session;
-    final envelope = await seal(document, await newKey());
+    final envelope = await _sealDocument(store, document, await newKey());
     if (session != _session) return false;
     return store.restoreLockedRecovery(
       recovery,
@@ -479,7 +480,7 @@ class NoteLocker extends ChangeNotifier {
       }
       final document = (await open(lock, key))!;
       final title = readNoteText(document).title;
-      final envelope = await seal(document, await _freshKey(currentPassword));
+      final envelope = await _sealDocument(store, document, await _freshKey(currentPassword));
       return note.copyWith(
         lock: () => {...envelope, lockRevisionKey: revision},
         document: noteDocumentFromLines([title]),
@@ -534,7 +535,7 @@ class NoteLocker extends ChangeNotifier {
       final key = await _findKey(note.lock!, oldPassword, previous);
       final document = key == null ? null : await open(note.lock!, key);
       if (document == null) return PasswordChange.mixedPasswords;
-      envelopes[note.id] = await seal(document, await _freshKey(newPassword));
+      envelopes[note.id] = await _sealDocument(store, document, await _freshKey(newPassword));
     }
     previous[passwordRevision(snapshot.password) ?? _legacyRevision] = oldPassword;
     final state = await store.replaceLocks(
@@ -570,6 +571,12 @@ class NoteLocker extends ChangeNotifier {
     onLock?.call();
     notifyListeners();
   }
+
+  Future<Map<String, Object?>> _sealDocument(
+    NotesStore store,
+    Map<String, Object?> document,
+    NoteKey key,
+  ) async => seal(await inlineNoteBlobs(document, store.binaries), key);
 
   /// Encrypts [document] into an envelope for storage and sync.
   Future<Map<String, Object?>> seal(Map<String, Object?> document, NoteKey key) async {

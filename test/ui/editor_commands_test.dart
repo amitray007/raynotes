@@ -64,7 +64,7 @@ void main() {
     final withCode = editor.transaction
       ..insertNode([1], paragraphNode(text: 'let x = 1', attributes: {monostyledKey: true}));
     await editor.apply(withCode);
-    final markdown = noteToMarkdown(Map<String, Object?>.from(editor.document.toJson()));
+    final markdown = await noteToMarkdown(Map<String, Object?>.from(editor.document.toJson()));
     expect(markdown, contains('See [guide](https://x.org)'));
     expect(markdown, contains('`let x = 1`'));
   });
@@ -191,7 +191,7 @@ void main() {
       await applyListStyle(editor, ListStyle.dashed);
       editor.selection = Selection.collapsed(Position(path: [1], offset: 0));
       await applyListStyle(editor, ListStyle.bulleted);
-      final markdown = noteToMarkdown(Map<String, Object?>.from(editor.document.toJson()));
+      final markdown = await noteToMarkdown(Map<String, Object?>.from(editor.document.toJson()));
       expect(markdown.trim().split('\n'), ['- a', '* b']);
     });
   });
@@ -217,7 +217,10 @@ void main() {
       final editor = editorWith('Hello');
       editor.selection = Selection.single(path: [0], startOffset: 0, endOffset: 5);
       await applyTextColor(editor, pink);
-      expect(noteToMarkdown(Map<String, Object?>.from(editor.document.toJson())).trim(), 'Hello');
+      expect(
+        (await noteToMarkdown(Map<String, Object?>.from(editor.document.toJson()))).trim(),
+        'Hello',
+      );
     });
   });
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../data/blobs/binary_resolver.dart';
 import '../data/store.dart';
 import 'driver.dart';
 import 'fixture.dart';
@@ -27,6 +28,7 @@ void markStartup(String phase) {
 Future<void> runBench({
   required Future<void> Function() initialize,
   required Future<void> Function(NotesStore store) launch,
+  required BinaryResolver binaries,
 }) async {
   final clock = _startupClock = Stopwatch()..start();
   mark('$_startup:start');
@@ -36,7 +38,7 @@ Future<void> runBench({
     markStartup('binding_ready');
     final database = await openBenchDatabase();
     markStartup('database_open');
-    final store = await NotesStore.open(database);
+    final store = await NotesStore.open(database, binaries: binaries);
     markStartup('store_ready');
     final seeded = await seedBench(store);
     markStartup('fixture_ready');

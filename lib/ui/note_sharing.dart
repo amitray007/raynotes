@@ -98,7 +98,10 @@ Future<({String name, String mimeType, Uint8List bytes})> buildNotesExport(
     ShareFormat.text => utf8.encode(
       documents.map((doc) => readNoteText(doc).plainText).join('\n\n'),
     ),
-    ShareFormat.markdown => utf8.encode(documents.map(noteToMarkdown).join('\n\n---\n\n')),
+    ShareFormat.markdown => utf8.encode(
+      [for (final doc in documents) await noteToMarkdown(doc, binaries: binaries)]
+          .join('\n\n---\n\n'),
+    ),
     ShareFormat.pdf => await _pdfBytes(_combineDocuments(documents), binaries),
   };
   return (name: '$name.$extension', mimeType: mimeType, bytes: bytes);
@@ -133,7 +136,9 @@ Future<void> shareNoteAs(BuildContext context, Note note, ShareFormat format) as
         context.l10n.copiedAsText,
       );
     case ShareFormat.markdown:
-      await _shareText(context, note, noteToMarkdown(note.document), context.l10n.copiedAsMarkdown);
+      final markdown = await noteToMarkdown(note.document, binaries: AppScope.binariesOf(context));
+      if (!context.mounted) return;
+      await _shareText(context, note, markdown, context.l10n.copiedAsMarkdown);
     case ShareFormat.pdf:
       await _sharePdf(context, note);
   }

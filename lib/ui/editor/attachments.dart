@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
@@ -16,6 +15,7 @@ import 'package:record/record.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../app.dart';
+import '../../data/blobs/binary_resolver.dart';
 import '../../l10n/strings.dart';
 import '../../data/note_content.dart';
 import '../../platform/attachment_open.dart';
@@ -54,6 +54,7 @@ Future<void> attach(
   EditorState editor,
   AttachSource source,
   bool Function() placeCaret,
+  BinaryWriter writeBinary,
 ) async {
   final isPhoto = source == AttachSource.camera || source == AttachSource.photo;
   try {
@@ -78,11 +79,13 @@ Future<void> attach(
       return;
     }
     final bytes = await file.readAsBytes();
-    if (!context.mounted || editor.isDisposed || !placeCaret()) return;
+    if (!context.mounted || editor.isDisposed) return;
     if (isPhoto) {
-      await insertImage(editor, base64Encode(bytes));
+      final photo = await writeBinary(bytes);
+      if (context.mounted && !editor.isDisposed && placeCaret()) await insertImage(editor, photo);
     } else {
-      final attachment = NoteAttachment.fromBytes(file.name, bytes);
+      final attachment = await NoteAttachment.write(file.name, bytes, writeBinary);
+      if (!context.mounted || editor.isDisposed || !placeCaret()) return;
       await insertMediaBlock(
         editor,
         Node(type: attachmentBlockType, attributes: attachment.toAttributes()),

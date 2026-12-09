@@ -1,0 +1,82 @@
+import 'dart:convert';
+
+import '../note_content.dart';
+import 'binary_ref.dart';
+import 'binary_resolver.dart';
+
+Set<String> noteBlobIds(Map<String, Object?> document) => {
+  for (final (data, key) in _binaryFields(document)) ?BinaryRef.idOf(data[key] as String),
+};
+
+/// Keeps sealed notes independent of the clear blob store.
+Future<Map<String, Object?>> inlineNoteBlobs(
+  Map<String, Object?> document,
+  BinaryResolver binaries,
+) => _replaceBinaries(document, (value) async {
+  if (!value.startsWith(BinaryRef.prefix)) return value;
+  final bytes = await binaries.loadBinary(value);
+  if (bytes == null) throw const FormatException('Note media is unavailable');
+  return base64Encode(bytes);
+});
+
+/// Extracts media when a note becomes clear again. Inline data remains valid
+/// when the blob store cannot accept it.
+Future<Map<String, Object?>> extractNoteBlobs(
+  Map<String, Object?> document,
+  BinaryResolver binaries,
+) async {
+  if (!blobWritesEnabled) return document;
+  return _replaceBinaries(document, (value) async {
+    final bytes = BinaryRef.parse(value)?.inlineBytes;
+    if (bytes == null) return value;
+    final stored = await binaries.storeBinary(bytes);
+    return BinaryRef.idOf(stored) == null ? value : stored;
+  });
+}
+
+Future<Map<String, Object?>> _replaceBinaries(
+  Map<String, Object?> document,
+  Future<String> Function(String) replace,
+) async {
+  final replacements = <String, String>{};
+  for (final (data, key) in _binaryFields(document)) {
+    final value = data[key] as String;
+    if (!replacements.containsKey(value)) replacements[value] = await replace(value);
+  }
+  if (replacements.entries.every((entry) => entry.key == entry.value)) return document;
+  final copy = (jsonDecode(jsonEncode(document)) as Map).cast<String, Object?>();
+  for (final (data, key) in _binaryFields(copy)) {
+    data[key] = replacements[data[key]];
+  }
+  return copy;
+}
+
+Iterable<(Map, String)> _binaryFields(Map<String, Object?> document) sync* {
+  final root = document['document'];
+  if (root is! Map) return;
+  final data = root['data'];
+  if (data is Map) {
+    if (data[pageCoverAttribute] is String) yield (data, pageCoverAttribute);
+    if (data[pagePhotoAttribute] case final Map photo) {
+      for (final key in ['source', 'blurred']) {
+        if (photo[key] is String) yield (photo, key);
+      }
+    }
+  }
+  yield* _blockFields(root);
+}
+
+Iterable<(Map, String)> _blockFields(Map node) sync* {
+  final field = switch (node['type']) {
+    'image' => 'url',
+    attachmentBlockType => 'bytes',
+    _ => null,
+  };
+  final data = node['data'];
+  if (field != null && data is Map && data[field] is String) yield (data, field);
+  if (node['children'] case final List children) {
+    for (final child in children.whereType<Map>()) {
+      yield* _blockFields(child);
+    }
+  }
+}

@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/blobs/binary_ref.dart';
 import 'package:raynotes/data/blobs/binary_resolver.dart';
 import 'package:raynotes/data/blobs/blob_store.dart';
+
+import '../../support/test_blobs.dart';
 
 const _helloId = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824';
 
@@ -40,6 +43,25 @@ void main() {
     ]) {
       expect(BinaryRef.parse(value), isNull, reason: value);
     }
+  });
+
+  test('locked writers keep media inline while the blob store is available', () async {
+    final bytes = Uint8List.fromList([0, 17, 255]);
+    final blobs = await openTestBlobs();
+    final resolver = BinaryResolver(store: Future.value(blobs));
+    final value = await resolver.storeBinary(bytes, inline: true);
+    await expectWrittenBinary(value, blobs, bytes, inline: true);
+  });
+
+  test('writers preserve inline bytes if opening the blob store fails', () async {
+    final opening = Completer<BlobStore?>();
+    final resolver = BinaryResolver(store: opening.future);
+    // Attach a listener regardless of whether writes are compiled in.
+    final ignored = opening.future.catchError((Object _) => null);
+    final value = resolver.storeBinary(Uint8List.fromList([0, 17, 255]));
+    opening.completeError(StateError('blob store unavailable'));
+    await ignored;
+    expect(await value, 'ABH/');
   });
 
   test('inline bytes are available while the store opens', () async {

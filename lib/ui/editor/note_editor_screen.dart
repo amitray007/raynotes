@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/strings.dart';
 import '../../app.dart';
 import '../../data/blobs/binary_ref.dart';
+import '../../data/blobs/document_binaries.dart';
 import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/preferences.dart';
@@ -92,6 +93,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// The key of a locked note while it is open. Saves seal the note with it.
   NoteKey? _key;
+  bool _extractUnlockedBinaries = false;
+  bool _changingLock = false;
   int _lockRevision = 0;
   late AppScope _scope;
 
@@ -354,8 +357,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// [document] is the decrypted text of a locked note.
   void _attach(Note note, {Map<String, Object?>? document}) {
     _detach();
+    _extractUnlockedBinaries = false;
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
+      encodeImageBytes: _writeEditorBinary,
     );
     _folds = CollapsibleBlocks(editor);
     _editorScroll = EditorScrollController(editorState: editor, cacheExtent: 0);
@@ -604,7 +609,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   Future<Note?> _writeDocument(Note base, Map<String, Object?> document) async {
-    if (!base.locked) return _scope.store.updateDocument(base.id, document, expected: base);
+    if (!base.locked) {
+      final clear = _extractUnlockedBinaries
+          ? await extractNoteBlobs(document, _scope.store.binaries)
+          : document;
+      return _scope.store.updateDocument(base.id, clear, expected: base);
+    }
     final key = _key;
     if (key == null) return null;
     final saved = await _scope.locker.saveEditedNote(_scope.store, base, document, key);
@@ -928,6 +938,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// The caret when the attach menu opened; the menu may clear the selection.
   Selection? _attachCaret;
 
+  Future<String> _writeEditorBinary(Uint8List bytes) => _scope.binaries.storeBinary(
+    bytes,
+    inline: _disposing || _note?.locked != false || _changingLock,
+  );
+
   Future<void> _addAttachment(EditorState editor, AttachSource source, {Selection? caret}) =>
       attach(context, editor, source, () {
         if (!identical(_editor, editor) || _note?.readOnly == true) return false;
@@ -937,7 +952,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
           editor.selection = caret;
         }
         return true;
-      });
+      }, _writeEditorBinary);
 
   Note _currentNote(Note note) {
     final editor = _editor;
@@ -1003,7 +1018,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         if (revision != _editRevision) continue;
         _dirty = false;
         if (mounted && !_disposing && identical(editor, _editor)) {
-          _attach(updated, document: next);
+          _attach(updated, document: updated.locked ? next : null);
         }
         break;
       }
@@ -1050,12 +1065,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _saveTimer?.cancel();
     final wasDirty = _dirty;
     _dirty = false;
+    _changingLock = true;
     final write = _persistLock(editor, note, remove: remove);
     _saveInFlight = write;
     _updateCanPop();
     try {
       if (!await write && identical(editor, _editor)) _dirty = _dirty || wasDirty;
     } finally {
+      _changingLock = false;
       _saveInFlight = null;
       _updateCanPop();
       _refreshAfterWrite();
@@ -1080,6 +1097,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         return false;
       }
       _key = key;
+      _extractUnlockedBinaries = remove;
       _note = updated;
       _editBase = updated;
       _scope.sync.noteLocalChange();
@@ -1240,10 +1258,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     Object? value;
     if (!clear) {
       if (background) {
-        value = await choosePagePhoto(context, root.attributes[attribute]);
+        value = await choosePagePhoto(context, root.attributes[attribute], _writeEditorBinary);
         if (value == null) return;
       } else {
-        final cover = await choosePageCover(context, root);
+        final cover = await choosePageCover(context, root, _writeEditorBinary);
         if (cover == null) return;
         value = cover.photo;
       }
