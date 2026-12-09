@@ -435,6 +435,36 @@ void main() {
     expect(sync.status.value.phase, SyncPhase.idle);
   });
 
+  test('acknowledges completed batches and keeps edits made during upload queued', () async {
+    final local = await device('edit-during-push');
+    for (var i = 0; i < 101; i++) {
+      await local.store.createNote(document: noteDocumentFromLines(['Original']));
+    }
+    final initial = await local.store.pendingChanges();
+    final editedId = initial.first.key.id;
+    var requests = 0;
+    server.onPush = () async {
+      if (++requests == 1) {
+        await local.store.updateDocument(editedId, noteDocumentFromLines(['New edit']));
+      } else {
+        throw const SyncException('Interrupted');
+      }
+    };
+
+    await local.sync.syncNow();
+
+    expect(local.sync.status.value.phase, SyncPhase.failed);
+    expect(server.records[initial.first.key.toString()]!.record.updatedAt, initial.first.updatedAt);
+    final outstanding = await local.store.pendingChanges();
+    expect(outstanding.map((record) => record.key), [initial.first.key, initial.last.key]);
+    expect(outstanding.first.updatedAt, greaterThan(initial.first.updatedAt));
+
+    server.onPush = null;
+    await local.sync.syncNow();
+    expect(await local.store.pendingChanges(), isEmpty);
+    expect(server.records[initial.first.key.toString()]!.record.data['title'], 'New edit');
+  });
+
   Future<Directory> scratch() async {
     final dir = await Directory.systemTemp.createTemp('raynotes-sync-');
     addTearDown(() => dir.delete(recursive: true));

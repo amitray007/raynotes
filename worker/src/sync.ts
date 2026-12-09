@@ -90,6 +90,23 @@ export function parsePush(body: unknown): SyncRecord[] {
   return body.records.map(parseRecord);
 }
 
+/** Limit outstanding R2 calls and settle them before the writer queue can advance. */
+async function mapConcurrent<T, R>(
+  items: readonly T[],
+  action: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const concurrency = 6;
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += concurrency) {
+    const group = items.slice(start, start + concurrency);
+    for (const result of await Promise.allSettled(group.map(action))) {
+      if (result.status === 'rejected') throw result.reason;
+      results.push(result.value);
+    }
+  }
+  return results;
+}
+
 export async function push(
   store: RecordStore,
   records: SyncRecord[],
@@ -101,11 +118,20 @@ export async function push(
   const rejectedLocks: string[] = [];
   const rejectedPlaintext: string[] = [];
   const base = now() * REV_SCALE;
+  // These records cannot change the check or depend on another write in this push.
+  const canPrefetch = !legacy && records.length > 1 &&
+    records.every(({ key, data, unlockBase }) =>
+      key !== PASSWORD_CHECK_KEY && data.lock == null && data.purged !== true && unlockBase == null) &&
+    new Set(records.map(({ key }) => key)).size === records.length;
+  const readGroupSize = 24;
+  let prefetched = new Map<string, StoredRecord | null>();
   // Validate legacy batches before performing any writes. The v1 client
   // cannot acknowledge part of a batch when it receives a lock conflict.
   const writes = new Map<string, { record: StoredRecord; existing: StoredRecord | null }>();
-  const get = async (key: string) => writes.get(key)?.record ?? await store.get(key);
+  const get = async (key: string) =>
+    writes.get(key)?.record ?? (prefetched.has(key) ? prefetched.get(key) ?? null : await store.get(key));
   const put = async (record: StoredRecord, existing: StoredRecord | null) => {
+    // Keep v2 writes ordered so a pull cannot advance past an in-flight write.
     if (!legacy) return store.put(record, existing);
     const prior = writes.get(record.key);
     writes.set(record.key, { record, existing: prior ? prior.existing : existing });
@@ -120,6 +146,11 @@ export async function push(
     ...records.filter((record) => record.key !== PASSWORD_CHECK_KEY),
   ];
   for (const [index, submitted] of ordered.entries()) {
+    if (canPrefetch && index % readGroupSize === 0) {
+      const group = ordered.slice(index, index + readGroupSize);
+      prefetched = new Map(await mapConcurrent(group, async ({ key }) =>
+        [key, await store.get(key)] as const));
+    }
     const isCheck = submitted.key === PASSWORD_CHECK_KEY;
     const raw = isCheck ? checkRaw : await get(submitted.key);
     const existing = visibleRecord(raw, check);
@@ -176,7 +207,7 @@ export async function push(
   if (legacy && (rejectedLocks.length || rejectedPlaintext.length)) {
     throw new LegacyLockConflict('Update Raynotes to sync these Note Lock changes.');
   }
-  if (writes.size) await store.putBatch(writes.values());
+  if (legacy && writes.size) await store.putBatch(writes.values());
   return {
     accepted, newer,
     ...(rejectedLocks.length ? { rejectedLocks } : {}),
@@ -289,11 +320,10 @@ export async function pull(
     .filter((e) => e.rev > 0 && e.key !== PASSWORD_CHECK_KEY && compare(e, start) > 0)
     .sort(compare);
   const page = due.slice(0, PAGE_SIZE);
-  const records: SyncRecord[] = [];
-  for (const entry of page) {
-    const stored = visibleRecord(await store.get(entry.key), check);
-    if (stored) records.push(publicRecord(stored));
-  }
+  const records = (await mapConcurrent(page, async ({ key }) =>
+    visibleRecord(await store.get(key), check)))
+    .filter((record) => record !== null)
+    .map(publicRecord);
   const last = page.at(-1);
   // The check is read on the first page, including by clients whose cursor
   // already passed the revision at which the check was first written.
