@@ -161,12 +161,9 @@ class InsetDivider extends StatelessWidget {
   const InsetDivider({super.key});
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 0.8,
-    child: ColoredBox(
-      color: Theme.of(context).brightness == Brightness.light
-          ? const Color(0xFFE7E7E8)
-          : const Color(0xFF38383B),
-    ),
+    // One device pixel, the same hairline as the note rows.
+    height: 1 / MediaQuery.devicePixelRatioOf(context),
+    child: ColoredBox(color: NotesColors.of(context).separator),
   );
 }
 
@@ -196,10 +193,13 @@ class SectionHeader extends StatelessWidget {
     required this.title,
     this.collapsed,
     this.onToggle,
-    this.padding = const EdgeInsets.fromLTRB(4, 8, 4, 8),
+    this.padding = const EdgeInsets.fromLTRB(0, 8, NotesMetrics.gutter, 8),
   });
 
   final String title;
+
+  /// Left 0 lines the title up with the large title and the cards; right
+  /// 16 lines the chevron up with the row chevrons.
   final EdgeInsets padding;
   final bool? collapsed;
   final VoidCallback? onToggle;
@@ -207,32 +207,39 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onToggle,
-      child: Padding(
-        padding: padding,
-        child: Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(title, style: NotesText.title3.copyWith(color: colors.label)),
-              ),
-            ),
-            if (collapsed != null)
-              AnimatedRotation(
-                turns: collapsed! ? -0.25 : 0,
-                duration: const Duration(milliseconds: 200),
-                child: Icon(
-                  NotesIcons.chevronDown,
-                  size: 16,
-                  color: Theme.of(context).brightness == Brightness.light
-                      ? const Color(0xFF7F7F85)
-                      : const Color(0xFF94949A),
+    final toggles = onToggle != null && collapsed != null;
+    return MergeSemantics(
+      child: Semantics(
+        header: true,
+        button: toggles,
+        expanded: toggles ? !collapsed! : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggle,
+          child: Padding(
+            padding: padding,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(title, style: NotesText.title3.copyWith(color: colors.label)),
                 ),
-              ),
-          ],
+                if (collapsed != null)
+                  AnimatedRotation(
+                    turns: collapsed! ? -0.25 : 0,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    child: Icon(
+                      NotesIcons.chevronDown,
+                      size: 16,
+                      color: Theme.of(context).brightness == Brightness.light
+                          ? const Color(0xFF7F7F85)
+                          : const Color(0xFF94949A),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
