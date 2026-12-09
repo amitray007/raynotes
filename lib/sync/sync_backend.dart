@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../data/sync_record.dart';
 
 /// A remote that stores synced records. Cloudflare R2 (through a Worker) is the
@@ -5,6 +7,14 @@ import '../data/sync_record.dart';
 abstract interface class SyncBackend {
   /// A notice to display when the remote can be read but cannot accept writes.
   Future<String?> writeNotice();
+
+  /// Which content hashes the server does not have.
+  Future<Set<String>> missing(Set<String> ids);
+
+  Future<void> upload(String id, Uint8List bytes);
+
+  /// Returns null when the server does not have this blob.
+  Future<Uint8List?> download(String id);
 
   /// Records the server stored after [cursor], oldest first. With [rewind] the
   /// server also re-sends a short window before the cursor, which covers small
@@ -61,4 +71,12 @@ class SyncException implements Exception {
 
 class SyncRotationConflict extends SyncException {
   const SyncRotationConflict(super.message);
+}
+
+class SyncServerUpdateRequired extends SyncException {
+  const SyncServerUpdateRequired() : super('Update the sync server to keep syncing.');
+}
+
+class SyncClientUpdateRequired extends SyncException {
+  const SyncClientUpdateRequired() : super('Update Raynotes to keep syncing.');
 }

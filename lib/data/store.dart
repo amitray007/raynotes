@@ -1153,6 +1153,25 @@ class NotesStore {
 
   // Settings and sync state
 
+  Future<List<String>> pendingBlobDownloads(String endpoint) async =>
+      (await readMeta<List>('sync.blobDownloads.$endpoint'))?.cast<String>() ?? const [];
+
+  Future<void> updateBlobDownloads(
+    String endpoint, {
+    Set<String> add = const {},
+    Set<String> remove = const {},
+  }) => _db.transaction((txn) async {
+    final record = _meta.record('sync.blobDownloads.$endpoint');
+    final ids = ((await record.get(txn) as List?) ?? const []).cast<String>().toSet();
+    ids.addAll(add);
+    ids.removeAll(remove);
+    if (ids.isEmpty) {
+      await record.delete(txn);
+    } else {
+      await record.put(txn, ids.toList());
+    }
+  });
+
   Future<T?> readMeta<T>(String key) async => await _meta.record(key).get(_db) as T?;
 
   Future<Map<String, Object?>> readMetaEntries(List<String> keys) async {
@@ -1169,6 +1188,12 @@ class NotesStore {
       .map((rows) => {for (final row in rows) row.key: row.value});
 
   Future<void> writeMeta(String key, Object? value) => _meta.record(key).put(_db, value);
+
+  Future<void> writeMetaEntries(Map<String, Object?> values) => _db.transaction((txn) async {
+    for (final entry in values.entries) {
+      await _meta.record(entry.key).put(txn, entry.value);
+    }
+  });
 
   Future<bool> replaceMetaIfCurrent(String key, Object? previous, Object? next) =>
       _db.transaction((txn) async {
@@ -1425,6 +1450,7 @@ class NotesStore {
     Iterable<SyncRecord> rejectedLocks = const [],
     Set<SyncKey> rejectedPlaintext = const {},
     bool preservePending = false,
+    Set<SyncKey> preservePendingNotes = const {},
   }) async {
     var applied = 0;
     final affected = reconcileAfterPull ?? ChangedFolders();
@@ -1446,7 +1472,12 @@ class NotesStore {
         final local = await store.record(record.key.id).get(txn);
         final pending = _pending.record(record.key.toString());
         final isPending = await pending.exists(txn);
-        if (preservePending && isPending) continue;
+        // A remote lock still takes effect while the local edit waits for a blob.
+        if (isPending &&
+            (preservePending ||
+                (preservePendingNotes.contains(record.key) && record.data['lock'] == null))) {
+          continue;
+        }
         final localAt = local?['updatedAt'] as int?;
         final incomingLock = record.data['lock'] as Map?;
         final localLock = local?['lock'] as Map?;

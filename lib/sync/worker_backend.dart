@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
@@ -17,8 +18,8 @@ class WorkerSyncBackend implements RotationSyncBackend {
     this.retryDelay = const Duration(seconds: 1),
   }) : _client = client ?? http.Client();
 
-  static const _protocolVersion = 3;
-  static const _upgradeNotice = 'Sync is read-only. Update the sync Worker to upload changes.';
+  static const _protocolVersion = 4;
+  static const _missingBatch = 500;
 
   final Uri endpoint;
   final String token;
@@ -30,18 +31,49 @@ class WorkerSyncBackend implements RotationSyncBackend {
   @override
   Future<String?> writeNotice() async {
     _canPush = false;
-    final health = await _send(_client.get(_uri('v1/health'), headers: _headers));
+    final health = _json(await _request('GET', 'v1/health'));
     final protocol = health['protocolVersion'];
-    _canPush = protocol is int && protocol >= _protocolVersion;
-    return _canPush ? null : _upgradeNotice;
+    if (protocol is! int || protocol < _protocolVersion) throw const SyncServerUpdateRequired();
+    _canPush = true;
+    return null;
+  }
+
+  @override
+  Future<Set<String>> missing(Set<String> ids) async {
+    final missing = <String>{};
+    final ordered = ids.toList();
+    for (var start = 0; start < ordered.length; start += _missingBatch) {
+      final batch = ordered.skip(start).take(_missingBatch).toList();
+      final response = await _request(
+        'POST',
+        'v4/blobs/missing',
+        jsonBody: jsonEncode({'ids': batch}),
+      );
+      final result = _json(response)['missing'];
+      if (result is! List || result.any((id) => !ids.contains(id))) throw _unreadableReply;
+      missing.addAll(result.cast<String>());
+    }
+    return missing;
+  }
+
+  @override
+  Future<void> upload(String id, Uint8List bytes) async {
+    await _request('PUT', 'v4/blobs/$id', bytes: bytes, success: 204);
+  }
+
+  @override
+  Future<Uint8List?> download(String id) async {
+    final response = await _request('GET', 'v4/blobs/$id', allowMissing: true);
+    return response.statusCode == 404 ? null : response.bodyBytes;
   }
 
   @override
   Future<PullPage> pull(String cursor, {required bool rewind}) async {
-    final body = await _send(
-      _client.get(
-        _uri('v1/pull', {'since': cursor, 'lock': '1', if (rewind) 'rewind': '1'}),
-        headers: _headers,
+    final body = _json(
+      await _request(
+        'GET',
+        'v1/pull',
+        query: {'since': cursor, 'lock': '1', if (rewind) 'rewind': '1'},
       ),
     );
     return PullPage(
@@ -58,7 +90,7 @@ class WorkerSyncBackend implements RotationSyncBackend {
 
   @override
   Future<PushResult> push(List<SyncRecord> records) async {
-    if (!_canPush) throw const SyncException(_upgradeNotice);
+    if (!_canPush) throw const SyncServerUpdateRequired();
     final body = await _pushWithRetry(
       'v2/push',
       jsonEncode({'records': records.map((r) => r.toJson()).toList()}),
@@ -85,7 +117,7 @@ class WorkerSyncBackend implements RotationSyncBackend {
 
   @override
   Future<void> rotatePassword(SyncRecord check, List<SyncRecord> notes) async {
-    if (!_canPush) throw const SyncException(_upgradeNotice);
+    if (!_canPush) throw const SyncServerUpdateRequired();
     const batchSize = 50;
     final attempt = const Uuid().v4().replaceAll('-', '');
     final header = {'attempt': attempt, 'check': check.toJson()};
@@ -106,12 +138,14 @@ class WorkerSyncBackend implements RotationSyncBackend {
 
   Future<Map<String, Object?>> _pushWithRetry(String path, String body) async {
     for (var attempt = 0; ; attempt++) {
-      final abort = Completer<void>();
-      final request = http.AbortableRequest('POST', _uri(path), abortTrigger: abort.future)
-        ..headers.addAll({..._headers, 'content-type': 'application/json'})
-        ..body = body;
       try {
-        return await _send(_client.send(request).then(http.Response.fromStream), abort: abort);
+        final response = await _request(
+          'POST',
+          path,
+          jsonBody: body,
+          rotation: path == 'v3/rotate',
+        );
+        return _json(response);
       } on SyncException catch (error) {
         if (!error.retryable || attempt == 2) rethrow;
         await Future<void>.delayed(retryDelay * (1 << attempt));
@@ -119,22 +153,40 @@ class WorkerSyncBackend implements RotationSyncBackend {
     }
   }
 
-  Map<String, String> get _headers => {'authorization': 'Bearer $token'};
-
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = endpoint.path.endsWith('/') ? endpoint.path : '${endpoint.path}/';
     return endpoint.replace(path: '$base$path', queryParameters: query);
   }
 
-  Future<Map<String, Object?>> _send(
-    Future<http.Response> request, {
-    Completer<void>? abort,
+  Future<http.Response> _request(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    String? jsonBody,
+    Uint8List? bytes,
+    int success = 200,
+    bool allowMissing = false,
+    bool rotation = false,
   }) async {
+    final abort = Completer<void>();
+    final request = http.AbortableRequest(method, _uri(path, query), abortTrigger: abort.future)
+      ..headers.addAll({
+        'authorization': 'Bearer $token',
+        'X-Raynotes-Protocol': '$_protocolVersion',
+      });
+    if (jsonBody != null) {
+      request.headers['content-type'] = 'application/json';
+      request.body = jsonBody;
+    }
+    if (bytes != null) {
+      request.headers['content-type'] = 'application/octet-stream';
+      request.bodyBytes = bytes;
+    }
     final http.Response response;
     try {
-      response = await request.timeout(requestTimeout);
+      response = await _client.send(request).then(http.Response.fromStream).timeout(requestTimeout);
     } on TimeoutException {
-      abort?.complete();
+      abort.complete();
       throw const SyncException('The sync server took too long to respond.', retryable: true);
     } on http.ClientException catch (e) {
       throw SyncException('Could not reach the sync server: $e', retryable: true);
@@ -144,19 +196,30 @@ class WorkerSyncBackend implements RotationSyncBackend {
     if (response.statusCode == 401) {
       throw const SyncException('The sync token was rejected.', unauthorized: true);
     }
-    if (response.statusCode == 409) {
-      throw SyncRotationConflict((jsonDecode(response.body) as Map)['error'] as String);
+    if (response.statusCode == 426) throw const SyncClientUpdateRequired();
+    if (rotation && response.statusCode == 409) {
+      throw SyncRotationConflict(_json(response)['error'] as String);
     }
-    if (response.statusCode != 200) {
-      throw SyncException(
-        'Sync server error ${response.statusCode}.',
-        retryable: const {429, 502, 503, 504}.contains(response.statusCode),
-      );
+    if (response.statusCode == success || (allowMissing && response.statusCode == 404)) {
+      return response;
     }
+    throw SyncException(
+      'Sync server error ${response.statusCode}.',
+      retryable: const {429, 502, 503, 504}.contains(response.statusCode),
+    );
+  }
+
+  static const _unreadableReply = SyncException(
+    'The sync server sent a reply Raynotes cannot read.',
+  );
+
+  Map<String, Object?> _json(http.Response response) {
     try {
-      return Map<String, Object?>.from(jsonDecode(response.body) as Map);
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (body is Map<String, Object?>) return body;
     } on FormatException {
-      throw const SyncException('The sync server sent a reply Raynotes cannot read.');
+      throw _unreadableReply;
     }
+    throw _unreadableReply;
   }
 }

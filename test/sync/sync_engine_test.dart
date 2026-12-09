@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -19,6 +20,15 @@ class FakeServer implements SyncBackend {
   final records = <String, ({SyncRecord record, int rev})>{};
   int _rev = 0;
   int pageSize = 2;
+
+  @override
+  Future<Set<String>> missing(Set<String> ids) async => fail('unexpected missing check');
+
+  @override
+  Future<void> upload(String id, Uint8List bytes) async => fail('unexpected upload');
+
+  @override
+  Future<Uint8List?> download(String id) async => fail('unexpected download');
 
   @override
   Future<String?> writeNotice() async => null;
@@ -221,12 +231,9 @@ void main() {
     expect(server.records['note/${old.id}']!.record.data['lock'], saved.note.lock);
   });
 
-  test('old Worker stays read-only and keeps newer local edits pending', () async {
+  test('an old Worker pauses sync and keeps local edits pending', () async {
     final local = await device('local');
     final draft = await local.store.createNote(document: noteDocumentFromLines(['Local draft']));
-    final remote = await local.store.createNote(document: noteDocumentFromLines(['Remote note']));
-    await local.sync.syncNow();
-    await local.store.updateDocument(draft.id, noteDocumentFromLines(['Offline edit']));
     final pending = (await local.store.pendingChanges()).single;
     final calls = <String>[];
     final backend = WorkerSyncBackend(
@@ -234,32 +241,17 @@ void main() {
       token: 'secret',
       client: MockClient((request) async {
         calls.add('${request.method} ${request.url.path}');
-        if (request.url.path == '/v1/health') return http.Response('{"ok":true}', 200);
-        return http.Response(
-          jsonEncode({
-            'cursor': 'upgrade-test',
-            'hasMore': false,
-            'records': [
-              {...pending.toJson(), 'updatedAt': pending.updatedAt + 100},
-              {
-                'key': 'note/remote',
-                'updatedAt': remote.updatedAt,
-                'data': {...remote.toJson(), 'id': 'remote'},
-              },
-            ],
-          }),
-          200,
-        );
+        return http.Response('{"protocolVersion":3}', 200);
       }),
     );
     final sync = SyncEngine(local.store, backendFactory: (_) => backend);
     addTearDown(sync.dispose);
     await sync.syncNow();
-    expect(calls, ['GET /v1/health', 'GET /v1/pull']);
-    expect(sync.status.value.phase, SyncPhase.readOnly);
-    expect(sync.status.value.notice, contains('Update'));
+    expect(calls, ['GET /v1/health']);
+    expect(sync.status.value.phase, SyncPhase.updateServer);
+    expect(sync.status.value.error, contains('Update the sync server'));
     expect((await local.store.pendingChanges()).single.toJson(), pending.toJson());
-    expect((await local.store.note('remote'))!.title, 'Remote note');
+    expect((await local.store.note(draft.id))!.title, 'Local draft');
   });
 
   test('push retries a timeout and a busy response with the same versioned request', () async {
@@ -271,7 +263,7 @@ void main() {
       requestTimeout: const Duration(milliseconds: 30),
       retryDelay: const Duration(milliseconds: 2),
       client: MockClient((request) async {
-        if (request.method == 'GET') return http.Response('{"protocolVersion":3}', 200);
+        if (request.method == 'GET') return http.Response('{"protocolVersion":4}', 200);
         pushes.add(request);
         if (pushes.length == 1) return stalled.future;
         if (pushes.length == 2) return http.Response('{}', 503);
@@ -297,7 +289,7 @@ void main() {
       token: 'disposable',
       retryDelay: Duration.zero,
       client: MockClient((request) async {
-        if (request.url.path == '/v1/health') return http.Response('{"protocolVersion":3}', 200);
+        if (request.url.path == '/v1/health') return http.Response('{"protocolVersion":4}', 200);
         if (request.url.path == '/v1/pull') {
           return http.Response('{"records":[],"cursor":"","hasMore":false}', 200);
         }
@@ -615,6 +607,15 @@ void main() {
 }
 
 class _RejectingBackend implements SyncBackend {
+  @override
+  Future<Set<String>> missing(Set<String> ids) async => fail('unexpected missing check');
+
+  @override
+  Future<void> upload(String id, Uint8List bytes) async => fail('unexpected upload');
+
+  @override
+  Future<Uint8List?> download(String id) async => fail('unexpected download');
+
   @override
   Future<String?> writeNotice() async => null;
 

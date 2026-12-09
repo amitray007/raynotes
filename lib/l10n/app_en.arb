@@ -2223,6 +2223,18 @@
   "@syncReadOnlyNotice": {
     "description": "Settings footer when the sync server can download but its protocol is too old to upload."
   },
+  "syncUpdateServer": "Update the sync server to keep syncing.",
+  "@syncUpdateServer": {
+    "description": "Settings footer when the sync server protocol is too old."
+  },
+  "syncUpdateClient": "Update Raynotes to keep syncing.",
+  "@syncUpdateClient": {
+    "description": "Settings footer when the sync server requires a newer app."
+  },
+  "syncMissingBlobs": "Some notes are waiting for photos or files before they can sync.",
+  "@syncMissingBlobs": {
+    "description": "Settings footer when local note files are missing."
+  },
   "bold": "Bold",
   "@bold": {
     "description": "Accessibility label for the editor formatting button."

@@ -50,14 +50,14 @@ Future<void> _launch(NotesStore store) async {
     store.readLanguageName(),
   ).wait;
   if (benchEnabled) markStartup('preferences_ready');
-  final sync = SyncEngine(store);
   // Uses the platform's own AES and PBKDF2 where it has them.
   FlutterCryptography.enable();
   final blobs = Completer<BlobStore?>();
+  final sync = SyncEngine(store, blobs: blobs.future);
   runApp(
     RaynotesApp(
       store: store,
-      binaries: BinaryResolver(store: blobs.future),
+      binaries: BinaryResolver(store: blobs.future, fetchBlob: sync.fetchBlob),
       sync: sync,
       locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
       initialDisplay: initial.display,
