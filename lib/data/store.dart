@@ -8,6 +8,9 @@ import 'package:flutter/foundation.dart' show kIsWeb, listEquals, mapEquals;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sembast/sembast.dart';
+// Sembast snapshots recreate wrappers around immutable record fields on reads.
+// ignore: implementation_imports
+import 'package:sembast/src/immutable_utils.dart' show ImmutableMap;
 import 'package:uuid/uuid.dart';
 
 import 'blobs/binary_resolver.dart';
@@ -115,6 +118,7 @@ class NotesStore {
   final _blobJobs = BlobJobQueue();
   final _closeCallbacks = <Future<void> Function()>[];
   Future<void>? _closing;
+  _NoteSummaryIndex? _summaries;
 
   /// Registers cleanup for a service scoped to this store.
   void addCloseCallback(Future<void> Function() callback) {
@@ -131,7 +135,11 @@ class NotesStore {
       _closeCallbacks.clear();
       await Future.wait(cleanups);
     } finally {
-      await _db.close();
+      try {
+        await _summaries?.close();
+      } finally {
+        await _db.close();
+      }
     }
   }
 
@@ -155,11 +163,11 @@ class NotesStore {
       .map(_folderSnapshots);
 
   Future<FolderOverview> readFolderOverview() async {
-    final (folders, notes) = await (
+    final (folders, counts) = await (
       _folders.find(_db, finder: _folderFinder(includeTrash: true)),
-      _notes.find(_db, finder: _noteCountFinder),
+      watchNoteCounts().first,
     ).wait;
-    return (folders: _folderSnapshots(folders), counts: _countNotes(notes));
+    return (folders: _folderSnapshots(folders), counts: counts);
   }
 
   Future<List<Folder>> folders() async => _sortFolders(
@@ -356,25 +364,49 @@ class NotesStore {
       .onSnapshots(_db)
       .map((rows) => rows.map((row) => Note.fromJson(row.value)).toList());
 
-  final _noteCountFinder = Finder(filter: Filter.notEquals('purged', true));
+  Stream<List<NoteSummary>> get _summarySnapshots => Stream.multi((controller) {
+    final index = _summaries ??= _NoteSummaryIndex(_notes, _db);
+    index.listen(controller);
+  });
 
-  NoteCounts _countNotes(List<RecordSnapshot<String, Map<String, Object?>>> rows) {
+  Stream<List<NoteSummary>> watchNoteSummaries({
+    String? folderId,
+    bool trash = false,
+    String? trashRootId,
+    String? tag,
+    bool pinned = false,
+  }) => _summarySnapshots
+      .map(
+        (notes) => [
+          for (final note in notes)
+            if ((note.deletedAt != null) == trash &&
+                (folderId == null || note.folderId == folderId) &&
+                (trashRootId == null || note.trashRootId == trashRootId) &&
+                (!pinned || note.pinned) &&
+                (tag == null || note.tags.contains(tag)))
+              note,
+        ],
+      )
+      .distinct(listEquals);
+
+  /// Reads the full record only when the list opens a long-press preview.
+  Note? noteForListPreview(String id) => _summaries?.readNote(id);
+
+  NoteCounts _countNotes(List<NoteSummary> notes) {
     var total = 0;
     var pinned = 0;
     var trash = 0;
     final byFolder = <String, int>{};
     final tags = <String>{};
-    for (final row in rows) {
-      final json = row.value;
-      if (json['deletedAt'] != null) {
+    for (final note in notes) {
+      if (note.deletedAt != null) {
         trash++;
         continue;
       }
       total++;
-      if (json['pinned'] == true) pinned++;
-      final folderId = json['folderId'] as String;
-      byFolder[folderId] = (byFolder[folderId] ?? 0) + 1;
-      tags.addAll((json['tags'] as List?)?.cast<String>() ?? const []);
+      if (note.pinned) pinned++;
+      byFolder.update(note.folderId, (count) => count + 1, ifAbsent: () => 1);
+      tags.addAll(note.tags);
     }
     return (
       total: total,
@@ -386,9 +418,7 @@ class NotesStore {
   }
 
   /// Keeps the Folders screen independent of note documents and body edits.
-  Stream<NoteCounts> watchNoteCounts() => _notes
-      .query(finder: _noteCountFinder)
-      .onSnapshots(_db)
+  Stream<NoteCounts> watchNoteCounts() => _summarySnapshots
       .map(_countNotes)
       .distinct(
         (before, after) =>
@@ -400,7 +430,7 @@ class NotesStore {
       );
 
   Stream<List<String>> watchTags() =>
-      watchNotes().map((notes) => (notes.expand((n) => n.tags).toSet().toList()..sort()));
+      watchNoteCounts().map((counts) => counts.tags).distinct(listEquals);
 
   Stream<Note?> watchNote(String id) =>
       _notes.record(id).onSnapshot(_db).map((r) => r == null ? null : Note.fromJson(r.value));
@@ -1907,5 +1937,83 @@ class NotesStore {
         return a.name.toLowerCase().compareTo(b.name.toLowerCase());
       });
     return list;
+  }
+}
+
+typedef _SummaryRecord = ({Map<String, Object?> fields, NoteSummary summary});
+
+/// One committed Sembast snapshot feeds every list, including resumed routes.
+class _NoteSummaryIndex {
+  _NoteSummaryIndex(this._notes, this._db) {
+    _subscription = _notes
+        .query()
+        .onSnapshots(_db)
+        .map((_) => _refresh())
+        .listen(
+          (snapshot) {
+            if (snapshot != null) _changes.add(snapshot);
+          },
+          onError: _changes.addError,
+          onDone: _changes.close,
+        );
+  }
+
+  final StoreRef<String, Map<String, Object?>> _notes;
+  final Database _db;
+  final _changes = StreamController<List<NoteSummary>>.broadcast();
+  late final StreamSubscription<List<NoteSummary>?> _subscription;
+  var _records = <String, _SummaryRecord>{};
+  List<NoteSummary>? _snapshot;
+
+  void listen(MultiStreamController<List<NoteSummary>> controller) {
+    final subscription = _changes.stream.listen(
+      controller.add,
+      onError: controller.addError,
+      onDone: controller.close,
+    );
+    controller.onCancel = subscription.cancel;
+    // A write can finish before Sembast delivers its query notification.
+    if (_changes.isClosed) return;
+    if (_refresh() case final updated?) {
+      _changes.add(updated);
+    } else if (_snapshot case final snapshot?) {
+      controller.add(snapshot);
+    }
+  }
+
+  Note? readNote(String id) {
+    final value = _notes.record(id).getSync(_db);
+    return value == null || value['purged'] == true ? null : Note.fromJson(value);
+  }
+
+  List<NoteSummary>? _refresh() {
+    final records = <String, _SummaryRecord>{};
+    final summaries = <NoteSummary>[];
+    for (final row in _notes.findSync(_db)) {
+      final value = row.value;
+      // Compare the underlying field references without walking documents.
+      final fields = value is ImmutableMap<String, Object?> ? value.rawMap : value;
+      if (fields['purged'] == true) continue;
+      final previous = _records[row.key];
+      late final NoteSummary summary;
+      if (previous != null && mapEquals(previous.fields, fields)) {
+        summary = previous.summary;
+      } else {
+        final next = NoteSummary.fromJson(fields);
+        summary = previous != null && next.sameFields(previous.summary) ? previous.summary : next;
+      }
+      records[row.key] = (fields: fields, summary: summary);
+      summaries.add(summary);
+    }
+    _records = records;
+    if (listEquals(_snapshot, summaries)) return null;
+    return _snapshot = List<NoteSummary>.unmodifiable(summaries);
+  }
+
+  Future<void> close() async {
+    await _subscription.cancel();
+    unawaited(_changes.close());
+    _records.clear();
+    _snapshot = null;
   }
 }

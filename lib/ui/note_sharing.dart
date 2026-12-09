@@ -46,7 +46,7 @@ Future<void> shareNote(BuildContext context, Note note, {bool unlocked = false})
 }
 
 /// Exports the selected notes together as one file.
-Future<bool> exportNotes(BuildContext context, List<Note> notes) async {
+Future<bool> exportNotes(BuildContext context, List<NoteListItem> notes) async {
   final store = AppScope.of(context).store;
   final format = await showActionMenu<ShareFormat>(
     context,

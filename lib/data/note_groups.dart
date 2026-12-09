@@ -4,15 +4,15 @@ import '../l10n/strings.dart';
 import 'models.dart';
 
 /// A titled run of notes in a list, such as "Pinned" or "Previous 7 Days".
-class NoteGroup {
+class NoteGroup<T extends NoteListItem> {
   const NoteGroup(this.title, this.notes);
 
   final String title;
-  final List<Note> notes;
+  final List<T> notes;
 }
 
-List<Note> sortNotes(
-  Iterable<Note> notes,
+List<T> sortNotes<T extends NoteListItem>(
+  Iterable<T> notes,
   NoteSort sort, {
   SortDirection order = SortDirection.natural,
 }) {
@@ -31,8 +31,8 @@ List<Note> sortNotes(
 
 /// Groups notes the way Notes does: Pinned first, then by date when sorted by
 /// date. Sorting by title gives one "Notes" group.
-List<NoteGroup> groupNotes(
-  Iterable<Note> notes, {
+List<NoteGroup<T>> groupNotes<T extends NoteListItem>(
+  Iterable<T> notes, {
   required NoteSort sort,
   SortDirection order = SortDirection.natural,
   required DateTime now,
@@ -41,31 +41,34 @@ List<NoteGroup> groupNotes(
 }) {
   final l10n = strings ?? englishStrings;
   final sorted = sortNotes(notes, sort, order: order);
-  final pinned = <Note>[];
-  final byTitle = <String, List<Note>>{};
-  final dayTitles = <DateTime, String>{};
+  final pinned = <T>[];
+  final byTitle = <String, List<T>>{};
+  var dayStart = 0;
+  var dayEnd = 0;
+  var dayTitle = '';
   for (final note in sorted) {
     if (pinnedFirst && note.pinned) {
       pinned.add(note);
       continue;
     }
-    final title = switch (sort) {
-      NoteSort.title => l10n.notes,
-      NoteSort.dateCreated => _dayTitle(note.createdAt, now, dayTitles, l10n),
-      NoteSort.dateEdited => _dayTitle(note.editedAt, now, dayTitles, l10n),
-    };
-    byTitle.putIfAbsent(title, () => []).add(note);
+    if (sort == NoteSort.title) {
+      byTitle.putIfAbsent(l10n.notes, () => []).add(note);
+      continue;
+    }
+    final millis = sort == NoteSort.dateCreated ? note.createdAt : note.editedAt;
+    if (millis < dayStart || millis >= dayEnd) {
+      final date = DateTime.fromMillisecondsSinceEpoch(millis);
+      final day = DateTime(date.year, date.month, date.day);
+      dayStart = day.millisecondsSinceEpoch;
+      dayEnd = DateTime(date.year, date.month, date.day + 1).millisecondsSinceEpoch;
+      dayTitle = _dateGroupTitle(day, now, l10n);
+    }
+    byTitle.putIfAbsent(dayTitle, () => []).add(note);
   }
   return [
     if (pinned.isNotEmpty) NoteGroup(l10n.pinned, pinned),
     for (final entry in byTitle.entries) NoteGroup(entry.key, entry.value),
   ];
-}
-
-String _dayTitle(int millis, DateTime now, Map<DateTime, String> titles, AppLocalizations l10n) {
-  final date = DateTime.fromMillisecondsSinceEpoch(millis);
-  final day = DateTime(date.year, date.month, date.day);
-  return titles.putIfAbsent(day, () => _dateGroupTitle(day, now, l10n));
 }
 
 String dateGroupTitle(int millis, DateTime now) =>
@@ -107,7 +110,7 @@ String editorDate(int millis) {
 
 String noteCountLabel(int count) => englishStrings.noteCount(count);
 
-String _titleOf(Note note) => note.title.isEmpty ? 'New Note' : note.title;
+String _titleOf(NoteListItem note) => note.title.isEmpty ? 'New Note' : note.title;
 
 int _dayDiff(DateTime date, DateTime now) {
   final a = DateTime(date.year, date.month, date.day);

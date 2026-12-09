@@ -31,7 +31,7 @@ Future<void> openMoveFolder(BuildContext context, Folder folder, int count) asyn
   }
 }
 
-Future<String?> chooseNoteDestination(BuildContext context, List<Note> notes) async {
+Future<String?> chooseNoteDestination(BuildContext context, List<NoteListItem> notes) async {
   final store = AppScope.of(context).store;
   final result = await showFolderPage<_Destination>(
     context,
@@ -56,7 +56,7 @@ class _DestinationSheet extends StatefulWidget {
 
   final NotesStore store;
   final Folder? folder;
-  final List<Note> notes;
+  final List<NoteListItem> notes;
   final int count;
 
   @override
