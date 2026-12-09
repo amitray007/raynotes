@@ -8,6 +8,6 @@ Examples, screenshots, and contributor tooling are omitted.
 
 Raynotes patches pull-down and context menu insets and draws the highlight on the row so it follows the row's layout. The reduced-transparency path uses solid menu and alert surfaces. Menu rows and alert text fade during the spring without a blur pass.
 
-- `GlassFrostedScope` lets Raynotes opt into static frosted chrome and overlay platters. Menus, context menus, and dialogs can paint their tint, rim, and shadow without reading the route backdrop. Reduced transparency uses an opaque fill. A repaint boundary isolates the context menu preview.
+- `GlassFrostedScope` lets Raynotes opt into static frosted chrome and overlay platters. The frosted fill paints its tint, rim, and shadow over one plain Gaussian blur of the route (sigma 12), which joins the enclosing `GlassBackdropGroup` read. Reduced transparency uses an opaque fill. A repaint boundary isolates the context menu preview.
 - Inherited settings use direct typed lookups. Build-time consumers still subscribe to changes. Event handlers and diagnostics read motion and glass settings without subscribing.
 - Shader loads share in-flight futures and cache compiled programs. The initializer draws a small sample with the standard glass shader before the first frame. The standard renderer reuses its paint, tint, and backdrop layer and skips the shader when the surface is invisible, empty, or outside the paint clip.

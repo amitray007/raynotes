@@ -56,7 +56,10 @@ class _GlassGateState extends State<GlassGate> {
   bool _watching = false;
   bool _skipStartupFrame = true;
   bool? _sessionDecision;
-  bool? get _frosted => _probing ? false : _sessionDecision ?? widget.frosted;
+  // A saved "frosted" no longer carries over: each launch tries live glass
+  // again, so one slow stretch can't keep a phone flat for good.
+  bool? get _frosted =>
+      _probing ? false : _sessionDecision ?? (widget.frosted == false ? false : null);
 
   @override
   void didChangeDependencies() {
@@ -115,7 +118,6 @@ class _GlassGateState extends State<GlassGate> {
           _probing = false;
           _sessionDecision = true;
         });
-        if (widget.frosted != true) unawaited(_persist(true));
         if (kProfileMode) debugPrint('Raynotes: switched to frosted chrome');
         return;
       }
@@ -184,9 +186,12 @@ class _GlassGateState extends State<GlassGate> {
 
   @override
   Widget build(BuildContext context) {
+    final frosted = widget.adaptive && _frosted == true;
     return GlassFrostedScope(
-      chrome: widget.adaptive && _frosted == true,
-      overlays: true,
+      chrome: frosted,
+      // Menus and dialogs sample the page like the chrome does; they fall
+      // back to the frosted platter only with frosted chrome or Classic.
+      overlays: frosted || !widget.adaptive,
       child: widget.child,
     );
   }

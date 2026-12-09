@@ -1,4 +1,6 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:raynotes/ui/glass_gate.dart';
 
 List<Duration> _frames(int count, int ms) => List.filled(count, Duration(milliseconds: ms));
@@ -26,5 +28,34 @@ void main() {
   test('one slow burst does not move the median', () {
     final frames = [..._frames(100, 6), ..._frames(20, 90)];
     expect(glassTooSlow(frames), isFalse);
+  });
+
+  testWidgets('a saved frosted choice does not carry over, and menus sample the page', (
+    tester,
+  ) async {
+    Future<GlassFrostedScope?> scope({required bool adaptive, bool? frosted}) async {
+      GlassFrostedScope? found;
+      await tester.pumpWidget(
+        GlassGate(
+          adaptive: adaptive,
+          frosted: frosted,
+          onDecision: (_) async {},
+          child: Builder(
+            builder: (context) {
+              found = GlassFrostedScope.maybeOf(context);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      return found;
+    }
+
+    final glass = await scope(adaptive: true, frosted: true);
+    expect(glass?.chrome, isFalse);
+    expect(glass?.overlays, isFalse);
+    // Classic draws solid platters.
+    final classic = await scope(adaptive: false);
+    expect(classic?.overlays, isTrue);
   });
 }
