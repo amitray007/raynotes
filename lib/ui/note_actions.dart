@@ -22,10 +22,25 @@ Future<void> openNote(
   String noteId, {
   bool isNew = false,
   Future<void>? created,
-}) => _pushEditor(
-  context,
-  buildNoteEditor(noteId, isNew: isNew, create: created == null ? null : () => created),
-);
+  bool fromSearch = false,
+}) {
+  final editor = buildNoteEditor(
+    noteId,
+    isNew: isNew,
+    create: created == null ? null : () => created,
+  );
+  if (fromSearch) {
+    return Navigator.of(context).pushReplacement(_SearchEditorRoute(builder: (_) => editor));
+  }
+  return _pushEditor(context, editor);
+}
+
+class _SearchEditorRoute extends MaterialPageRoute<void> {
+  _SearchEditorRoute({required super.builder});
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 150);
+}
 
 Future<void> _pushEditor(BuildContext context, Widget editor) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => editor));

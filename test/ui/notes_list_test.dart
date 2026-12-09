@@ -59,6 +59,17 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _waitForStoreUpdate(WidgetTester tester, Finder finder) async {
+  // The write can finish while Sembast's query notification is on a real timer.
+  final wait = Stopwatch()..start();
+  await tester.pump();
+  while (finder.evaluate().isEmpty && wait.elapsed < const Duration(seconds: 2)) {
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+  }
+  expect(finder, findsOneWidget);
+}
+
 void main() {
   testWidgets('a held note highlights and swaps titles without overlap through lift and Back', (
     tester,
@@ -439,28 +450,89 @@ void main() {
     }
     await tester.enterText(field, 'Trip');
     await tester.pump();
-    expect(find.text('Recent Notes'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 120));
-    await tester.pumpAndSettle();
     expect(find.text('Notes'), findsWidgets);
     expect(find.text('2 Found'), findsOneWidget);
     expect(cards, findsNWidgets(2));
 
     await tester.enterText(field, '#trav');
-    await tester.pump(const Duration(milliseconds: 120));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.text('1 Found'), findsOneWidget);
     expect(tester.widget<NoteRow>(cards).note.title, 'Trip Photos');
 
     await tester.enterText(field, 'zzzz');
-    await tester.pump(const Duration(milliseconds: 120));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.text('No result found'), findsOneWidget);
     expect(cards, findsNothing);
 
     await _tap(tester, close);
     expect(find.byType(SearchScreen), findsNothing);
     expect(find.text('All Notes'), findsWidgets);
+  });
+
+  testWidgets('search matches case and tag prefixes and respects accents, locks and trash', (
+    tester,
+  ) async {
+    final store = await _launch(tester);
+    final note = (await tester.runAsync(
+      () => store.createNote(document: noteDocumentFromLines(['Café', 'Private code #secret'])),
+    ))!;
+    await _tap(tester, find.text('Search').hitTestable());
+    final search = find.byType(SearchScreen);
+    final field = find.descendant(of: search, matching: find.byType(CupertinoTextField));
+    final results = find.descendant(of: search, matching: find.byType(NoteRow));
+    Future<void> query(String value, {required bool found}) async {
+      await tester.enterText(field, value);
+      await tester.pump();
+      if (found) {
+        expect(tester.widget<NoteRow>(results).note.id, note.id);
+      } else {
+        expect(results, findsNothing);
+        expect(find.text('No result found'), findsOneWidget);
+      }
+    }
+
+    await query(' CAFÉ ', found: true);
+    await query('cafe', found: false);
+    await query('#SECR', found: true);
+    await query('PRIVATE', found: true);
+    await query('PRIVATE CODE', found: true);
+
+    final locker = AppScope.of(tester.element(search)).locker;
+    final locked = await tester.runAsync(() => locker.lockNote(store, note, edited: false));
+    expect(locked, isNotNull);
+    final noResults = find.text('No result found');
+    await _waitForStoreUpdate(tester, noResults);
+    expect(results, findsNothing);
+    await query('#secr', found: false);
+    await query('café', found: true);
+
+    await tester.runAsync(() => store.trashNote(note.id));
+    await _waitForStoreUpdate(tester, noResults);
+    expect(results, findsNothing);
+  });
+
+  testWidgets('a search result opens the editor and Back returns to the original list', (
+    tester,
+  ) async {
+    await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, find.text('Search').hitTestable());
+    final search = find.byType(SearchScreen);
+    final field = find.descendant(of: search, matching: find.byType(CupertinoTextField));
+    await tester.enterText(field, 'Trip Budget');
+    await tester.pump();
+    final result = find.descendant(of: search, matching: find.byType(NoteRow));
+    await tester.tap(result);
+    await tester.pump();
+    expect(find.byType(NoteEditorScreen), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(search, findsNothing);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('All Notes'), findsWidgets);
+    expect(find.text('Search').hitTestable(), findsOneWidget);
+    expect(search, findsNothing);
   });
 
   testWidgets('selection offers export and lock for only the selected notes', (tester) async {
@@ -625,15 +697,7 @@ void main() {
     );
     expect(updated?.title, editedTitle);
 
-    // The write can finish while Sembast's query notification is on a real timer.
-    final edited = find.text(editedTitle);
-    final wait = Stopwatch()..start();
-    await tester.pump();
-    while (edited.evaluate().isEmpty && wait.elapsed < const Duration(seconds: 2)) {
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-      await tester.pump();
-    }
-    expect(edited, findsOneWidget);
+    await _waitForStoreUpdate(tester, find.text(editedTitle));
 
     final after = {
       for (final row in tester.widgetList<NoteRow>(find.byType(NoteRow))) row.note.title: row,
