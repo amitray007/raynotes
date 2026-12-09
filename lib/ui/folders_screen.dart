@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -18,6 +17,7 @@ import 'note_actions.dart';
 import 'notes_screen.dart';
 import 'settings/open.dart';
 import 'widgets/action_menu.dart';
+import 'widgets/chrome_bar.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/folder_glyph.dart';
 import 'widgets/glass.dart';
@@ -35,7 +35,6 @@ class _FoldersScreenState extends State<FoldersScreen> {
   // Cache each stretch of rows as one paint layer while the glass bars move
   // over it. Longer outlines still build in bounded groups as they scroll.
   static const _rootsPerGroup = 4;
-  final _collapsed = ValueNotifier(false);
   bool _editing = false;
   final _collapsedFolders = <String>{};
   NotesStore? _store;
@@ -50,12 +49,6 @@ class _FoldersScreenState extends State<FoldersScreen> {
     _store = store;
     _folders = store.watchFolders(includeTrash: true).map(_outline);
     _notes = store.watchNoteCounts();
-  }
-
-  @override
-  void dispose() {
-    _collapsed.dispose();
-    super.dispose();
   }
 
   Widget _dim(Widget row) =>
@@ -76,7 +69,7 @@ class _FoldersScreenState extends State<FoldersScreen> {
             title: context.l10n.folders,
             showBack: false,
             titleInset: NotesMetrics.gutter,
-            titleTopSpacing: 0,
+            titleTopSpacing: 15,
             trailing: [
               GlassIconButton(
                 icon: NotesIcons.newFolder,
@@ -102,107 +95,80 @@ class _FoldersScreenState extends State<FoldersScreen> {
                 ),
             ],
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    NotesMetrics.gutter,
-                    0,
-                    NotesMetrics.gutter,
-                    9,
-                  ),
-                  child: ValueListenableBuilder(
-                    valueListenable: _collapsed,
-                    builder: (context, collapsed, _) => SectionHeader(
-                      title: context.l10n.allFolders,
-                      padding: const EdgeInsets.only(right: 16),
-                      collapsed: collapsed,
-                      onToggle: () => _collapsed.value = !collapsed,
-                    ),
-                  ),
-                ),
-              ),
-              ValueListenableBuilder(
-                valueListenable: _collapsed,
-                builder: (context, collapsed, child) => TweenAnimationBuilder<double>(
-                  tween: Tween(end: collapsed ? 0 : 1),
-                  duration: _duration(context),
-                  curve: Curves.easeInOutCubic,
-                  builder: (context, extent, child) => _RevealSliver(extent: extent, child: child!),
-                  child: child,
-                ),
-                child: SliverMainAxisGroup(
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
-                      sliver: SliverList.builder(
-                        itemCount: (roots.length / _rootsPerGroup).ceil(),
-                        itemBuilder: (context, index) {
-                          final start = index * _rootsPerGroup;
-                          final end = math.min(roots.length, start + _rootsPerGroup);
-                          final group = Column(
-                            children: [
-                              for (var i = start; i < end; i++)
-                                _branch(context, roots[i], 0, i == 0, counts),
-                            ],
-                          );
-                          if (start != 0 && end != roots.length) return group;
-                          const radius = Radius.circular(NotesMetrics.groupRadius);
-                          return ClipRRect(
-                            borderRadius: BorderRadius.vertical(
-                              top: start == 0 ? radius : Radius.zero,
-                              bottom: end == roots.length ? radius : Radius.zero,
-                            ),
-                            child: group,
-                          );
-                        },
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 30),
-                        child: InsetGroup(
+              // One account, so the folders need no collapsible header.
+              const SliverToBoxAdapter(child: SizedBox(height: 12)),
+              SliverMainAxisGroup(
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
+                    sliver: SliverList.builder(
+                      itemCount: (roots.length / _rootsPerGroup).ceil(),
+                      itemBuilder: (context, index) {
+                        final start = index * _rootsPerGroup;
+                        final end = math.min(roots.length, start + _rootsPerGroup);
+                        final group = Column(
                           children: [
-                            _dim(
-                              ListRow(
-                                title: context.l10n.pinned,
-                                icon: NotesIcons.pin,
-                                value: _editing ? null : context.decimal(counts?.pinned ?? 0),
-                                onTap: () => _push(context, const PinnedScope()),
-                              ),
-                            ),
-                            _dim(
-                              ListRow(
-                                title: context.l10n.recentlyDeleted,
-                                icon: NotesIcons.trash,
-                                value: _editing
-                                    ? null
-                                    : context.decimal(
-                                        (counts?.trash ?? 0) + (folderSnap.data?.deleted ?? 0),
-                                      ),
-                                onTap: () => _push(context, const TrashScope()),
-                              ),
-                            ),
-                            _dim(
-                              ListRow(
-                                title: context.l10n.settings,
-                                icon: NotesIcons.settings,
-                                onTap: () => openSettings(context),
-                              ),
-                            ),
-                            _dim(
-                              ListRow(
-                                title: context.l10n.allNotes,
-                                icon: NotesIcons.allNotes,
-                                value: _editing ? null : context.decimal(counts?.total ?? 0),
-                                onTap: () => _push(context, const AllNotesScope()),
-                              ),
-                            ),
+                            for (var i = start; i < end; i++)
+                              _branch(context, roots[i], 0, i == 0, counts),
                           ],
-                        ),
+                        );
+                        if (start != 0 && end != roots.length) return group;
+                        const radius = Radius.circular(NotesMetrics.groupRadius);
+                        return ClipRRect(
+                          borderRadius: BorderRadius.vertical(
+                            top: start == 0 ? radius : Radius.zero,
+                            bottom: end == roots.length ? radius : Radius.zero,
+                          ),
+                          child: group,
+                        );
+                      },
+                    ),
+                  ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 28),
+                      child: InsetGroup(
+                        children: [
+                          _dim(
+                            ListRow(
+                              title: context.l10n.pinned,
+                              icon: NotesIcons.pin,
+                              value: _editing ? null : context.decimal(counts?.pinned ?? 0),
+                              onTap: () => _push(context, const PinnedScope()),
+                            ),
+                          ),
+                          _dim(
+                            ListRow(
+                              title: context.l10n.recentlyDeleted,
+                              icon: NotesIcons.trash,
+                              value: _editing
+                                  ? null
+                                  : context.decimal(
+                                      (counts?.trash ?? 0) + (folderSnap.data?.deleted ?? 0),
+                                    ),
+                              onTap: () => _push(context, const TrashScope()),
+                            ),
+                          ),
+                          _dim(
+                            ListRow(
+                              title: context.l10n.settings,
+                              icon: NotesIcons.settings,
+                              onTap: () => openSettings(context),
+                            ),
+                          ),
+                          _dim(
+                            ListRow(
+                              title: context.l10n.allNotes,
+                              icon: NotesIcons.allNotes,
+                              value: _editing ? null : context.decimal(counts?.total ?? 0),
+                              onTap: () => _push(context, const AllNotesScope()),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               if (tags.isNotEmpty)
                 SliverToBoxAdapter(
@@ -217,17 +183,10 @@ class _FoldersScreenState extends State<FoldersScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         SectionHeader(title: context.l10n.tags),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final tag in tags)
-                              _TagChip(
-                                label: '#$tag',
-                                onTap: () => _push(context, TagScope(tag)),
-                                colors: colors,
-                              ),
-                          ],
+                        _TagCloud(
+                          tags: tags,
+                          onTap: (tag) => _push(context, TagScope(tag)),
+                          colors: colors,
                         ),
                       ],
                     ),
@@ -405,85 +364,6 @@ class _FolderBranchState extends State<_FolderBranch> with SingleTickerProviderS
   }
 }
 
-/// Slides the visible cards behind their header. The lazy list keeps its
-/// viewport constraints and paint layers throughout the disclosure animation.
-class _RevealSliver extends SingleChildRenderObjectWidget {
-  const _RevealSliver({required this.extent, required Widget child}) : super(child: child);
-  final double extent;
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderReveal(extent);
-  @override
-  void updateRenderObject(BuildContext context, _RenderReveal renderObject) =>
-      renderObject.extent = extent;
-}
-
-class _RenderReveal extends RenderProxySliver {
-  _RenderReveal(this._extent);
-  double _extent;
-  double _shift = 0;
-
-  set extent(double value) {
-    if (value == _extent) return;
-    if (_extent == 1 || value == 1) markNeedsSemanticsUpdate();
-    _extent = value;
-    markNeedsLayout();
-  }
-
-  @override
-  void performLayout() {
-    if (_extent == 0) {
-      geometry = SliverGeometry.zero;
-      return;
-    }
-    super.performLayout();
-    if (_extent == 1 || geometry!.scrollOffsetCorrection != null) return;
-    final visible = math.min(geometry!.scrollExtent, constraints.remainingPaintExtent);
-    final height = visible * _extent;
-    _shift = visible - height;
-    final paint = calculatePaintOffset(constraints, from: 0, to: height);
-    geometry = SliverGeometry(
-      scrollExtent: height,
-      paintExtent: paint,
-      maxPaintExtent: height,
-      cacheExtent: calculateCacheOffset(constraints, from: 0, to: height),
-      hasVisualOverflow: true,
-    );
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (_extent == 0) return;
-    if (_extent == 1) {
-      super.paint(context, offset);
-    } else {
-      context.pushClipRect(
-        needsCompositing,
-        offset,
-        Offset.zero & Size(constraints.crossAxisExtent, geometry!.paintExtent),
-        (context, origin) => super.paint(context, origin - Offset(0, _shift)),
-      );
-    }
-  }
-
-  @override
-  bool hitTestChildren(
-    SliverHitTestResult result, {
-    required double mainAxisPosition,
-    required double crossAxisPosition,
-  }) =>
-      _extent == 1 &&
-      super.hitTestChildren(
-        result,
-        mainAxisPosition: mainAxisPosition,
-        crossAxisPosition: crossAxisPosition,
-      );
-
-  @override
-  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
-    if (_extent == 1) super.visitChildrenForSemantics(visitor);
-  }
-}
-
 enum _FolderAction { edit, move, delete }
 
 MenuAction<_FolderAction> _edit(BuildContext context) =>
@@ -574,40 +454,45 @@ class _FolderTile extends StatelessWidget {
     if (editing) {
       return locked ? Opacity(opacity: 0.4, child: IgnorePointer(child: row)) : row;
     }
-    final preview = lg.GlassContextMenu(
-      longPressDuration: const Duration(milliseconds: 450),
-      originSlotColor: colors.groupedBackground,
-      quality: overlayGlassQuality,
-      backdropBlur: 2,
-      barrierColor: colors.previewScrim,
-      previewBorderRadius: NotesMetrics.groupRadius,
-      previewBuilder: (context) => _FolderPreview(folder: folder, count: count),
-      actions: locked
-          ? [
-              lg.GlassContextMenuAction(
-                icon: const Icon(NotesIcons.compose),
-                onPressed: () => createAndOpenNote(context, folderId: folder.id),
-                child: Text(context.l10n.newNote),
-              ),
-            ]
-          : [
-              for (final action in actions)
+    final preview = _HidesChromeWhileOpen(
+      builder: (onOpened, onDismissed) => lg.GlassContextMenu(
+        onOpened: onOpened,
+        onDismissed: onDismissed,
+        longPressDuration: const Duration(milliseconds: 450),
+        originSlotColor: colors.groupedBackground,
+        quality: overlayGlassQuality,
+        backdropBlur: 2,
+        barrierColor: colors.previewScrim,
+        previewBorderRadius: NotesMetrics.groupRadius,
+        previewBuilder: (context) => _FolderPreview(folder: folder, count: count),
+        actions: locked
+            ? [
                 lg.GlassContextMenuAction(
-                  icon: Icon(action.icon),
-                  isDestructive: action.destructive,
-                  onPressed: () => onAction(action.value),
-                  child: Text(action.label),
+                  icon: const Icon(NotesIcons.compose),
+                  onPressed: () => createAndOpenNote(context, folderId: folder.id),
+                  child: Text(context.l10n.newNote),
                 ),
-            ],
-      child: row,
+              ]
+            : [
+                for (final action in actions)
+                  lg.GlassContextMenuAction(
+                    icon: Icon(action.icon),
+                    isDestructive: action.destructive,
+                    onPressed: () => onAction(action.value),
+                    child: Text(action.label),
+                  ),
+              ],
+        child: row,
+      ),
     );
     if (locked) return preview;
     return SwipeRow(
       key: ValueKey('swipe-${folder.id}'),
       endActionPane: ActionPane(
         motion: const BehindMotion(),
+        // The pane needs a positive ratio even before the first layout.
         extentRatio: (313 / (MediaQuery.sizeOf(context).width - NotesMetrics.gutter * 2)).clamp(
-          0.0,
+          0.1,
           0.92,
         ),
         children: [
@@ -742,22 +627,153 @@ class _FolderPreview extends StatelessWidget {
   }
 }
 
+/// The tag chips: three rows at most, then a chip that shows the rest, so a
+/// long tag list does not push the page down.
+class _TagCloud extends StatefulWidget {
+  const _TagCloud({required this.tags, required this.onTap, required this.colors});
+
+  final List<String> tags;
+  final ValueChanged<String> onTap;
+  final NotesColors colors;
+
+  @override
+  State<_TagCloud> createState() => _TagCloudState();
+}
+
+class _TagCloudState extends State<_TagCloud> {
+  static const _rows = 3;
+  static const _spacing = 8.0;
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        double width(String label) {
+          final painter = TextPainter(
+            text: TextSpan(text: label, style: _TagChip.style),
+            textDirection: direction,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          final result = painter.width + 2 * _TagChip.padding;
+          painter.dispose();
+          return math.min(result, constraints.maxWidth);
+        }
+
+        final labels = [for (final tag in widget.tags) '#$tag'];
+        final widths = [for (final label in labels) width(label)];
+        final fits = _fitting(widths, width(strings.showAllTags), constraints.maxWidth);
+        final collapsible = fits < labels.length;
+        final shown = collapsible && !_expanded ? fits : labels.length;
+        return Wrap(
+          spacing: _spacing,
+          runSpacing: _spacing,
+          children: [
+            for (var i = 0; i < shown; i++)
+              _TagChip(
+                label: labels[i],
+                onTap: () => widget.onTap(widget.tags[i]),
+                colors: widget.colors,
+              ),
+            if (collapsible)
+              _TagChip(
+                label: _expanded ? strings.showFewerTags : strings.showAllTags,
+                onTap: () => setState(() => _expanded = !_expanded),
+                colors: widget.colors,
+                accent: true,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// How many chips fit in [_rows] rows, keeping room for the Show All chip
+  /// when not all of them fit.
+  int _fitting(List<double> widths, double more, double max) {
+    int count(List<double> items) {
+      var row = 1;
+      var x = 0.0;
+      for (var i = 0; i < items.length; i++) {
+        final next = x == 0 ? items[i] : x + _spacing + items[i];
+        if (next <= max) {
+          x = next;
+          continue;
+        }
+        if (++row > _rows) return i;
+        x = items[i];
+      }
+      return items.length;
+    }
+
+    if (count(widths) == widths.length) return widths.length;
+    for (var n = widths.length - 1; n > 0; n--) {
+      if (count([...widths.take(n), more]) == n + 1) return n;
+    }
+    return 0;
+  }
+}
+
 class _TagChip extends StatelessWidget {
-  const _TagChip({required this.label, required this.onTap, required this.colors});
+  const _TagChip({
+    required this.label,
+    required this.onTap,
+    required this.colors,
+    this.accent = false,
+  });
+
+  static const padding = 14.0;
+  static const style = NotesText.subheadline;
 
   final String label;
   final VoidCallback onTap;
   final NotesColors colors;
 
+  /// The Show All chip, drawn in the accent color.
+  final bool accent;
+
   @override
   Widget build(BuildContext context) {
-    return PressScale(
-      onPressed: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(color: colors.cell, borderRadius: BorderRadius.circular(18)),
-        child: Text(label, style: NotesText.subheadline.copyWith(color: colors.label)),
+    return Semantics(
+      button: true,
+      child: PressScale(
+        onPressed: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: padding, vertical: 8),
+          decoration: ShapeDecoration(shape: const StadiumBorder(), color: colors.cell),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style.copyWith(color: accent ? colors.accent : colors.label),
+          ),
+        ),
       ),
     );
   }
+}
+
+/// Hides the floating bottom bar while a long-press menu is open, so the
+/// scrim covers it, as note rows do.
+class _HidesChromeWhileOpen extends StatefulWidget {
+  const _HidesChromeWhileOpen({required this.builder});
+
+  final Widget Function(VoidCallback onOpened, VoidCallback onDismissed) builder;
+
+  @override
+  State<_HidesChromeWhileOpen> createState() => _HidesChromeWhileOpenState();
+}
+
+class _HidesChromeWhileOpenState extends State<_HidesChromeWhileOpen> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => HideChromeBar(
+    active: _open,
+    child: widget.builder(() => setState(() => _open = true), () => setState(() => _open = false)),
+  );
 }

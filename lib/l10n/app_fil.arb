@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "Mag-backup ng mga tala at attachment sa iyong device.",
   "localBackupRestoreHelp": "Gumawa ng backup o ibalik ang mga tala mula sa backup file.",
-  "lockedNoteStatus": "Naka-lock"
+  "lockedNoteStatus": "Naka-lock",
+  "showAllTags": "Ipakita Lahat",
+  "showFewerTags": "Ipakita ang Mas Kaunti"
 }

@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "Sandarkan nota dan lampiran pada peranti anda.",
   "localBackupRestoreHelp": "Buat sandaran atau pulihkan nota daripada fail sandaran.",
-  "lockedNoteStatus": "Dikunci"
+  "lockedNoteStatus": "Dikunci",
+  "showAllTags": "Tunjukkan Semua",
+  "showFewerTags": "Tunjukkan Kurang"
 }

@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "สำรองโน้ตและไฟล์แนบไว้ในอุปกรณ์ของคุณ",
   "localBackupRestoreHelp": "สร้างข้อมูลสำรองหรือกู้คืนโน้ตจากไฟล์สำรอง",
-  "lockedNoteStatus": "ล็อกอยู่"
+  "lockedNoteStatus": "ล็อกอยู่",
+  "showAllTags": "แสดงทั้งหมด",
+  "showFewerTags": "แสดงน้อยลง"
 }

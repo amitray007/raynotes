@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "Salva una copia di note e allegati sul tuo dispositivo.",
   "localBackupRestoreHelp": "Crea un backup o ripristina le note da un file di backup.",
-  "lockedNoteStatus": "Bloccata"
+  "lockedNoteStatus": "Bloccata",
+  "showAllTags": "Mostra tutto",
+  "showFewerTags": "Mostra meno"
 }

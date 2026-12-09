@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "Cadangkan catatan dan lampiran di perangkat Anda.",
   "localBackupRestoreHelp": "Buat cadangan atau pulihkan catatan dari file cadangan.",
-  "lockedNoteStatus": "Terkunci"
+  "lockedNoteStatus": "Terkunci",
+  "showAllTags": "Tampilkan Semua",
+  "showFewerTags": "Tampilkan Lebih Sedikit"
 }

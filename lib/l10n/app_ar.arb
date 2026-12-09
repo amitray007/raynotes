@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "احتفظ بنسخة احتياطية من الملاحظات والمرفقات على جهازك.",
   "localBackupRestoreHelp": "أنشئ نسخة احتياطية أو استعد ملاحظاتك من ملف نسخة احتياطية.",
-  "lockedNoteStatus": "مقفلة"
+  "lockedNoteStatus": "مقفلة",
+  "showAllTags": "عرض الكل",
+  "showFewerTags": "عرض أقل"
 }
