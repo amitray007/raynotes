@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/app_passcode.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:sembast/sembast_memory.dart';
+import 'package:webcrypto/webcrypto.dart' as native;
 
 void main() {
   test('each passcode gets a fresh salt and a verifiable hash', () async {
@@ -22,6 +25,21 @@ void main() {
     expect(await AppPasscode.verify(pin, 'v1:broken:record'), isFalse);
     expect(await AppPasscode.verify(pin, 'v2:x:y'), isFalse);
     expect(() => AppPasscode.hash('123'), throwsArgumentError);
+  });
+
+  test('native WebCrypto matches Android passcode records from WebCrypto 0.6.0', () async {
+    const pin = '042817';
+    const records = [
+      ('v1:cm4tMC42LjAtZml4dHVyZQ==:K0WphcfjedOPYmbK0UO2gL3ICyDGefXxwmSwT7qFMGs=', 600000),
+      ('v2:cm4tMC42LjAtZml4dHVyZQ==:RRT8FHF9O0CrnYzoZbngKr2dJuHpw8e1hON4RlXmKHI=', 100000),
+    ];
+    final key = await native.Pbkdf2SecretKey.importRawKey(utf8.encode(pin));
+    for (final (record, iterations) in records) {
+      final [_, salt, digest] = record.split(':');
+      final bytes = await key.deriveBits(256, native.Hash.sha256, base64Decode(salt), iterations);
+      expect(base64Encode(bytes), digest);
+      expect(await AppPasscode.verify(pin, record), isTrue);
+    }
   });
 
   test('existing device locks and stale passcode writes keep their meaning', () async {
