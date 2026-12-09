@@ -114,34 +114,45 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
     super.dispose();
   }
 
+  /// Opens the Format panel in place of the keyboard, as Notes does. The
+  /// caret stays where it is.
+  void _openFormat() {
+    _formatOpen.value = true;
+    widget.editor.service.keyboardService?.closeKeyboard();
+  }
+
+  void _closeFormat() {
+    _formatOpen.value = false;
+    final selection = widget.editor.selection;
+    if (selection != null) widget.editor.service.keyboardService?.enableKeyBoard(selection);
+  }
+
   @override
   Widget build(BuildContext context) {
     final editor = widget.editor;
-    return EditorSurface(
-      radius: 24,
-      padding: EdgeInsets.zero,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ValueListenableBuilder(
-            valueListenable: _formatOpen,
-            builder: (context, open, child) => open ? child! : const SizedBox.shrink(),
-            child: ValueListenableBuilder(
-              valueListenable: _block,
-              builder: (context, block, _) => _ParagraphStyles(editor: editor, selected: block),
-            ),
+    return ValueListenableBuilder(
+      valueListenable: _formatOpen,
+      builder: (context, open, toolbar) => open
+          ? _FormatPanel(
+              editor: editor,
+              block: _block,
+              list: _list,
+              colors: _colors,
+              onClose: _closeFormat,
+            )
+          : toolbar!,
+      child: EditorSurface(
+        radius: 24,
+        padding: EdgeInsets.zero,
+        child: SizedBox(
+          height: 48,
+          child: ValueListenableBuilder(
+            valueListenable: _hasRange,
+            builder: (context, selected, child) =>
+                selected ? _SelectionTools(editor: editor, marks: _marks, colors: _colors) : child!,
+            child: _editingTools(context, editor),
           ),
-          SizedBox(
-            height: 48,
-            child: ValueListenableBuilder(
-              valueListenable: _hasRange,
-              builder: (context, selected, child) => selected
-                  ? _SelectionTools(editor: editor, marks: _marks, colors: _colors)
-                  : child!,
-              child: _editingTools(context, editor),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -153,7 +164,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
         builder: (context, open, _) => _ToolButton(
           label: context.l10n.format,
           active: open,
-          onPressed: () => _formatOpen.value = !open,
+          onPressed: open ? _closeFormat : _openFormat,
           child: Text(
             'Aa',
             style: NotesText.headline.copyWith(
@@ -205,17 +216,8 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
       for (final mark in TextMark.values)
         ListenableBuilder(
           listenable: Listenable.merge([editor.toggledStyleNotifier, editor.selectionNotifier]),
-          builder: (_, _) {
-            final caret = editor.selection?.end;
-            final previous = caret == null || caret.offset == 0
-                ? null
-                : editor.getNodeAtPath(caret.path)?.delta?.slice(caret.offset - 1, caret.offset);
-            final active =
-                editor.toggledStyle[mark.key] ??
-                previous?.everyAttributes((attrs) => attrs[mark.key] == true) ??
-                false;
-            return _MarkButton(editor: editor, mark: mark, active: active == true);
-          },
+          builder: (_, _) =>
+              _MarkButton(editor: editor, mark: mark, active: _caretMarkActive(editor, mark)),
         ),
       _ToolButton.icon(NotesIcons.keyboardDown, context.l10n.hideKeyboard, widget.onDismiss),
     ];
@@ -225,47 +227,6 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> {
       separatorBuilder: (_, _) => const SizedBox(width: 23.6),
       itemCount: tools.length,
       itemBuilder: (_, index) => tools[index],
-    );
-  }
-}
-
-class _ParagraphStyles extends StatelessWidget {
-  const _ParagraphStyles({required this.editor, required this.selected});
-
-  final EditorState editor;
-  final BlockStyle? selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = NotesColors.of(context);
-    final dark = CupertinoTheme.of(context).brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: colors.fill, borderRadius: BorderRadius.circular(17)),
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: Row(
-            children: [
-              for (final style in const [
-                BlockStyle.title,
-                BlockStyle.heading,
-                BlockStyle.subheading,
-                BlockStyle.body,
-              ])
-                Expanded(
-                  child: _StyleChip(
-                    style: style,
-                    selected: style == selected,
-                    onTap: () => applyBlockStyle(editor, style),
-                    labelColor: colors.label,
-                    thumbColor: dark ? const Color(0xFF636366) : CupertinoColors.white,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -550,60 +511,6 @@ class _ThemedGlyph extends StatelessWidget {
   Widget build(BuildContext context) => ToolbarIcon(glyph, color: NotesColors.of(context).label);
 }
 
-class _StyleChip extends StatelessWidget {
-  const _StyleChip({
-    required this.style,
-    required this.selected,
-    required this.onTap,
-    required this.labelColor,
-    required this.thumbColor,
-  });
-
-  final BlockStyle style;
-  final bool selected;
-  final VoidCallback onTap;
-  final Color labelColor;
-  final Color thumbColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = switch (style) {
-      BlockStyle.title => NotesText.headline.copyWith(fontSize: 18, fontWeight: FontWeight.w700),
-      BlockStyle.heading => NotesText.headline,
-      BlockStyle.subheading => NotesText.subheadline.copyWith(fontWeight: FontWeight.w600),
-      BlockStyle.body => NotesText.subheadline,
-      BlockStyle.monostyled => NotesText.subheadline.copyWith(fontFamily: 'monospace'),
-    };
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: PressScale(
-        onPressed: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          height: 30,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? thumbColor : null,
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                style.label(context.l10n),
-                style: text.copyWith(color: labelColor),
-                maxLines: 1,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// The Table menu, shown while the caret is in a table. The cell is read when
 /// the menu opens, since the menu may clear the selection.
 class _TableToolsButton extends StatefulWidget {
@@ -662,3 +569,393 @@ List<MenuAction<TableEdit>> tableMenuActions(BuildContext context) => [
     destructive: true,
   ),
 ];
+
+/// Whether [mark] applies at a collapsed caret: the style toggled for the
+/// next character, or else the mark of the character before the caret.
+bool _caretMarkActive(EditorState editor, TextMark mark) {
+  final selection = editor.selection;
+  if (selection != null && !selection.isCollapsed) return isMarkActive(editor, mark);
+  final caret = selection?.end;
+  final previous = caret == null || caret.offset == 0
+      ? null
+      : editor.getNodeAtPath(caret.path)?.delta?.slice(caret.offset - 1, caret.offset);
+  return (editor.toggledStyle[mark.key] ??
+          previous?.everyAttributes((attrs) => attrs[mark.key] == true) ??
+          false) ==
+      true;
+}
+
+/// The Notes Format panel: paragraph styles, text marks and colors, then
+/// lists, indents and quote, in grouped capsules. It takes the keyboard's
+/// place while open.
+class _FormatPanel extends StatelessWidget {
+  const _FormatPanel({
+    required this.editor,
+    required this.block,
+    required this.list,
+    required this.colors,
+    required this.onClose,
+  });
+
+  final EditorState editor;
+  final ValueListenable<BlockStyle?> block;
+  final ValueListenable<ListStyle?> list;
+  final ValueListenable<List<bool>> colors;
+  final VoidCallback onClose;
+
+  static const _gap = 8.0;
+
+  /// Runs a panel action. The editor reopens the keyboard when a command
+  /// moves the selection, so close it again while the panel stays open.
+  Future<void> _apply(FutureOr<void> Function() action) async {
+    await action();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => editor.service.keyboardService?.closeKeyboard(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final palette = NotesColors.of(context);
+    return EditorSurface(
+      radius: 28,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    strings.format,
+                    style: NotesText.headline.copyWith(color: palette.label),
+                  ),
+                ),
+              ),
+              Semantics(
+                button: true,
+                label: strings.close,
+                child: PressScale(
+                  onPressed: onClose,
+                  child: SizedBox.square(
+                    dimension: 44,
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: palette.fill, shape: BoxShape.circle),
+                        child: SizedBox.square(
+                          dimension: 30,
+                          child: Icon(
+                            CupertinoIcons.xmark,
+                            size: 14,
+                            color: palette.secondaryLabel,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ValueListenableBuilder(
+            valueListenable: block,
+            builder: (context, selected, _) => _StyleRow(
+              selected: selected,
+              onSelect: (style) => _apply(() => applyBlockStyle(editor, style)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ListenableBuilder(
+            listenable: Listenable.merge([
+              editor.toggledStyleNotifier,
+              editor.selectionNotifier,
+              colors,
+            ]),
+            builder: (context, _) => Row(
+              children: [
+                Expanded(
+                  flex: 4,
+                  child: _Capsule(
+                    children: [
+                      for (final mark in TextMark.values)
+                        _Segment(
+                          label: mark.label(strings),
+                          active: _caretMarkActive(editor, mark),
+                          onTap: () => _apply(() => toggleMark(editor, mark)),
+                          builder: (color) => _markLetter(mark, color),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: _gap),
+                Expanded(
+                  flex: 2,
+                  child: _Capsule(
+                    children: [
+                      _Segment(
+                        label: strings.highlight,
+                        onTap: () => _apply(() => toggleHighlight(editor)),
+                        builder: (color) => Icon(CupertinoIcons.paintbrush, size: 20, color: color),
+                      ),
+                      EditorActionMenu<TextColorOption>(
+                        actions: [
+                          for (final (i, option) in textColors.indexed)
+                            MenuAction(
+                              option,
+                              option.label(strings),
+                              checked: i < colors.value.length && colors.value[i],
+                            ),
+                        ],
+                        onSelected: (option) => _apply(() => applyTextColor(editor, option)),
+                        builder: (context, open) => _Segment(
+                          label: strings.textColor,
+                          onTap: open,
+                          builder: (_) => const _ColorDot(),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: _gap),
+          ValueListenableBuilder(
+            valueListenable: list,
+            builder: (context, current, _) => Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: _Capsule(
+                    children: [
+                      for (final (style, icon) in const [
+                        (ListStyle.bulleted, CupertinoIcons.list_bullet),
+                        (ListStyle.dashed, CupertinoIcons.list_dash),
+                        (ListStyle.numbered, CupertinoIcons.list_number),
+                      ])
+                        _Segment(
+                          label: style.label(strings),
+                          active: current == style,
+                          onTap: () => _apply(() => applyListStyle(editor, style)),
+                          builder: (color) => Icon(icon, size: 20, color: color),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: _gap),
+                Expanded(
+                  flex: 2,
+                  child: _Capsule(
+                    children: [
+                      _Segment(
+                        label: strings.decreaseIndent,
+                        onTap: () => _apply(() => outdent(editor)),
+                        builder: (color) =>
+                            Icon(CupertinoIcons.decrease_indent, size: 20, color: color),
+                      ),
+                      _Segment(
+                        label: strings.increaseIndent,
+                        onTap: () => _apply(() => indent(editor)),
+                        builder: (color) =>
+                            Icon(CupertinoIcons.increase_indent, size: 20, color: color),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: _gap),
+                Expanded(
+                  child: _Capsule(
+                    children: [
+                      _Segment(
+                        label: ListStyle.quote.label(strings),
+                        active: current == ListStyle.quote,
+                        onTap: () => _apply(() => applyListStyle(editor, ListStyle.quote)),
+                        builder: (color) => Icon(CupertinoIcons.text_quote, size: 20, color: color),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _markLetter(TextMark mark, Color color) => Text(
+    switch (mark) {
+      TextMark.bold => 'B',
+      TextMark.italic => 'I',
+      TextMark.underline => 'U',
+      TextMark.strikethrough => 'S',
+    },
+    textScaler: TextScaler.noScaling,
+    style: NotesText.headline.copyWith(
+      fontSize: 19,
+      height: 1,
+      fontWeight: mark == TextMark.bold ? FontWeight.w700 : FontWeight.w400,
+      fontStyle: mark == TextMark.italic ? FontStyle.italic : FontStyle.normal,
+      decoration: switch (mark) {
+        TextMark.underline => TextDecoration.underline,
+        TextMark.strikethrough => TextDecoration.lineThrough,
+        _ => TextDecoration.none,
+      },
+      decorationColor: color,
+      color: color,
+    ),
+  );
+}
+
+/// The paragraph styles, each written in its own style; the current one sits
+/// on an accent capsule. Scrolls sideways when the labels don't fit.
+class _StyleRow extends StatelessWidget {
+  const _StyleRow({required this.selected, required this.onSelect});
+
+  final BlockStyle? selected;
+  final ValueChanged<BlockStyle> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = NotesColors.of(context);
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final style in BlockStyle.values)
+            Semantics(
+              button: true,
+              selected: style == selected,
+              child: PressScale(
+                onPressed: () => onSelect(style),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  margin: const EdgeInsetsDirectional.only(end: 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(
+                    shape: const StadiumBorder(),
+                    color: style == selected ? palette.accent : null,
+                  ),
+                  child: Text(
+                    style.label(context.l10n),
+                    maxLines: 1,
+                    textScaler: TextScaler.noScaling,
+                    style: _sample(
+                      style,
+                    ).copyWith(color: style == selected ? const Color(0xFFFFFFFF) : palette.label),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Each label previews its style, scaled to fit one row.
+  TextStyle _sample(BlockStyle style) => switch (style) {
+    BlockStyle.title => NotesText.title3.copyWith(fontSize: 22, fontWeight: FontWeight.w700),
+    BlockStyle.heading => NotesText.headline.copyWith(fontSize: 18),
+    BlockStyle.subheading => NotesText.subheadline.copyWith(fontWeight: FontWeight.w600),
+    BlockStyle.body => NotesText.body,
+    BlockStyle.monostyled => NotesText.subheadline.copyWith(fontFamily: 'monospace'),
+  };
+}
+
+/// Segments that act as one control: a filled capsule with hairlines
+/// between its parts.
+class _Capsule extends StatelessWidget {
+  const _Capsule({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = NotesColors.of(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: ColoredBox(
+        color: palette.fill,
+        child: SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              for (final (i, child) in children.indexed) ...[
+                if (i > 0)
+                  SizedBox(width: 1, height: 24, child: ColoredBox(color: palette.separator)),
+                Expanded(child: child),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Segment extends StatelessWidget {
+  const _Segment({
+    required this.label,
+    required this.onTap,
+    required this.builder,
+    this.active = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+  final Widget Function(Color color) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = NotesColors.of(context);
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          color: active ? palette.accent : const Color(0x00000000),
+          alignment: Alignment.center,
+          child: ExcludeSemantics(child: builder(active ? const Color(0xFFFFFFFF) : palette.label)),
+        ),
+      ),
+    );
+  }
+}
+
+/// The text color button: a small wheel of the text colors.
+class _ColorDot extends StatelessWidget {
+  const _ColorDot();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.square(
+    dimension: 22,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: SweepGradient(
+          colors: [
+            Color(0xFFFF453A),
+            Color(0xFFFF9F0A),
+            Color(0xFFFFD60A),
+            Color(0xFF32D74B),
+            Color(0xFF0A84FF),
+            Color(0xFFBF5AF2),
+            Color(0xFFFF453A),
+          ],
+        ),
+      ),
+    ),
+  );
+}
