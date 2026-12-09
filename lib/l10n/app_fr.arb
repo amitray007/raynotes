@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "Sauvegardez vos notes et pièces jointes sur votre appareil.",
   "localBackupRestoreHelp": "Créez une sauvegarde ou restaurez vos notes à partir d’un fichier de sauvegarde.",
-  "lockedNoteStatus": "Verrouillée"
+  "lockedNoteStatus": "Verrouillée",
+  "showAllTags": "Tout afficher",
+  "showFewerTags": "Afficher moins"
 }

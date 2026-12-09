@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "Notları ve ekleri cihazınıza yedekleyin.",
   "localBackupRestoreHelp": "Bir yedek oluşturun veya notlarınızı yedek dosyasından geri yükleyin.",
-  "lockedNoteStatus": "Kilitli"
+  "lockedNoteStatus": "Kilitli",
+  "showAllTags": "Tümünü Göster",
+  "showFewerTags": "Daha Az Göster"
 }

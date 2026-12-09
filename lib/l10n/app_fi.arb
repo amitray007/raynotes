@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "Varmuuskopioi muistiinpanot ja liitteet laitteellesi.",
   "localBackupRestoreHelp": "Luo varmuuskopio tai palauta muistiinpanot varmuuskopiotiedostosta.",
-  "lockedNoteStatus": "Lukittu"
+  "lockedNoteStatus": "Lukittu",
+  "showAllTags": "Näytä kaikki",
+  "showFewerTags": "Näytä vähemmän"
 }

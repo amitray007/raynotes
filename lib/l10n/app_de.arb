@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "Sichere Notizen und Anhänge auf deinem Gerät.",
   "localBackupRestoreHelp": "Erstelle eine Sicherung oder stelle deine Notizen aus einer Sicherungsdatei wieder her.",
-  "lockedNoteStatus": "Gesperrt"
+  "lockedNoteStatus": "Gesperrt",
+  "showAllTags": "Alle anzeigen",
+  "showFewerTags": "Weniger anzeigen"
 }

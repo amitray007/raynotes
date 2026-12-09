@@ -22,7 +22,7 @@ void main() {
     await store.createNote(folderId: child.id);
     addTearDown(db.close);
   });
-  testWidgets('folder counts and nested disclosure survive a section collapse', (tester) async {
+  testWidgets('folder counts and nested disclosure', (tester) async {
     final locker = NoteLocker();
     addTearDown(locker.dispose);
     await tester.pumpWidget(
@@ -68,12 +68,8 @@ void main() {
     await tester.tap(find.byTooltip('Collapse Work'));
     await tester.pumpAndSettle();
     expect(find.text('Project').hitTestable(), findsNothing);
-    await tester.tap(find.text('All Folders'));
-    await tester.pumpAndSettle();
-    expect(find.text('Work').hitTestable(), findsNothing);
-    expect(find.text('All Notes').hitTestable(), findsNothing);
-    await tester.tap(find.text('All Folders'));
-    await tester.pumpAndSettle();
+    // The home screen has no collapsible "All Folders" header.
+    expect(find.text('All Folders'), findsNothing);
     expect(find.byTooltip('Expand Work'), findsOneWidget);
     expect(find.text('Project').hitTestable(), findsNothing);
     await tester.tap(find.byTooltip('Expand Work'));
@@ -139,7 +135,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('New Note'), findsNothing);
-      expect(find.text('All Folders').hitTestable(), findsOneWidget);
+      expect(find.text('All Notes').hitTestable(), findsOneWidget);
     }
 
     await hold('Project', PointerDeviceKind.mouse);
@@ -149,11 +145,69 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Edit Folder'), findsNothing);
-    expect(find.text('All Folders').hitTestable(), findsOneWidget);
+    expect(find.text('All Notes').hitTestable(), findsOneWidget);
 
     await tester.tap(find.text('Notes'));
     await tester.pumpAndSettle();
     expect(find.byType(NotesScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a long tag list stops at three rows until Show All', (tester) async {
+    await tester.runAsync(() async {
+      for (var i = 0; i < 30; i++) {
+        await store.createNote(
+          document: {
+            'document': {
+              'type': 'page',
+              'children': [
+                {
+                  'type': 'paragraph',
+                  'data': {
+                    'delta': [
+                      {'insert': '#topic$i'},
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        );
+      }
+    });
+    final locker = NoteLocker();
+    addTearDown(locker.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        store: store,
+        sync: SyncEngine(store),
+        locker: locker,
+        child: MaterialApp(
+          theme: notesTheme(Brightness.light),
+          builder: (context, child) =>
+              lg.GlassAccessibilityScope(reduceTransparency: true, child: child!),
+          home: const FoldersScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final chips = find.textContaining('#topic');
+    final rows = {for (final chip in chips.evaluate()) tester.getTopLeft(find.byWidget(chip.widget)).dy};
+    expect(chips.evaluate().length, lessThan(30));
+    expect(rows.length, lessThanOrEqualTo(3));
+    expect(find.text('Show All'), findsOneWidget);
+
+    await tester.dragUntilVisible(
+      find.text('Show All'),
+      find.byType(Scrollable).first,
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show All'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('#topic'), findsNWidgets(30));
+    expect(find.text('Show Less'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

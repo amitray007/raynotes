@@ -559,5 +559,7 @@
   "thai": "ไทย",
   "localBackupIntro": "Зберігайте резервні копії нотаток і вкладень на пристрої.",
   "localBackupRestoreHelp": "Створіть резервну копію або відновіть нотатки з файлу резервної копії.",
-  "lockedNoteStatus": "Заблоковано"
+  "lockedNoteStatus": "Заблоковано",
+  "showAllTags": "Показати всі",
+  "showFewerTags": "Показати менше"
 }

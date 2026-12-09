@@ -305,7 +305,7 @@ class _NoteRowState extends State<NoteRow> {
       extentRatio:
           ((actions.length * 60 + 10) /
                   (MediaQuery.sizeOf(context).width - 2 * NotesMetrics.gutter))
-              .clamp(0.0, 0.92),
+              .clamp(0.1, 0.92),
       children: [for (final a in actions) _RoundAction(action: a)],
     );
   }

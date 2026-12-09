@@ -2373,5 +2373,13 @@
   "lockedNoteStatus": "Locked",
   "@lockedNoteStatus": {
     "description": "Status in a note list row while the note is locked."
+  },
+  "showAllTags": "Show All",
+  "@showAllTags": {
+    "description": "Chip after the first rows of tags on the Folders screen that shows the remaining tags."
+  },
+  "showFewerTags": "Show Less",
+  "@showFewerTags": {
+    "description": "Chip at the end of the expanded tag list that hides the tags again."
   }
 }
