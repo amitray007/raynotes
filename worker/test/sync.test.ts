@@ -597,6 +597,34 @@ describe('push queue', () => {
     expect(ledger.size).toBe(0);
   });
 
+  it('keeps later revisions invisible while the first push write is pending', async () => {
+    let onDispatch!: () => void;
+    const dispatched = new Promise<void>((resolve) => { onDispatch = resolve; });
+    let onRelease!: () => void;
+    const released = new Promise<void>((resolve) => { onRelease = resolve; });
+    const { bucket } = memoryBucket({
+      beforePut: async (key) => {
+        if (key !== 'records/note/a') return;
+        onDispatch();
+        await released;
+      },
+    });
+    const read = (since: string) => pull(new R2RecordStore(bucket), since, false);
+    const records = [note('a', 1), note('b', 1)];
+    const writing = push(new R2RecordStore(bucket), records, () => 1);
+    await dispatched;
+    let cursor: string;
+    try {
+      const page = await read('');
+      expect(page.records).toEqual([]);
+      cursor = page.cursor;
+    } finally {
+      onRelease();
+      await writing;
+    }
+    expect((await read(cursor)).records).toEqual(records);
+  });
+
   it('publishes a legacy batch together and recovers an interrupted R2 stage', async () => {
     let dropStage = false;
     const { bucket: nativeBucket, objects } = memoryBucket({
