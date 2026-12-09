@@ -175,6 +175,13 @@ class _NotesScreenState extends State<NotesScreen> {
   NotesScope get scope => widget.scope;
   bool get _isTrash => scope is TrashScope;
 
+  /// Rows name their folder only where notes from several folders mix, as
+  /// in Notes; inside one folder the name would repeat the page title.
+  bool get _showsFolder => switch (scope) {
+    FolderScope() || TrashScope(folder: Folder()) => false,
+    _ => true,
+  };
+
   void _startSelecting() => setState(() {
     _selecting = true;
     _selectionLost = false;
@@ -413,9 +420,12 @@ class _NotesScreenState extends State<NotesScreen> {
             if (!_collapsed.contains(group.title))
               NoteSliver(
                 notes: group.notes,
+                folderLine: _showsFolder,
                 rowBuilder: (note) => _cachedRow(
                   note,
-                  note.folderId == defaultFolderId
+                  !_showsFolder
+                      ? null
+                      : note.folderId == defaultFolderId
                       ? context.l10n.notes
                       : folderNames[note.folderId],
                   now,

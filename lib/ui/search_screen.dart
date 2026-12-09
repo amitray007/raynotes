@@ -322,6 +322,7 @@ class _SearchResultsState extends State<_SearchResults> {
         ),
         NoteSliver(
           notes: results,
+          folderLine: true,
           rowBuilder: (note) => _row(
             note,
             note.folderId == defaultFolderId ? context.l10n.notes : folders[note.folderId],

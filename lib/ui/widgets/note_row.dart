@@ -19,14 +19,36 @@ import 'inset_group.dart';
 import 'note_photo_image.dart';
 import 'row_press_feedback.dart';
 
-const _rowHeight = 80.0;
+/// Space above and below the text of a note row.
+const _rowPadding = 9.0;
+
+/// The height of a note row at the current text size: two lines, or three
+/// when the row names its folder. Apple Notes rows are about 60 points.
+double noteRowExtent(BuildContext context, {required bool folderLine}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  double line(TextStyle style) => scaler.scale(style.fontSize!) * style.height!;
+  final secondary = line(NotesText.subheadline);
+  return 2 * _rowPadding +
+      line(NotesText.headline) +
+      2 +
+      secondary +
+      (folderLine ? 2 + secondary : 0);
+}
 
 /// A lazy inset card section. Each row keeps its own repaint boundary.
 class NoteSliver extends StatelessWidget {
-  const NoteSliver({super.key, required this.notes, required this.rowBuilder});
+  const NoteSliver({
+    super.key,
+    required this.notes,
+    required this.rowBuilder,
+    this.folderLine = false,
+  });
 
   final List<Note> notes;
   final Widget Function(Note note) rowBuilder;
+
+  /// Whether the rows show their folder, which adds a third line.
+  final bool folderLine;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +56,7 @@ class NoteSliver extends StatelessWidget {
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: NotesMetrics.gutter),
       sliver: SliverFixedExtentList(
-        itemExtent: _rowHeight,
+        itemExtent: noteRowExtent(context, folderLine: folderLine),
         delegate: SliverChildBuilderDelegate(
           (context, index) => _NoteCard(
             key: ValueKey(notes[index].id),
@@ -64,7 +86,10 @@ class _NoteCard extends StatelessWidget {
     final card = first
         ? child
         : CustomPaint(
-            foregroundPainter: _NoteSeparator(NotesColors.of(context).separator),
+            foregroundPainter: _NoteSeparator(
+              NotesColors.of(context).separator,
+              1 / MediaQuery.devicePixelRatioOf(context),
+            ),
             child: child,
           );
     if (!first && !last) return card;
@@ -78,20 +103,28 @@ class _NoteCard extends StatelessWidget {
   }
 }
 
+/// A hairline from the row text to 16 points short of the card edge, as in
+/// the folder cards.
 class _NoteSeparator extends CustomPainter {
-  const _NoteSeparator(this.color);
+  const _NoteSeparator(this.color, this.thickness);
 
   final Color color;
+  final double thickness;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.width <= 20) return;
-    canvas.drawRect(Rect.fromLTRB(20, 0, size.width, 0.5), Paint()..color = color);
+    const start = _textInset, end = NotesMetrics.gutter;
+    if (size.width <= start + end) return;
+    canvas.drawRect(Rect.fromLTRB(start, 0, size.width - end, thickness), Paint()..color = color);
   }
 
   @override
-  bool shouldRepaint(_NoteSeparator oldDelegate) => color != oldDelegate.color;
+  bool shouldRepaint(_NoteSeparator oldDelegate) =>
+      color != oldDelegate.color || thickness != oldDelegate.thickness;
 }
+
+/// Where the row text starts inside its card.
+const _textInset = 28.0;
 
 /// One swipe action: a round colored button with a caption, as in iOS 26+.
 class SwipeAction {
@@ -166,9 +199,13 @@ class _NoteRowState extends State<NoteRow> {
       onTap: widget.onTap,
       builder: (context, pressed, child) => AnimatedContainer(
         duration: pressed ? Duration.zero : const Duration(milliseconds: 150),
-        height: _rowHeight,
         color: pressed ? colors.cellPressed : colors.cell,
-        padding: EdgeInsets.fromLTRB(selecting ? 16 : 28, 0, 20, 0),
+        padding: EdgeInsets.fromLTRB(
+          selecting ? 16 : _textInset,
+          _rowPadding,
+          NotesMetrics.gutter,
+          _rowPadding,
+        ),
         child: child,
       ),
       child: Row(
@@ -355,7 +392,7 @@ class _Thumbnail extends StatelessWidget {
   final String base64;
 
   static final _cache = <String, ({String base64, Uint8List bytes})>{};
-  static const _size = 56.0;
+  static const _size = 44.0;
   static const _maxBytes = 8 * 1024 * 1024;
   static int _cacheBytes = 0;
 
