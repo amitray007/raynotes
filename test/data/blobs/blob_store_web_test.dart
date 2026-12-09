@@ -23,7 +23,7 @@ void main() {
     }
   }, skip: !kIsWeb);
 
-  test('upgrades legacy bytes in place and grants them a grace period', () async {
+  test('upgrades legacy bytes in place and guards blobs written since the cutoff', () async {
     final bytes = Uint8List.fromList([1, 2, 3]);
     final id = await blobIdFor(bytes);
     final ref = 'rnblob:$id';
@@ -40,12 +40,11 @@ void main() {
     final blobs = await openBlobStore() as IndexedDbBlobStore;
     try {
       expect(await blobs.get(ref), bytes);
-      final afterGrace = DateTime.now().add(const Duration(days: 8));
-      await blobs.deleteIfOlderThan(ref, afterGrace);
+      final beforePut = DateTime.now().subtract(const Duration(seconds: 1));
+      expect(await blobs.put(bytes), ref);
+      await blobs.deleteIfOlderThan(ref, beforePut);
       expect(await blobs.get(ref), bytes);
-      await blobs.deleteIfOlderThan(ref, DateTime.now().subtract(const Duration(days: 7)));
-      expect(await blobs.get(ref), bytes);
-      await blobs.deleteIfOlderThan(ref, afterGrace);
+      await blobs.deleteIfOlderThan(ref, DateTime.now().add(const Duration(seconds: 1)));
       expect(await blobs.get(ref), isNull);
     } finally {
       blobs.close();

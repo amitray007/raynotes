@@ -1073,35 +1073,35 @@ class NotesStore {
 
   /// Take the root snapshot and sweep before another transaction changes any
   /// note or queue. The pending sync store contains keys and versions only.
-  Future<void> sweepBlobRoots(DateTime now, Future<void> Function(Set<String>) sweep) =>
-      _db.transaction((txn) async {
-        final lastSweep = _meta.record('maintenance.blobGc.lastRun');
-        final last = await lastSweep.get(txn) as int?;
-        if (last != null && last > now.subtract(const Duration(days: 1)).millisecondsSinceEpoch) {
-          return;
+  Future<void> sweepBlobRoots(
+    DateTime now,
+    Future<Map<String, int>> Function(Set<String>, Map<String, int>, DateTime?) sweep,
+  ) => _db.transaction((txn) async {
+    final lastSweep = _meta.record('maintenance.blobGc.lastRun');
+    final last = await lastSweep.get(txn) as int?;
+    final previous = last == null ? null : DateTime.fromMillisecondsSinceEpoch(last);
+    if (previous != null && now.difference(previous) < const Duration(days: 1)) return;
+    final orphanRecord = _meta.record('maintenance.blobGc.orphans');
+    final firstSeen = (await orphanRecord.get(txn) as Map?)?.cast<String, int>() ?? const {};
+    final roots = <String>{};
+    for (final store in [_notes, _lockRecoveries]) {
+      for (final row in await store.find(txn)) {
+        if (row.value['document'] case final Map document) {
+          roots.addAll(noteBlobIds(document.cast<String, Object?>()));
         }
-        final roots = <String>{};
-        for (final store in [_notes, _lockRecoveries]) {
-          for (final row in await store.find(txn)) {
-            if (row.value['document'] case final Map document) {
-              roots.addAll(noteBlobIds(document.cast<String, Object?>()));
-            }
-          }
-        }
-        for (final queue in (await _metaEntries(
-          txn,
-          'sync.blobDownloads.',
-        )).values.whereType<List>()) {
-          roots.addAll(queue.whereType<String>());
-        }
-        for (final editors in _openNoteEditors.values) {
-          for (final editor in editors) {
-            roots.addAll(editor());
-          }
-        }
-        await sweep(roots);
-        await lastSweep.put(txn, now.millisecondsSinceEpoch);
-      });
+      }
+    }
+    for (final queue in (await _metaEntries(txn, 'sync.blobDownloads.')).values.whereType<List>()) {
+      roots.addAll(queue.whereType<String>());
+    }
+    for (final editors in _openNoteEditors.values) {
+      for (final editor in editors) {
+        roots.addAll(editor());
+      }
+    }
+    await orphanRecord.put(txn, await sweep(roots, firstSeen, previous));
+    await lastSweep.put(txn, now.millisecondsSinceEpoch);
+  });
 
   /// Every folder, removed ones included, for a backup.
   Future<List<Folder>> allFolders() async =>

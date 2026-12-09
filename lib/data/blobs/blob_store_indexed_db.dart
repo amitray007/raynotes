@@ -81,10 +81,8 @@ class IndexedDbBlobStore implements BlobStore {
     final ages = transaction.objectStore(_ageStore);
     if (await blobs.getKey(id) != null) {
       final writtenAt = await ages.getObject(id) as int?;
-      if (writtenAt == null) {
-        // V1 entries have no known age. Start their grace period now.
-        await ages.put(DateTime.now().millisecondsSinceEpoch, id);
-      } else if (writtenAt < cutoff.millisecondsSinceEpoch) {
+      // V1 entries predate the write timestamps. The sweep tracks their orphan age.
+      if (writtenAt == null || writtenAt < cutoff.millisecondsSinceEpoch) {
         await blobs.delete(id);
         await ages.delete(id);
       }

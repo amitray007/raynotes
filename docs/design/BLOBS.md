@@ -85,10 +85,11 @@ keeps a device with a fast clock from replacing a newer edit with a storage rewr
 
 ### Garbage collection
 
-On startup, at most once a day, collect every reference in all rows (trash, recovery drafts
-and local copies included) and delete local blobs that nothing references and that are older
-than 7 days. R2 blobs are not deleted for now; storage cost is small, and a server sweep can
-come later.
+On startup, at most once a day, collect references from all rows, pending downloads, and
+open editor documents. This includes trash, recovery drafts, and local copies. The sweep records
+when it first sees each orphan and clears the timestamp if a later sweep finds a reference. A
+local blob can be deleted after sweeps see it unreferenced at least seven days apart. R2 retains
+its blobs until a future server sweep.
 
 ## Delivery
 

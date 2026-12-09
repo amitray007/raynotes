@@ -15,10 +15,21 @@ class BlobGc {
     if (await store.readMeta<String>(blobMigrationKey) != 'done') return;
     final now = _now();
     final cutoff = now.subtract(const Duration(days: 7));
-    await store.sweepBlobRoots(now, (roots) async {
+    await store.sweepBlobRoots(now, (roots, firstSeen, previous) async {
+      final orphans = <String, int>{};
       for (final ref in await blobs.list()) {
-        if (!roots.contains(BinaryRef.idOf(ref))) await blobs.deleteIfOlderThan(ref, cutoff);
+        final id = BinaryRef.idOf(ref);
+        if (id == null || roots.contains(id)) continue;
+        final since = firstSeen[id] ?? now.millisecondsSinceEpoch;
+        if (since <= cutoff.millisecondsSinceEpoch && previous != null) {
+          // A put since the last sweep may still be waiting to publish its reference.
+          await blobs.deleteIfOlderThan(ref, previous);
+          if (await blobs.has(ref)) orphans[id] = now.millisecondsSinceEpoch;
+        } else {
+          orphans[id] = since;
+        }
       }
+      return orphans;
     });
   });
 }

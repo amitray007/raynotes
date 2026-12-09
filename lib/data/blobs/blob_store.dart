@@ -25,7 +25,7 @@ abstract interface class BlobStore {
   Future<bool> has(String ref);
   Future<void> delete(String ref);
 
-  /// Deletes only if the blob has aged past [cutoff] without another put.
+  /// Leaves blobs written at or after [cutoff] for a writer to finish publishing.
   Future<void> deleteIfOlderThan(String ref, DateTime cutoff);
 
   /// Lists the canonical references currently in the store.

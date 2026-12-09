@@ -488,11 +488,14 @@ void main() {
     final blobs = await FileBlobStore.open(folder);
     final local = await device('gc-during-sync', blobs: blobs);
     final orphan = await blobs.put(fixtureBytes(1));
-    final now = DateTime.now();
+    var now = DateTime.now();
     await File('${folder.path}/blobs/${BinaryRef.idOf(orphan)}')
         .setLastModified(now.subtract(const Duration(days: 8)));
     await local.store.createNote(document: noteDocumentFromLines(['Pending note']));
     await local.store.writeMeta(blobMigrationKey, 'done');
+    final gc = BlobGc(local.store, blobs, now: () => now);
+    await gc.run();
+    now = now.add(const Duration(days: 7));
 
     final started = Completer<void>();
     final finish = Completer<void>();
@@ -502,13 +505,13 @@ void main() {
     };
     final sync = local.sync.syncNow();
     await started.future;
-    final gc = BlobGc(local.store, blobs, now: () => now).run();
+    final sweep = gc.run();
     try {
       await Future<void>.delayed(Duration.zero);
       expect(await blobs.has(orphan), isTrue);
     } finally {
       finish.complete();
-      await Future.wait([sync, gc]);
+      await Future.wait([sync, sweep]);
     }
     expect(await blobs.has(orphan), isFalse);
   });
