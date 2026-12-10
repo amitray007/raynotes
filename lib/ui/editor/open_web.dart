@@ -14,16 +14,13 @@ Future<void>? _loading;
 @JS()
 extension type _NetworkInformation(JSObject _) implements JSObject {
   external bool? get saveData;
-  external String? get effectiveType;
 }
 
+// Slow links still prefetch after Folders paints: on Slow 4G, skipping it made the first note
+// open about 1 s slower and did not speed up startup. Only an explicit Save-Data request skips it.
 bool _allowsIdlePrefetch() {
   final connection = web.window.navigator.getProperty<_NetworkInformation?>('connection'.toJS);
-  if (connection?.saveData == true) return false;
-  return switch (connection?.effectiveType) {
-    'slow-2g' || '2g' || '3g' => false,
-    _ => true,
-  };
+  return connection?.saveData != true;
 }
 
 Future<void> _loadEditor() => _loading ??= editor
