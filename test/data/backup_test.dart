@@ -55,8 +55,9 @@ void main() {
     final notes = stringMapStoreFactory.store('notes');
     final pending = StoreRef<String, int>('pending');
     final marker = StoreRef<String, Object?>('meta').record('migration.noteText.v1');
-    final body = '\n${'§' * 2000}\nA Searchable Tail';
-    final document = noteDocumentFromLines(['Title', '', '§' * 2000, 'A Searchable Tail']);
+    final line = '§漢🌿"\\\t\r\b\f\u0001' * 200;
+    final body = '\n$line\nA Searchable Tail';
+    final document = noteDocumentFromLines(['Title', '', line, 'A Searchable Tail']);
     const now = 1234;
     final first = Note(
       id: 'migrated-first',
@@ -100,7 +101,9 @@ void main() {
     expect(outbound.single.updatedAt, now);
     expect(jsonEncode(outbound.single.data), jsonEncode(queued.toJson()));
     final backupAt = DateTime.utc(2026, 12, 10);
-    final archive = jsonDecode(await createBackup(store, now: backupAt)) as Map;
+    final backup = await createBackup(store, now: backupAt);
+    final archive = jsonDecode(backup) as Map;
+    expect((await backupSize(store)).bytes, closeTo(utf8.encode(backup).length, 3));
     expect(archive['version'], 4);
     expect(archive['notes'], unorderedEquals([first.toJson(), queued.toJson(), custom.toJson()]));
 
@@ -150,7 +153,7 @@ void main() {
     );
     final bytes = Uint8List.fromList([3, 5, 8]);
     final ref = await sourceBlobs.put(bytes);
-    final attachment = await sourceBlobs.put(Uint8List.fromList([0, 17, 255]));
+    final attachment = await sourceBlobs.put(Uint8List.fromList([0, 17, 255, 42]));
     await sourceBlobs.put(Uint8List.fromList([42]));
     final document = photoDocument(ref);
     final root = document['document'] as Map;
@@ -160,7 +163,7 @@ void main() {
     };
     (root['children'] as List).add({
       'type': attachmentBlockType,
-      'data': {'name': 'scan.pdf', 'size': 3, 'bytes': attachment},
+      'data': {'name': 'scan.pdf', 'size': 4, 'bytes': attachment},
     });
     final note = await source.createNote(document: document);
     await source.trashNote(note.id);
@@ -168,7 +171,7 @@ void main() {
     final text = await createBackup(source, now: at);
     final json = jsonDecode(text) as Map;
     expect(json['version'], 4);
-    expect(json['blobs'], {ref.substring(7): 'AwUI', attachment.substring(7): 'ABH/'});
+    expect(json['blobs'], {ref.substring(7): 'AwUI', attachment.substring(7): 'ABH/Kg=='});
     expect((await backupSize(source)).bytes, closeTo(utf8.encode(text).length, 3));
 
     final targetBlobs = await openTestBlobs();
@@ -191,8 +194,9 @@ void main() {
     expect(await restoreBackup(target, text), greaterThan(0));
     expect((await target.note(note.id))!.document, document);
     expect(await targetBlobs.get(ref), bytes);
-    expect(await targetBlobs.get(attachment), [0, 17, 255]);
+    expect(await targetBlobs.get(attachment), [0, 17, 255, 42]);
     await sourceBlobs.delete(ref);
+    await expectLater(backupSize(source), throwsFormatException);
     await expectLater(createBackup(source, now: at), throwsFormatException);
   });
 
@@ -457,9 +461,11 @@ void main() {
     await source.applyRemote([], rejectedLocks: [rejected]);
     expect(await locker.changePassword(source, 'retired', 'archive'), PasswordChange.changed);
     expect(await source.allNotes(), isEmpty);
-    expect((await backupSize(source)).notes, 1);
+    final size = await backupSize(source);
+    expect(size.notes, 1);
 
     final text = await createBackup(source, now: DateTime.utc(2026, 12, 8));
+    expect(size.bytes, closeTo(utf8.encode(text).length, 3));
     expect(text, isNot(contains('Only copy')));
     await expectLater(restoreBackup(target, text), throwsFormatException);
     await destination.configurePassword(target, 'destination');

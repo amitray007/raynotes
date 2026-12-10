@@ -260,14 +260,29 @@ Map<String, String> _foldSearchText(Map<String, String> text) =>
 
 class _SearchResultsState extends State<_SearchResults> with RouteShownState<_SearchResults> {
   static const _rowCacheLimit = 32;
+  static const _inlineCandidateLimit = 32;
   NotesStore? _store;
-  late Stream<List<Note>> _notes;
+  StreamSubscription<List<Note>>? _notesSubscription;
   late Stream<Map<String, String>> _folderNames;
   Map<String, _SearchText> _index = {};
   final _rows = <String, NoteRow>{};
-  List<Note>? _source;
+  List<Note> _notes = const [];
   List<Note> _matches = const [];
-  String _needle = '';
+  String? _matchedNeedle = '';
+  int _lookup = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.query.addListener(_updateMatches);
+  }
+
+  @override
+  void dispose() {
+    widget.query.removeListener(_updateMatches);
+    unawaited(_notesSubscription?.cancel());
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -275,20 +290,31 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
     final store = AppScope.of(context).store;
     if (store == _store) return;
     _store = store;
-    _source = null;
+    _lookup++;
+    unawaited(_notesSubscription?.cancel());
+    _notes = const [];
+    _matchedNeedle = '';
+    _matches = const [];
     _index = {};
     _rows.clear();
     _folderNames = store.watchFolders().map((folders) => {for (final f in folders) f.id: f.name});
-    _notes = whileShown(store.watchNotes).map((notes) {
-      final currentIds = notes.map((note) => note.id).toSet();
-      _index.removeWhere((id, _) => !currentIds.contains(id));
-      _rows.removeWhere((id, _) => !currentIds.contains(id));
-      for (final note in notes) {
-        if (note.locked && _rows[note.id]?.note.locked == false) _rows.remove(note.id);
-      }
-      _prepareIndex(notes);
-      return sortNotes(notes, NoteSort.dateEdited);
-    });
+    _notesSubscription = whileShown(store.watchNotes).listen(
+      _replaceNotes,
+      onError: (Object error) => debugPrint('Raynotes: could not load notes for search'),
+    );
+  }
+
+  void _replaceNotes(List<Note> notes) {
+    final currentIds = notes.map((note) => note.id).toSet();
+    _rows.removeWhere((id, _) => !currentIds.contains(id));
+    for (final note in notes) {
+      if (note.locked && _rows[note.id]?.note.locked == false) _rows.remove(note.id);
+    }
+    _prepareIndex(notes);
+    _notes = sortNotes(notes, NoteSort.dateEdited);
+    _matchedNeedle = null;
+    _matches = const [];
+    _updateMatches();
   }
 
   void _prepareIndex(List<Note> notes) {
@@ -327,56 +353,81 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
   Widget build(BuildContext context) => RepaintBoundary(
     child: StreamBuilder<Map<String, String>>(
       stream: _folderNames,
-      builder: (context, folders) => StreamBuilder<List<Note>>(
-        stream: _notes,
-        builder: (context, snapshot) => ValueListenableBuilder(
-          valueListenable: widget.query,
-          builder: (context, query, _) =>
-              _results(query, snapshot.data ?? const [], folders.data ?? const {}),
-        ),
-      ),
+      builder: (context, folders) => _results(widget.query.value, folders.data ?? const {}),
     ),
   );
 
   bool _matchesText(Note note, String needle) {
-    final text = _searchableText(note);
     final entry = _index[note.id];
-    if (entry != null && entry.plainText == text) return entry.folded.contains(needle);
+    if (entry != null) return entry.folded.contains(needle);
+    final text = _searchableText(note);
     final folded = text.toLowerCase();
     _index[note.id] = (plainText: text, folded: folded);
     return folded.contains(needle);
   }
 
-  List<Note> _filter(List<Note> notes, String needle) {
-    final sameSource = identical(_source, notes);
-    if (sameSource && needle == _needle) return _matches;
-    final candidates = sameSource && _needle.isNotEmpty && needle.startsWith(_needle)
-        ? _matches
-        : notes;
+  void _updateMatches() {
+    final lookup = ++_lookup;
+    final notes = _notes;
+    final needle = widget.query.value.toLowerCase();
+    final previousNeedle = _matchedNeedle;
+    final narrows =
+        previousNeedle != null && previousNeedle.isNotEmpty && needle.startsWith(previousNeedle);
+    final candidates = narrows ? _matches : notes;
     final tag = needle.startsWith('#') ? needle.substring(1) : null;
-    _source = notes;
-    _needle = needle;
-    return _matches = needle.isEmpty
-        ? notes.take(10).toList()
-        : [
-            for (final note in candidates)
-              if (tag != null
-                  ? note.tags.any((value) => value.startsWith(tag))
-                  : _matchesText(note, needle))
-                note,
-          ];
+    bool matches(Note note) =>
+        tag != null ? note.tags.any((value) => value.startsWith(tag)) : _matchesText(note, needle);
+    void publish(List<Note> results) => setState(() {
+      _matchedNeedle = needle;
+      _matches = results;
+    });
+
+    if (needle == previousNeedle) {
+      publish(_matches);
+    } else if (needle.isEmpty) {
+      publish(notes.take(10).toList());
+    } else if (candidates.length <= _inlineCandidateLimit) {
+      publish(candidates.where(matches).toList());
+    } else {
+      setState(() {});
+      unawaited(_scanMatches(lookup, candidates, matches, publish));
+    }
   }
 
-  Widget _results(String query, List<Note> notes, Map<String, String> folders) {
+  Future<void> _scanMatches(
+    int lookup,
+    List<Note> candidates,
+    bool Function(Note) matches,
+    void Function(List<Note>) publish,
+  ) async {
+    // Let input and frames run between slices, and stop when this lookup is superseded.
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted || lookup != _lookup) return;
+    final results = <Note>[];
+    final slice = Stopwatch()..start();
+    for (final note in candidates) {
+      if (matches(note)) results.add(note);
+      if (slice.elapsedMicroseconds >= 3000) {
+        await Future<void>.delayed(Duration.zero);
+        if (!mounted || lookup != _lookup) return;
+        slice.reset();
+      }
+    }
+    publish(results);
+  }
+
+  Widget _results(String query, Map<String, String> folders) {
     final needle = query.toLowerCase();
-    final results = _filter(notes, needle);
+    final current = needle == _matchedNeedle;
+    final results = current ? _matches : const <Note>[];
     return CustomScrollView(
       controller: widget.scroll,
       physics: const BouncingScrollPhysics(),
       slivers: [
-        SliverToBoxAdapter(
-          child: _SearchSummary(query: query, count: results.length),
-        ),
+        if (current)
+          SliverToBoxAdapter(
+            child: _SearchSummary(query: query, count: results.length),
+          ),
         NoteSliver(
           notes: results,
           folderLine: true,

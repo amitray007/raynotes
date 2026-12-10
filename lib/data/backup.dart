@@ -94,57 +94,158 @@ Stream<List<int>> _blobBase64(BinaryResolver binaries, String id) async* {
 
 Future<({int notes, int bytes})> backupSize(NotesStore store) async {
   final input = await _backupInput(store);
-  final now = DateTime.now();
-  var count = 0;
-  Stream<List<int>> countBlob(String id) async* {
-    final length = await store.binaries.binaryLength('${BinaryRef.prefix}$id');
-    if (length == null) throw const FormatException('Note media is unavailable');
-    count += ((length + 2) ~/ 3) * 4;
-  }
-
-  await for (final part in _archiveParts(input, now, countBlob)) {
-    count += part.length;
-  }
-  return (notes: input.rows.notes.length + input.rows.recoveries.length, bytes: count);
+  final rows = input.rows;
+  final [mediaBytes, jsonBytes] = await Future.wait([
+    _backupMediaSize(store.binaries, input.blobIds),
+    _backupJsonSize(input),
+  ]);
+  return (
+    notes: rows.notes.length + rows.recoveries.length,
+    bytes: _archiveHeader(DateTime.now()).length + jsonBytes + mediaBytes,
+  );
 }
+
+Future<int> _backupMediaSize(BinaryResolver binaries, Set<String> ids) async {
+  var count = 0;
+  for (final (index, id) in ids.indexed) {
+    final length = await binaries.binaryLength('${BinaryRef.prefix}$id');
+    if (length == null) throw const FormatException('Note media is unavailable');
+    count += _blobHeader(id).length + ((length + 2) ~/ 3) * 4 + 1;
+    if (index > 0) count++;
+  }
+  return count;
+}
+
+Future<int> _backupJsonSize(_BackupInput input) async {
+  final rows = input.rows;
+  var count = 0;
+  count += _foldersStart.length + await _jsonArraySize(rows.folders.map(_backupFolder));
+  count += _notesStart.length + await _jsonArraySize(rows.notes.map(_backupNote));
+  count +=
+      _recoveriesStart.length + await _jsonArraySize(rows.recoveries.entries.map(_backupRecovery));
+  // The tail object's opening brace counts the comma before the first field.
+  count += 1 + _jsonSize(_archiveTail(input)); // Close the recoveries array and count the tail.
+  return count;
+}
+
+Future<int> _jsonArraySize(Iterable<Map<String, Object?>> rows) async {
+  var count = 0;
+  final slice = Stopwatch()..start();
+  for (final row in rows) {
+    if (count > 0) count++;
+    count += _jsonSize(row);
+    if (slice.elapsedMicroseconds >= 8000) {
+      await Future<void>.delayed(Duration.zero);
+      slice.reset();
+    }
+  }
+  return count;
+}
+
+int _jsonStringSize(String value) {
+  var bytes = value.length + 2;
+  for (var i = 0; i < value.length; i++) {
+    final unit = value.codeUnitAt(i);
+    if (unit < 0x20) {
+      bytes += switch (unit) {
+        0x08 || 0x09 || 0x0a || 0x0c || 0x0d => 1,
+        _ => 5,
+      };
+    } else if (unit == 0x22 || unit == 0x5c) {
+      bytes++;
+    } else if (unit >= 0x80) {
+      if (unit < 0x800) {
+        bytes++;
+      } else if (unit < 0xd800 || unit > 0xdfff) {
+        bytes += 2;
+      } else if (unit <= 0xdbff &&
+          i + 1 < value.length &&
+          (value.codeUnitAt(i + 1) & 0xfc00) == 0xdc00) {
+        bytes += 2;
+        i++;
+      } else {
+        bytes += 5; // A lone surrogate is a six-byte JSON escape.
+      }
+    }
+  }
+  return bytes;
+}
+
+int _jsonSize(Object? value) {
+  switch (value) {
+    case String():
+      return _jsonStringSize(value);
+    case Map():
+      var bytes = value.isEmpty ? 2 : value.length + 1;
+      value.forEach((key, field) => bytes += _jsonStringSize(key as String) + 1 + _jsonSize(field));
+      return bytes;
+    case List():
+      var bytes = value.isEmpty ? 2 : value.length + 1;
+      for (final item in value) {
+        bytes += _jsonSize(item);
+      }
+      return bytes;
+    case null || true:
+      return 4;
+    case false:
+      return 5;
+    case num() when value.isFinite:
+      return value.toString().length;
+    default:
+      return _jsonBytes.convert(value).length;
+  }
+}
+
+const _foldersStart = '},"folders":[';
+const _notesStart = '],"notes":[';
+const _recoveriesStart = '],"recoveries":[';
+
+String _archiveHeader(DateTime now) =>
+    '{"format":"$_format","version":$_version,'
+    '"exportedAt":${jsonEncode(now.toUtc().toIso8601String())},"blobs":{';
+
+String _blobHeader(String id) => '"$id":"';
+
+Map<String, Object?> _backupFolder(Map<String, Object?> row) => Folder.fromJson(row).toJson();
+
+Map<String, Object?> _backupRecovery(MapEntry<String, Map<String, Object?>> row) => {
+  ..._backupNote(row.value),
+  'recoveryId': row.key,
+};
+
+Map<String, Object?> _archiveTail(_BackupInput input) => {
+  if (input.omittedDrafts > 0) 'omittedDrafts': input.omittedDrafts,
+  if (input.rows.recoveries.isNotEmpty || input.rows.notes.any((note) => note['lock'] != null))
+    'passwordCheck': ?input.rows.passwordCheck,
+  // App Lock belongs to a device: its biometrics may not exist on another.
+  'settings': {
+    for (final entry in input.rows.settings.entries)
+      if (!entry.key.startsWith('pref.appLock')) entry.key: entry.value,
+  },
+};
 
 Stream<List<int>> _archiveParts(
   _BackupInput input,
   DateTime now,
   Stream<List<int>> Function(String) blob,
 ) async* {
-  yield utf8.encode(
-    '{"format":"$_format","version":$_version,'
-    '"exportedAt":${jsonEncode(now.toUtc().toIso8601String())},"blobs":{',
-  );
+  yield utf8.encode(_archiveHeader(now));
   var first = true;
   for (final id in input.blobIds) {
     if (!first) yield const [0x2c];
     first = false;
-    yield utf8.encode('"$id":"');
+    yield utf8.encode(_blobHeader(id));
     yield* blob(id);
     yield const [0x22];
   }
-  yield utf8.encode('},"folders":[');
-  yield* _jsonArray(input.rows.folders.map((row) => Folder.fromJson(row).toJson()));
-  yield utf8.encode('],"notes":[');
+  yield utf8.encode(_foldersStart);
+  yield* _jsonArray(input.rows.folders.map(_backupFolder));
+  yield utf8.encode(_notesStart);
   yield* _jsonArray(input.rows.notes.map(_backupNote));
-  yield utf8.encode('],"recoveries":[');
-  yield* _jsonArray(
-    input.rows.recoveries.entries.map((row) => {..._backupNote(row.value), 'recoveryId': row.key}),
-  );
+  yield utf8.encode(_recoveriesStart);
+  yield* _jsonArray(input.rows.recoveries.entries.map(_backupRecovery));
   yield const [0x5d];
-  final tail = {
-    if (input.omittedDrafts > 0) 'omittedDrafts': input.omittedDrafts,
-    if (input.rows.recoveries.isNotEmpty || input.rows.notes.any((note) => note['lock'] != null))
-      'passwordCheck': ?input.rows.passwordCheck,
-    // App Lock belongs to a device: its biometrics may not exist on another.
-    'settings': {
-      for (final entry in input.rows.settings.entries)
-        if (!entry.key.startsWith('pref.appLock')) entry.key: entry.value,
-    },
-  };
-  for (final entry in tail.entries) {
+  for (final entry in _archiveTail(input).entries) {
     yield utf8.encode(',${jsonEncode(entry.key)}:');
     yield _jsonBytes.convert(entry.value);
   }
