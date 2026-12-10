@@ -7,5 +7,5 @@ command -v woff2_compress >/dev/null || {
   exit 1
 }
 
-flutter build web --release --wasm --enable-wasm-deferred-loading "$@"
+flutter build web --release --wasm --enable-wasm-deferred-loading --no-web-resources-cdn "$@"
 python3 tool/web_fonts.py build/web

@@ -60,6 +60,24 @@ To cut a release, set `version` in `pubspec.yaml`, merge it, then push a tag suc
 The release workflow signs with the key in the `RAYNOTES_KEYSTORE_BASE64` and
 `RAYNOTES_KEYSTORE_PASSWORD` repository secrets.
 
+## Host the web app
+
+Extract the web ZIP and serve the full directory over HTTPS. Keep the app, renderer and deferred
+chunks from the same release. Revalidate cached files on each visit because their names can stay
+the same across releases.
+
+- **Cloudflare Pages.** Upload the extracted directory with its included `_headers` file.
+- **Caddy.** Copy the included `Caddyfile` into your server configuration. Set `RAYNOTES_HOST`
+  to your domain and `RAYNOTES_WEB_ROOT` to the extracted directory.
+- **Other hosts.** Serve `.wasm` files as `application/wasm`. Enable gzip, Brotli or Zstandard
+  for Wasm and JavaScript. Send `Cross-Origin-Opener-Policy: same-origin`,
+  `Cross-Origin-Embedder-Policy: require-corp`, and `Cross-Origin-Resource-Policy: same-origin`
+  on the app and its assets. Use `Cache-Control: no-cache` with ETag or Last-Modified validators.
+
+In the browser console, `crossOriginIsolated` should return `true`. This lets supported browsers
+run the Skwasm renderer on a worker. Without the isolation headers, Skwasm uses the main thread.
+Browsers that cannot run Skwasm fall back to the bundled CanvasKit renderer.
+
 ## Develop
 
 Run Flutter, Dart and the Android SDK on a cloud machine, not on a local Mac. Tool versions
