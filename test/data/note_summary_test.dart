@@ -114,6 +114,29 @@ void main() {
     expect((await store.note(trashed.id))!.folderId, source.id);
   });
 
+  test('search summaries include stored and derived text and show locked titles only', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('summary-search.db');
+    final store = await NotesStore.open(db);
+    addTearDown(store.close);
+    final note = await store.createNote(document: noteDocumentFromLines(['Title', 'Body text']));
+    final row = stringMapStoreFactory.store('notes').record(note.id);
+    final stored = {...note.toStoredJson(), 'plainText': 'Title\nOriginal imported text'};
+    await row.put(db, stored);
+    expect(
+      (await store.watchNoteSummaries().first).single.searchText,
+      'Title\nOriginal imported text',
+    );
+    expect((await store.search('IMPORTED TEXT')).single.id, note.id);
+
+    final compact = {...stored, '_textFromDocument': true}..remove('plainText');
+    await row.put(db, compact);
+    expect((await store.watchNoteSummaries().first).single.searchText, 'Title\nBody text');
+    expect((await store.search('body text')).single.id, note.id);
+
+    await row.put(db, {...stored, 'lock': <String, Object?>{}});
+    expect((await store.watchNoteSummaries().first).single.searchText, 'Title');
+  });
+
   test('legacy rows retain their date and thumbnail while locked rows hide photos', () async {
     final db = await newDatabaseFactoryMemory().openDatabase('legacy.db');
     final store = await NotesStore.open(db);
