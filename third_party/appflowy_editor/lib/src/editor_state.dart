@@ -430,6 +430,7 @@ class EditorState {
     _observer.close();
     _asyncObserver.close();
     _debouncedSealHistoryItemTimer?.cancel();
+    undoManager.dispose();
     onDispose.value += 1;
     onDispose.dispose();
     document.dispose();
@@ -709,14 +710,13 @@ class EditorState {
     bool skipDebounce,
   ) {
     final source = options.resolvedSource;
-    undoManager.record(transaction, source);
+    final item = undoManager.record(transaction, source);
 
     // Only debounce-seal for user edits (grouping consecutive keystrokes).
-    if (source == TransactionSource.userEdit) {
-      if (skipDebounce && undoManager.undoStack.isNonEmpty) {
+    if (source == TransactionSource.userEdit && item != null) {
+      if (skipDebounce) {
         AppFlowyEditorLog.editor.debug('Seal history item');
-        final last = undoManager.undoStack.last;
-        last.seal();
+        item.seal();
       } else {
         _debouncedSealHistoryItem();
       }

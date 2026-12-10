@@ -87,6 +87,8 @@
   "editLink": "Chỉnh sửa liên kết",
   "addLink": "Thêm liên kết",
   "done": "Xong",
+  "undo": "Hoàn tác",
+  "redo": "Làm lại",
   "linkTo": "Liên kết tới",
   "urlOrNoteTitle": "URL hoặc tiêu đề ghi chú",
   "name": "Tên",

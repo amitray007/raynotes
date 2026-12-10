@@ -116,6 +116,7 @@ class BarIcon extends StatelessWidget {
     final colors = NotesColors.of(context);
     return Semantics(
       button: true,
+      enabled: onPressed != null,
       label: label,
       child: PressScale(
         onPressed: onPressed,

@@ -87,6 +87,8 @@
   "editLink": "Muokkaa linkkiä",
   "addLink": "Lisää linkki",
   "done": "Valmis",
+  "undo": "Kumoa",
+  "redo": "Tee uudelleen",
   "linkTo": "Linkki kohteeseen",
   "urlOrNoteTitle": "URL-osoite tai muistiinpanon otsikko",
   "name": "Nimi",

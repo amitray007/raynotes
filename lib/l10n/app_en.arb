@@ -345,6 +345,8 @@
     "description": "Label in links."
   },
   "done": "Done",
+  "undo": "Undo",
+  "redo": "Redo",
   "@done": {
     "description": "Label in links."
   },

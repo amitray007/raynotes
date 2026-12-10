@@ -87,6 +87,8 @@
   "editLink": "تعديل الرابط",
   "addLink": "إضافة رابط",
   "done": "تم",
+  "undo": "تراجع",
+  "redo": "إعادة",
   "linkTo": "رابط ل",
   "urlOrNoteTitle": "عنوان URL أو عنوان الملاحظة",
   "name": "اسم",
