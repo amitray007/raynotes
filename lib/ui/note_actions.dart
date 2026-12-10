@@ -77,9 +77,10 @@ Future<bool> moveNotesToFolder(BuildContext context, List<NoteListItem> notes) a
   if (notes.isEmpty) return false;
   final target = await chooseNoteDestination(context, notes);
   if (target == null) return false;
-  for (final note in notes.where((n) => n.folderId != target)) {
-    await scope.store.moveNote(note.id, target);
-  }
+  await scope.store.moveNotes(
+    notes.where((note) => note.folderId != target).map((note) => note.id),
+    target,
+  );
   scope.sync.noteLocalChange();
   return true;
 }

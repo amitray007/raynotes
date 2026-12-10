@@ -8,9 +8,9 @@ import 'package:flutter/foundation.dart' show kIsWeb, listEquals, mapEquals;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sembast/sembast.dart';
-// Sembast snapshots recreate wrappers around immutable record fields on reads.
+// Sembast exposes committed record generations through its store implementation.
 // ignore: implementation_imports
-import 'package:sembast/src/immutable_utils.dart' show ImmutableMap;
+import 'package:sembast/src/database_client_impl.dart' show getClient;
 import 'package:uuid/uuid.dart';
 
 import 'blobs/binary_resolver.dart';
@@ -880,18 +880,20 @@ class NotesStore {
 
   Future<void> setPinned(String id, bool pinned) => _update(id, (n) => n.copyWith(pinned: pinned));
 
-  Future<void> moveNote(String id, String folderId) => _db.transaction((txn) async {
-    final json = await _notes.record(id).get(txn);
-    if (json == null) return;
-    final note = Note.fromStoredJson(json);
-    if (!note.visible) return;
-    await _putNote(
-      note.copyWith(
-        folderId: await _liveDestination(folderId, txn),
-        updatedAt: _nextVersion(_now(), note.updatedAt),
-      ),
-      txn,
-    );
+  Future<void> moveNote(String id, String folderId) => moveNotes([id], folderId);
+
+  Future<void> moveNotes(Iterable<String> ids, String folderId) => _db.transaction((txn) async {
+    final destination = await _liveDestination(folderId, txn);
+    for (final id in ids) {
+      final json = await _notes.record(id).get(txn);
+      if (json == null) continue;
+      final note = Note.fromStoredJson(json);
+      if (!note.visible) continue;
+      await _putNote(
+        note.copyWith(folderId: destination, updatedAt: _nextVersion(_now(), note.updatedAt)),
+        txn,
+      );
+    }
   });
 
   Future<String> _liveDestination(String folderId, DatabaseClient txn) async {
@@ -2012,7 +2014,7 @@ class NotesStore {
   }
 }
 
-typedef _SummaryRecord = ({Map<String, Object?> fields, NoteSummary summary});
+typedef _SummaryRecord = ({Object row, NoteSummary summary});
 
 /// One committed Sembast snapshot feeds every list, including resumed routes.
 class _NoteSummaryIndex {
@@ -2035,6 +2037,7 @@ class _NoteSummaryIndex {
   final _changes = StreamController<List<NoteSummary>>.broadcast();
   late final StreamSubscription<List<NoteSummary>?> _subscription;
   var _records = <String, _SummaryRecord>{};
+  Object? _generation;
   List<NoteSummary>? _snapshot;
 
   void listen(MultiStreamController<List<NoteSummary>> controller) {
@@ -2059,24 +2062,28 @@ class _NoteSummaryIndex {
   }
 
   List<NoteSummary>? _refresh() {
+    // Sembast replaces this cached list on every commit or IndexedDB import
+    // that changes the store. A query notification can still be in flight.
+    final rows = getClient(_db).getSembastStore(_notes).currentRecords;
+    if (identical(rows, _generation)) return null;
     final records = <String, _SummaryRecord>{};
     final summaries = <NoteSummary>[];
-    for (final row in _notes.findSync(_db)) {
-      final value = row.value;
-      // Compare the underlying field references without walking documents.
-      final fields = value is ImmutableMap<String, Object?> ? value.rawMap : value;
-      if (fields['purged'] == true) continue;
-      final previous = _records[row.key];
+    for (final row in rows) {
+      final key = row.key as String;
+      final previous = _records[key];
       late final NoteSummary summary;
-      if (previous != null && mapEquals(previous.fields, fields)) {
+      if (previous != null && identical(previous.row, row)) {
         summary = previous.summary;
       } else {
+        final fields = row.rawValue as Map<String, Object?>;
+        if (fields['purged'] == true) continue;
         final next = NoteSummary.fromJson(fields);
         summary = previous != null && next.sameFields(previous.summary) ? previous.summary : next;
       }
-      records[row.key] = (fields: fields, summary: summary);
+      records[key] = (row: row, summary: summary);
       summaries.add(summary);
     }
+    _generation = rows;
     _records = records;
     if (listEquals(_snapshot, summaries)) return null;
     return _snapshot = List<NoteSummary>.unmodifiable(summaries);
@@ -2086,6 +2093,7 @@ class _NoteSummaryIndex {
     await _subscription.cancel();
     unawaited(_changes.close());
     _records.clear();
+    _generation = null;
     _snapshot = null;
   }
 }
