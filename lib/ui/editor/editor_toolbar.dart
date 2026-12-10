@@ -103,15 +103,14 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> with WidgetsBindingOb
   }
 
   /// Closing the keyboard ends editing, as in Notes: the toolbar gives way to
-  /// the page's bottom bar. The Format panel hides the keyboard on purpose,
-  /// and a sheet or page pushed on top takes the keyboard with it, so neither
-  /// ends editing.
+  /// the page's bottom bar. A sheet or page pushed on top can take the
+  /// keyboard with it while editing continues.
   @override
   void didChangeMetrics() {
     final shown = View.of(context).viewInsets.bottom > 0;
     final hidden = _keyboardShown && !shown;
     _keyboardShown = shown;
-    if (!hidden || _formatOpen.value) return;
+    if (!hidden) return;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
     if (ModalRoute.of(context)?.isCurrent == false) return;
@@ -136,33 +135,38 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> with WidgetsBindingOb
     super.dispose();
   }
 
-  /// Opens the Format panel in place of the keyboard, as Notes does. The
-  /// caret stays where it is.
-  void _openFormat() {
-    _formatOpen.value = true;
-    widget.editor.service.keyboardService?.closeKeyboard();
-  }
+  void _openFormat() => _formatOpen.value = true;
 
-  void _closeFormat() {
-    _formatOpen.value = false;
-    final selection = widget.editor.selection;
-    if (selection != null) widget.editor.service.keyboardService?.enableKeyBoard(selection);
-  }
+  void _closeFormat() => _formatOpen.value = false;
 
   @override
   Widget build(BuildContext context) {
     final editor = widget.editor;
     return ValueListenableBuilder(
       valueListenable: _formatOpen,
-      builder: (context, open, toolbar) => open
-          ? _FormatPanel(
-              editor: editor,
-              block: _block,
-              list: _list,
-              colors: _colors,
-              onClose: _closeFormat,
-            )
-          : toolbar!,
+      builder: (context, open, toolbar) {
+        if (!open) return toolbar!;
+
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+        final availableHeight =
+            MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).vertical - keyboard;
+        final panel = ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: (availableHeight / 2).clamp(0.0, double.infinity)),
+          child: _FormatPanel(
+            editor: editor,
+            block: _block,
+            list: _list,
+            colors: _colors,
+            onClose: _closeFormat,
+          ),
+        );
+        if (keyboard > 0) return panel;
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [panel, const SizedBox(height: 6), toolbar!],
+        );
+      },
       child: EditorSurface(
         radius: 24,
         padding: EdgeInsets.zero,
@@ -608,8 +612,7 @@ bool _caretMarkActive(EditorState editor, TextMark mark) {
 }
 
 /// The Notes Format panel: paragraph styles, text marks and colors, then
-/// lists, indents and quote, in grouped capsules. It takes the keyboard's
-/// place while open.
+/// lists, indents and quote, in grouped capsules.
 class _FormatPanel extends StatelessWidget {
   const _FormatPanel({
     required this.editor,
@@ -627,15 +630,6 @@ class _FormatPanel extends StatelessWidget {
 
   static const _gap = 8.0;
 
-  /// Runs a panel action. The editor reopens the keyboard when a command
-  /// moves the selection, so close it again while the panel stays open.
-  Future<void> _apply(FutureOr<void> Function() action) async {
-    await action();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => editor.service.keyboardService?.closeKeyboard(),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
@@ -643,9 +637,10 @@ class _FormatPanel extends StatelessWidget {
     return EditorSurface(
       radius: 28,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: ListView(
+        primary: false,
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
         children: [
           Row(
             children: [
@@ -659,6 +654,7 @@ class _FormatPanel extends StatelessWidget {
                 ),
               ),
               Semantics(
+                container: true,
                 button: true,
                 label: strings.close,
                 child: PressScale(
@@ -686,10 +682,8 @@ class _FormatPanel extends StatelessWidget {
           const SizedBox(height: 6),
           ValueListenableBuilder(
             valueListenable: block,
-            builder: (context, selected, _) => _StyleRow(
-              selected: selected,
-              onSelect: (style) => _apply(() => applyBlockStyle(editor, style)),
-            ),
+            builder: (context, selected, _) =>
+                _StyleRow(selected: selected, onSelect: (style) => applyBlockStyle(editor, style)),
           ),
           const SizedBox(height: 12),
           ListenableBuilder(
@@ -708,7 +702,7 @@ class _FormatPanel extends StatelessWidget {
                         _Segment(
                           label: mark.label(strings),
                           active: _caretMarkActive(editor, mark),
-                          onTap: () => _apply(() => toggleMark(editor, mark)),
+                          onTap: () => toggleMark(editor, mark),
                           builder: (color) => _markLetter(mark, color),
                         ),
                     ],
@@ -721,7 +715,7 @@ class _FormatPanel extends StatelessWidget {
                     children: [
                       _Segment(
                         label: strings.highlight,
-                        onTap: () => _apply(() => toggleHighlight(editor)),
+                        onTap: () => toggleHighlight(editor),
                         builder: (color) => Icon(CupertinoIcons.paintbrush, size: 20, color: color),
                       ),
                       EditorActionMenu<TextColorOption>(
@@ -733,7 +727,7 @@ class _FormatPanel extends StatelessWidget {
                               checked: i < colors.value.length && colors.value[i],
                             ),
                         ],
-                        onSelected: (option) => _apply(() => applyTextColor(editor, option)),
+                        onSelected: (option) => applyTextColor(editor, option),
                         builder: (context, open) => _Segment(
                           label: strings.textColor,
                           onTap: open,
@@ -763,7 +757,7 @@ class _FormatPanel extends StatelessWidget {
                         _Segment(
                           label: style.label(strings),
                           active: current == style,
-                          onTap: () => _apply(() => applyListStyle(editor, style)),
+                          onTap: () => applyListStyle(editor, style),
                           builder: (color) => Icon(icon, size: 20, color: color),
                         ),
                     ],
@@ -776,13 +770,13 @@ class _FormatPanel extends StatelessWidget {
                     children: [
                       _Segment(
                         label: strings.decreaseIndent,
-                        onTap: () => _apply(() => outdent(editor)),
+                        onTap: () => outdent(editor),
                         builder: (color) =>
                             Icon(CupertinoIcons.decrease_indent, size: 20, color: color),
                       ),
                       _Segment(
                         label: strings.increaseIndent,
-                        onTap: () => _apply(() => indent(editor)),
+                        onTap: () => indent(editor),
                         builder: (color) =>
                             Icon(CupertinoIcons.increase_indent, size: 20, color: color),
                       ),
@@ -796,7 +790,7 @@ class _FormatPanel extends StatelessWidget {
                       _Segment(
                         label: ListStyle.quote.label(strings),
                         active: current == ListStyle.quote,
-                        onTap: () => _apply(() => applyListStyle(editor, ListStyle.quote)),
+                        onTap: () => applyListStyle(editor, ListStyle.quote),
                         builder: (color) => Icon(CupertinoIcons.text_quote, size: 20, color: color),
                       ),
                     ],
