@@ -80,18 +80,22 @@ class FolderPage extends StatelessWidget {
     super.key,
     required this.title,
     required this.children,
+    this.trailingSliver,
     this.onBack,
     this.done,
   });
 
   final String title;
   final List<Widget> children;
+  final Widget? trailingSliver;
   final VoidCallback? onBack;
   final Widget? done;
 
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
+    final trailing = trailingSliver;
+    const scrollPadding = EdgeInsets.only(top: 14, bottom: 28);
     return Material(
       type: MaterialType.transparency,
       child: lg.GlassScaffold(
@@ -112,11 +116,26 @@ class FolderPage extends StatelessWidget {
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            child: ListView(
-              padding: const EdgeInsets.only(top: 14, bottom: 28),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              children: children,
-            ),
+            child: trailing == null
+                ? ListView(
+                    padding: scrollPadding,
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    children: children,
+                  )
+                : CustomScrollView(
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverPadding(
+                        padding: scrollPadding,
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            SliverList.list(children: children),
+                            trailing,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),

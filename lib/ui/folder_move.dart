@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
@@ -91,8 +92,55 @@ class _DestinationSheetState extends State<_DestinationSheet> {
         final blocked = source == null
             ? const <String>{}
             : tree?.subtreeIds(source.id) ?? const <String>{};
+        final folders = tree != null && _expanded ? tree.rows().toList() : const <FolderRow>[];
+        final header = SectionHeader(
+          title: source == null ? context.l10n.folders : context.l10n.destination,
+        );
+        final shortcuts = [
+          ListRow(
+            title: context.l10n.newFolder,
+            titleColor: colors.accent,
+            icon: NotesIcons.newFolder,
+            onTap: _createDestination,
+          ),
+          ListRow(
+            title: context.l10n.allFolders,
+            icon: NotesIcons.allNotes,
+            chevron: false,
+            trailing: source == null
+                ? Icon(
+                    _expanded ? CupertinoIcons.chevron_down : NotesIcons.forward(context),
+                    size: 15,
+                    color: colors.secondaryLabel,
+                  )
+                : null,
+            onTap: source == null
+                ? () => setState(() => _expanded = !_expanded)
+                : () => _select(null),
+          ),
+        ];
+        final itemCount = shortcuts.length + folders.length;
+        Widget rowAt(int index) {
+          if (index < shortcuts.length) return shortcuts[index];
+          final (:folder, :depth) = folders[index - shortcuts.length];
+          return ListRow(
+            title: folder.localizedName(context.l10n),
+            indent: folderIndent(source == null ? depth + 1 : depth),
+            leading: FolderGlyph(appearance: folder.appearance),
+            chevron: false,
+            trailing: notes.isNotEmpty && notes.every((n) => n.folderId == folder.id)
+                ? Icon(CupertinoIcons.check_mark, color: colors.accent)
+                : null,
+            titleColor: blocked.contains(folder.id) ? colors.tertiaryLabel : null,
+            onTap: blocked.contains(folder.id) ? null : () => _select(folder.id),
+          );
+        }
+
         return FolderPage(
           title: source == null ? context.l10n.moveToFolder : context.l10n.moveFolder,
+          trailingSliver: kIsWeb
+              ? _DestinationRows(header: header, itemCount: itemCount, rowAt: rowAt)
+              : null,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 18),
@@ -133,51 +181,66 @@ class _DestinationSheetState extends State<_DestinationSheet> {
                 ],
               ),
             ),
-            InsetGroup(
-              header: SectionHeader(
-                title: source == null ? context.l10n.folders : context.l10n.destination,
+            if (!kIsWeb)
+              InsetGroup(
+                header: header,
+                separatorEndIndent: 16,
+                children: List.generate(itemCount, rowAt),
               ),
-              separatorEndIndent: 16,
-              children: [
-                ListRow(
-                  title: context.l10n.newFolder,
-                  titleColor: colors.accent,
-                  icon: NotesIcons.newFolder,
-                  onTap: _createDestination,
-                ),
-                ListRow(
-                  title: context.l10n.allFolders,
-                  icon: NotesIcons.allNotes,
-                  chevron: false,
-                  trailing: source == null
-                      ? Icon(
-                          _expanded ? CupertinoIcons.chevron_down : NotesIcons.forward(context),
-                          size: 15,
-                          color: colors.secondaryLabel,
-                        )
-                      : null,
-                  onTap: source == null
-                      ? () => setState(() => _expanded = !_expanded)
-                      : () => _select(null),
-                ),
-                if (tree != null && _expanded)
-                  for (final (:folder, :depth) in tree.rows())
-                    ListRow(
-                      title: folder.localizedName(context.l10n),
-                      indent: folderIndent(source == null ? depth + 1 : depth),
-                      leading: FolderGlyph(appearance: folder.appearance),
-                      chevron: false,
-                      trailing: notes.isNotEmpty && notes.every((n) => n.folderId == folder.id)
-                          ? Icon(CupertinoIcons.check_mark, color: colors.accent)
-                          : null,
-                      titleColor: blocked.contains(folder.id) ? colors.tertiaryLabel : null,
-                      onTap: blocked.contains(folder.id) ? null : () => _select(folder.id),
-                    ),
-              ],
-            ),
           ],
         );
       },
+    );
+  }
+}
+
+/// Keeps offscreen destination rows out of the sheet's initial layout.
+class _DestinationRows extends StatelessWidget {
+  const _DestinationRows({required this.header, required this.itemCount, required this.rowAt});
+
+  final Widget header;
+  final int itemCount;
+  final Widget Function(int) rowAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = NotesColors.of(context);
+    const radius = Radius.circular(NotesMetrics.groupRadius);
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 20),
+      sliver: SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          SliverList.builder(
+            itemCount: itemCount,
+            itemBuilder: (context, index) {
+              final row = ColoredBox(
+                color: colors.cell,
+                child: Stack(
+                  children: [
+                    rowAt(index),
+                    if (index > 0)
+                      const PositionedDirectional(
+                        top: 0,
+                        start: 56,
+                        end: 16,
+                        child: InsetDivider(),
+                      ),
+                  ],
+                ),
+              );
+              if (index > 0 && index < itemCount - 1) return row;
+              return ClipRRect(
+                borderRadius: BorderRadius.vertical(
+                  top: index == 0 ? radius : Radius.zero,
+                  bottom: index == itemCount - 1 ? radius : Radius.zero,
+                ),
+                child: row,
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }
