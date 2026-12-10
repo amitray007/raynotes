@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../l10n/strings.dart';
 import '../../theme/tokens.dart';
+import 'desktop_list_scrollbar.dart';
 import 'glass.dart';
 
 /// A page with floating glass bar buttons, an iOS large title that hands off
@@ -19,6 +20,7 @@ class NotesPage extends StatefulWidget {
     this.trailing = const [],
     this.bottomBar,
     this.showBack = true,
+    this.showDesktopScrollbar = false,
     this.scrollCacheExtent,
     this.titleInset = NotesMetrics.gutter + 4,
     this.titleTopSpacing = 8,
@@ -31,6 +33,7 @@ class NotesPage extends StatefulWidget {
   final List<Widget> trailing;
   final Widget? bottomBar;
   final bool showBack;
+  final bool showDesktopScrollbar;
   final ScrollCacheExtent? scrollCacheExtent;
   final double titleInset;
   final double titleTopSpacing;
@@ -78,75 +81,78 @@ class _NotesPageState extends State<NotesPage> {
               )
             : null);
     const barTop = 8.0;
-    return Scaffold(
-      backgroundColor: colors.groupedBackground,
-      body: Stack(
-        children: [
-          CustomScrollView(
-            controller: _scroll,
-            scrollCacheExtent: widget.scrollCacheExtent,
-            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-            slivers: [
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: padding.top + barTop + NotesMetrics.iconButton + widget.titleTopSpacing,
-                ),
+    final body = Stack(
+      children: [
+        CustomScrollView(
+          controller: _scroll,
+          scrollCacheExtent: widget.scrollCacheExtent,
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          slivers: [
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: padding.top + barTop + NotesMetrics.iconButton + widget.titleTopSpacing,
               ),
-              SliverToBoxAdapter(
-                child: _LargeTitle(
-                  title: widget.title,
-                  subtitle: widget.subtitle,
-                  inset: widget.titleInset,
-                ),
+            ),
+            SliverToBoxAdapter(
+              child: _LargeTitle(
+                title: widget.title,
+                subtitle: widget.subtitle,
+                inset: widget.titleInset,
               ),
-              ...widget.slivers,
-              SliverToBoxAdapter(child: SizedBox(height: padding.bottom + 120)),
-            ],
-          ),
-          ValueListenableBuilder(
-            valueListenable: _contentUnderBar,
-            child: _EdgeFade(height: padding.top + barTop + NotesMetrics.iconButton + 12),
-            builder: (context, contentUnderBar, fade) =>
-                _TopEdge(contentUnderBar: contentUnderBar, fade: fade!),
-          ),
-          Positioned(
-            top: padding.top + barTop,
-            left: NotesMetrics.gutter,
-            right: NotesMetrics.gutter,
-            child: SizedBox(
-              height: NotesMetrics.iconButton,
-              // The top buttons read the page behind them once, together.
-              child: lg.GlassBackdropGroup(
-                child: Row(
-                  children: [
-                    ?leading,
-                    Expanded(
-                      child: ValueListenableBuilder(
-                        valueListenable: _collapsed,
-                        builder: (context, collapsed, _) => AnimatedOpacity(
-                          opacity: collapsed ? 1 : 0,
-                          duration: MediaQuery.disableAnimationsOf(context)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 180),
-                          child: _InlineTitle(title: widget.title, subtitle: widget.subtitle),
-                        ),
+            ),
+            ...widget.slivers,
+            SliverToBoxAdapter(child: SizedBox(height: padding.bottom + 120)),
+          ],
+        ),
+        ValueListenableBuilder(
+          valueListenable: _contentUnderBar,
+          child: _EdgeFade(height: padding.top + barTop + NotesMetrics.iconButton + 12),
+          builder: (context, contentUnderBar, fade) =>
+              _TopEdge(contentUnderBar: contentUnderBar, fade: fade!),
+        ),
+        Positioned(
+          top: padding.top + barTop,
+          left: NotesMetrics.gutter,
+          right: NotesMetrics.gutter,
+          child: SizedBox(
+            height: NotesMetrics.iconButton,
+            // The top buttons read the page behind them once, together.
+            child: lg.GlassBackdropGroup(
+              child: Row(
+                children: [
+                  ?leading,
+                  Expanded(
+                    child: ValueListenableBuilder(
+                      valueListenable: _collapsed,
+                      builder: (context, collapsed, _) => AnimatedOpacity(
+                        opacity: collapsed ? 1 : 0,
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        child: _InlineTitle(title: widget.title, subtitle: widget.subtitle),
                       ),
                     ),
-                    ...widget.trailing,
-                  ],
-                ),
+                  ),
+                  ...widget.trailing,
+                ],
               ),
             ),
           ),
-          if (widget.bottomBar != null)
-            Positioned(
-              left: NotesMetrics.gutter,
-              right: NotesMetrics.gutter,
-              bottom: padding.bottom + 12,
-              child: widget.bottomBar!,
-            ),
-        ],
-      ),
+        ),
+        if (widget.bottomBar != null)
+          Positioned(
+            left: NotesMetrics.gutter,
+            right: NotesMetrics.gutter,
+            bottom: padding.bottom + 12,
+            child: widget.bottomBar!,
+          ),
+      ],
+    );
+    return Scaffold(
+      backgroundColor: colors.groupedBackground,
+      body: widget.showDesktopScrollbar
+          ? DesktopListScrollbar(controller: _scroll, child: body)
+          : body,
     );
   }
 }

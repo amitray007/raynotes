@@ -14,6 +14,7 @@ import '../data/store.dart';
 import '../theme/tokens.dart';
 import 'note_actions.dart';
 import 'widgets/chrome_bar.dart';
+import 'widgets/desktop_list_scrollbar.dart';
 import 'widgets/glass.dart';
 import 'widgets/note_row.dart';
 import 'widgets/route_shown.dart';
@@ -420,24 +421,27 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
     final needle = query.toLowerCase();
     final current = needle == _matchedNeedle;
     final results = current ? _matches : const <Note>[];
-    return CustomScrollView(
+    return DesktopListScrollbar(
       controller: widget.scroll,
-      physics: const BouncingScrollPhysics(),
-      slivers: [
-        if (current)
-          SliverToBoxAdapter(
-            child: _SearchSummary(query: query, count: results.length),
+      child: CustomScrollView(
+        controller: widget.scroll,
+        physics: const BouncingScrollPhysics(),
+        slivers: [
+          if (current)
+            SliverToBoxAdapter(
+              child: _SearchSummary(query: query, count: results.length),
+            ),
+          NoteSliver(
+            notes: results,
+            folderLine: true,
+            rowBuilder: (note) => _row(
+              note,
+              note.folderId == defaultFolderId ? context.l10n.notes : folders[note.folderId],
+              needle,
+            ),
           ),
-        NoteSliver(
-          notes: results,
-          folderLine: true,
-          rowBuilder: (note) => _row(
-            note,
-            note.folderId == defaultFolderId ? context.l10n.notes : folders[note.folderId],
-            needle,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

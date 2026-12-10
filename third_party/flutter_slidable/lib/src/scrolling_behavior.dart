@@ -70,10 +70,12 @@ class _SlidableScrollingBehaviorState extends State<SlidableScrollingBehavior> {
   }
 
   void handleScrollingChanged() {
-    if (widget.closeOnScroll &&
-        scrollPosition != null &&
-        scrollPosition!.isScrollingNotifier.value) {
-      widget.controller.close();
+    final controller = widget.controller;
+    // Pointer scroll starts a scroll activity for every wheel event.
+    if (scrollPosition?.isScrollingNotifier.value == true &&
+        !controller.animation.isDismissed &&
+        !controller.closing) {
+      controller.close();
     }
   }
 
