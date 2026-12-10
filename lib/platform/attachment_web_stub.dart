@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 String? webAttachmentPreviewType(String name) => null;
 
+String? webAttachmentPlaybackType(String name) => null;
+
 Future<void> openWebAttachment(
   String name,
   String mimeType,

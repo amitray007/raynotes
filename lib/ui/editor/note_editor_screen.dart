@@ -85,6 +85,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   final _editing = ValueNotifier(false);
   final _editedAt = ValueNotifier(0);
   final _attachmentView = ValueNotifier(AttachmentView.large);
+  AttachmentCapture _capture = nativeAttachmentCapture;
+  StreamSubscription<AttachmentCapture>? _captureChanges;
   final _math = ValueNotifier<MathSuggestion?>(null);
   bool _initialized = false;
   ModalRoute<dynamic>? _entrance;
@@ -105,6 +107,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (kIsWeb) {
+      _captureChanges = watchAttachmentCapture().listen((capture) {
+        if (mounted && _capture != capture) setState(() => _capture = capture);
+      });
+    }
   }
 
   @override
@@ -701,6 +708,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _checkedSortChanges?.cancel();
     _autoSaveChanges?.cancel();
     _fontChanges?.cancel();
+    _captureChanges?.cancel();
     _detach();
     _editedAt.dispose();
     _attachmentView.dispose();
@@ -898,6 +906,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                                 ? KeyboardToolbar(
                                     key: ObjectKey(editor),
                                     editor: editor,
+                                    capture: _capture,
                                     onDismiss: _done,
                                     onChecklistAction: _onChecklistAction,
                                     onAttachOpen: () => _attachCaret = editor.selection,
@@ -908,6 +917,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                                     ignoring: note == null || editor == null,
                                     child: IdleToolbar(
                                       editable: note?.readOnly != true,
+                                      capture: _capture,
                                       onChecklist: () => _startEditingThen(toggleChecklist),
                                       onAttach: (source) => _addAttachment(editor!, source),
                                       onCompose: () =>
@@ -1217,7 +1227,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
 
   /// The icon row at the top of the menu.
   List<MenuAction<String>> _headerActions(Note note) => [
-    if (canCaptureAttachments && !note.readOnly)
+    if (_capture.camera && !note.readOnly)
       MenuAction(
         'scan',
         context.l10n.scan,

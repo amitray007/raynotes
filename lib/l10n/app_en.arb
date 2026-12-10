@@ -116,6 +116,18 @@
   "@recordAudio": {
     "description": "Label in attachments."
   },
+  "cropScan": "Crop Scan",
+  "@cropScan": {
+    "description": "Title of the document scan crop dialog."
+  },
+  "dragToCropScan": "Drag across the part of the photo to keep.",
+  "@dragToCropScan": {
+    "description": "Instruction for selecting a rectangular scan crop."
+  },
+  "playAudio": "Play Audio",
+  "@playAudio": {
+    "description": "Action to play an audio attachment in the browser."
+  },
   "attachFile": "Attach File",
   "@attachFile": {
     "description": "Label in attachments."

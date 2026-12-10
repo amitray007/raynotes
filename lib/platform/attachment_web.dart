@@ -26,6 +26,15 @@ String? webAttachmentPreviewType(String name) {
   };
 }
 
+String? webAttachmentPlaybackType(String name) {
+  final type = switch (lookupMimeType(name)) {
+    'video/webm' => 'audio/webm',
+    final String type when type.startsWith('audio/') => type,
+    _ => null,
+  };
+  return type != null && web.HTMLAudioElement().canPlayType(type).isNotEmpty ? type : null;
+}
+
 Future<void> openWebAttachment(
   String name,
   String mimeType,
