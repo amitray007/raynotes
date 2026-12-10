@@ -6,20 +6,46 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:webcrypto/webcrypto.dart' as native;
 
-/// Existing installations store a boolean. A passcode replaces that value in
-/// the same device-only record, so enabling or changing it takes one write.
+/// The device-only record holds the lock setting, verifier and optional public
+/// passkey together so changes can compare and replace the whole credential.
 final class AppLockCredential {
   const AppLockCredential(this.stored);
+
+  factory AppLockCredential.withPasskey(String hash, AppPasskey key) =>
+      AppLockCredential('$_passkeyPrefix$hash|${key.credentialId}|${key.publicKey}');
+
   final Object? stored;
   static const off = AppLockCredential(false);
   static const device = AppLockCredential(true);
+  static const _passkeyPrefix = 'passkey1|';
 
   bool get enabled => stored != null && stored != false;
+
   String? get passcodeHash => switch (stored) {
+    String hash when hash.startsWith(_passkeyPrefix) => hash.split('|')[1],
     String hash => hash,
     _ => null,
   };
+
+  AppPasskey? get passkey {
+    final encoded = stored;
+    if (encoded is! String || !encoded.startsWith(_passkeyPrefix)) return null;
+    return switch (encoded.split('|')) {
+      [_, _, final id, final key] when id.isNotEmpty && key.isNotEmpty => (
+        credentialId: id,
+        publicKey: key,
+      ),
+      _ => null,
+    };
+  }
+
+  AppLockCredential withPasscodeHash(String hash) {
+    final key = passkey;
+    return key == null ? AppLockCredential(hash) : AppLockCredential.withPasskey(hash, key);
+  }
 }
+
+typedef AppPasskey = ({String credentialId, String publicKey});
 
 abstract final class AppPasscode {
   static final _digits = RegExp(r'^[0-9]{6}$');

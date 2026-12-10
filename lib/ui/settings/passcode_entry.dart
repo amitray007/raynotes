@@ -7,9 +7,15 @@ import '../../theme/tokens.dart';
 
 /// One entry step, shared by setup, changes and the full-screen lock.
 class PasscodeEntry extends StatefulWidget {
-  const PasscodeEntry({super.key, required this.prompt, required this.onSubmit});
+  const PasscodeEntry({
+    super.key,
+    required this.prompt,
+    required this.onSubmit,
+    this.autofocus = true,
+  });
   final String prompt;
   final Future<String?> Function(String) onSubmit;
+  final bool autofocus;
 
   @override
   State<PasscodeEntry> createState() => _PasscodeEntryState();
@@ -72,7 +78,7 @@ class _PasscodeEntryState extends State<PasscodeEntry> {
             constraints: const BoxConstraints(maxWidth: 220),
             child: CupertinoTextField(
               controller: _controller,
-              autofocus: true,
+              autofocus: widget.autofocus,
               readOnly: _busy,
               obscureText: true,
               autofillHints: null,

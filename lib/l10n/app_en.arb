@@ -1443,6 +1443,30 @@
   "@createPasscode": {
     "description": "Label in lock pages."
   },
+  "addPasskey": "Add Passkey",
+  "@addPasskey": {
+    "description": "Starts passkey enrollment after the user confirms the app passcode."
+  },
+  "createPasskey": "Create Passkey",
+  "@createPasskey": {
+    "description": "Starts the browser passkey creation prompt."
+  },
+  "removePasskey": "Remove Passkey",
+  "@removePasskey": {
+    "description": "Removes the passkey from App Lock while keeping the passcode."
+  },
+  "usePasskey": "Use Passkey",
+  "@usePasskey": {
+    "description": "Starts the browser passkey unlock prompt."
+  },
+  "couldntCreatePasskey": "Couldn’t create a passkey. Your passcode still works.",
+  "@couldntCreatePasskey": {
+    "description": "Error when the browser cannot create a passkey."
+  },
+  "couldntUnlockWithPasskey": "Couldn’t unlock with your passkey. Try your passcode.",
+  "@couldntUnlockWithPasskey": {
+    "description": "Error when the browser cannot verify a passkey."
+  },
   "protectTheApp": "Protect the app",
   "@protectTheApp": {
     "description": "Label in lock pages."
