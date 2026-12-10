@@ -511,6 +511,40 @@ void main() {
     expect(results, findsNothing);
   });
 
+  testWidgets('search applies the latest broad query and can narrow its results', (tester) async {
+    final store = await _launch(tester);
+    await tester.runAsync(() async {
+      for (var index = 0; index < 40; index++) {
+        await store.createNote(document: noteDocumentFromLines(['Field report $index', '#field']));
+      }
+    });
+    await _tap(tester, find.text('Search').hitTestable());
+    final search = find.byType(SearchScreen);
+    final field = find.descendant(of: search, matching: find.byType(CupertinoTextField));
+
+    await tester.enterText(field, 'unmatched');
+    await tester.enterText(field, 'Field report');
+    await tester.pumpAndSettle();
+    await _waitForStoreUpdate(tester, find.text('40 Found'));
+    expect(find.text('No result found'), findsNothing);
+
+    await tester.enterText(field, 'Field report 39');
+    await tester.pumpAndSettle();
+    expect(find.text('1 Found'), findsOneWidget);
+    final row = find.descendant(of: search, matching: find.byType(NoteRow));
+    expect(tester.widget<NoteRow>(row).note.title, 'Field report 39');
+
+    await tester.enterText(field, '#fie');
+    await tester.pumpAndSettle();
+    expect(find.text('40 Found'), findsOneWidget);
+
+    await tester.enterText(field, 'unmatched');
+    await tester.enterText(field, '');
+    await tester.pumpAndSettle();
+    expect(find.text('Recent Notes'), findsOneWidget);
+    expect(find.text('No result found'), findsNothing);
+  });
+
   testWidgets('a search result opens the editor and Back returns to the original list', (
     tester,
   ) async {
