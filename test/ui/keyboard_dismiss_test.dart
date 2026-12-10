@@ -47,13 +47,13 @@ void main() {
     expect(dismissed, hasLength(1));
   });
 
-  testWidgets('the Format panel keeps editing while the keyboard is hidden', (tester) async {
+  testWidgets('closing the keyboard while Format is open ends editing', (tester) async {
     final dismissed = await mount(tester);
     await tester.tap(find.text('Aa'));
     await tester.pumpAndSettle();
+    expect(find.text('Format'), findsOneWidget);
     tester.view.viewInsets = FakeViewPadding.zero;
     await tester.pump();
-    expect(dismissed, isEmpty);
-    expect(find.text('Format'), findsOneWidget);
+    expect(dismissed, hasLength(1));
   });
 }
