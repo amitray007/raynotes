@@ -1459,41 +1459,52 @@ class _TopBar extends StatelessWidget {
     final editor = editingEditor;
     final editing = editor != null;
     final edge = ShapeDecoration(shape: StadiumBorder(side: editorOverlayBorder(context)));
-    final actions = DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: edge,
-      child: GlassButtonGroup(
-        endInset: 8,
-        children: [
-          const SizedBox(width: 4),
-          if (editor != null) _HistoryButtons(editor: editor),
-          EditorActionMenu<String>(
-            keepFocus: editing,
-            actions: _shareActions(context),
-            onSelected: onMenuChoice,
-            builder: (context, open) => BarIcon(
-              icon: NotesIcons.share,
-              label: context.l10n.share,
-              onPressed: hasNote ? open : null,
-            ),
-          ),
-          EditorActionMenu<String>(
-            keepFocus: editing,
-            actions: menuActions,
-            header: headerActions,
-            onSelected: onMenuChoice,
-            builder: (context, open) => Padding(
-              padding: const EdgeInsetsDirectional.only(end: 4),
-              child: BarIcon(
-                icon: NotesIcons.more,
-                label: context.l10n.more,
-                onPressed: hasNote ? open : null,
-              ),
-            ),
-          ),
-        ],
+    final buttons = [
+      const SizedBox(width: 4),
+      if (editor != null) _HistoryButtons(editor: editor),
+      EditorActionMenu<String>(
+        keepFocus: editing,
+        actions: _shareActions(context),
+        onSelected: onMenuChoice,
+        builder: (context, open) => BarIcon(
+          icon: NotesIcons.share,
+          label: context.l10n.share,
+          onPressed: hasNote ? open : null,
+        ),
       ),
-    );
+      EditorActionMenu<String>(
+        keepFocus: editing,
+        actions: menuActions,
+        header: headerActions,
+        onSelected: onMenuChoice,
+        builder: (context, open) => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 4),
+          child: BarIcon(
+            icon: NotesIcons.more,
+            label: context.l10n.more,
+            onPressed: hasNote ? open : null,
+          ),
+        ),
+      ),
+    ];
+    // The wider editing capsule uses the editor's frosted fallback to avoid backdrop blur.
+    final actions = editing
+        ? SizedBox(
+            height: NotesMetrics.iconButton,
+            child: EditorSurface(
+              radius: NotesMetrics.iconButton / 2,
+              padding: const EdgeInsetsDirectional.only(
+                start: 4,
+                end: 8,
+              ).resolve(Directionality.of(context)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
+            ),
+          )
+        : DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: edge,
+            child: GlassButtonGroup(endInset: 8, children: buttons),
+          );
     return Row(
       children: [
         DecoratedBox(
