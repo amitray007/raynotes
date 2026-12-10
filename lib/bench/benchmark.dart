@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../data/blobs/binary_resolver.dart';
 import '../data/store.dart';
+import 'desktop_editor_stub.dart' if (dart.library.js_interop) 'desktop_editor.dart';
 import 'driver.dart';
 import 'fixture.dart';
 import 'metrics.dart';
@@ -73,6 +74,10 @@ Future<void> runBench({
     final firstMemory = memoryBytes();
     final firstRebuilds = metrics.rebuildSnapshot();
 
+    if (kIsWeb && desktopEditorBench) {
+      await runDesktopEditorBench(driver, store);
+      return;
+    }
     await driver.widget('populated Folders page', foldersReady, hittable: true);
     final interactiveUs = clock.elapsedMicroseconds;
     mark('$_startup:end');
