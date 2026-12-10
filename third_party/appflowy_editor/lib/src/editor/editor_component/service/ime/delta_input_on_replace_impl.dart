@@ -1,6 +1,7 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_editor/src/editor/editor_component/service/ime/character_shortcut_event_helper.dart';
 import 'package:appflowy_editor/src/editor/editor_component/service/ime/delta_input_impl.dart';
+import 'package:appflowy_editor/src/editor/editor_component/service/ime/long_ime_insert.dart';
 import 'package:appflowy_editor/src/editor/util/platform_extension.dart';
 import 'package:flutter/services.dart';
 
@@ -43,7 +44,6 @@ Future<void> onReplace(
     }
 
     final node = editorState.getNodesInSelection(selection).first;
-    final transaction = editorState.transaction;
     final start = replacement.replacedRange.start;
     final length = replacement.replacedRange.end - start;
     final afterSelection = Selection(
@@ -56,7 +56,20 @@ Future<void> onReplace(
         offset: replacement.selection.extentOffset,
       ),
     );
-    transaction
+    final multiline = longImeInsert(
+      editorState,
+      node,
+      text: replacement.replacementText,
+      replacedRange: replacement.replacedRange,
+      selection: replacement.selection,
+      composing: replacement.composing,
+    );
+    if (multiline != null) {
+      await editorState.apply(multiline, skipHistoryDebounce: true);
+      return;
+    }
+
+    final transaction = editorState.transaction
       ..replaceText(node, start, length, replacement.replacementText)
       ..afterSelection = afterSelection;
     await editorState.apply(transaction);

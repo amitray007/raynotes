@@ -364,6 +364,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
       encodeImageBytes: _writeEditorBinary,
+      splitLongImeInsertions: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
       acceptImageSize: (size) {
         if (size <= maxBlobBytes) return true;
         if (mounted) showToast(context, context.l10n.photoIsTooLarge);

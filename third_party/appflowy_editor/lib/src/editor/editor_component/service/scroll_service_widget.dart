@@ -7,6 +7,7 @@ import 'package:appflowy_editor/src/editor/editor_component/service/scroll/mobil
 import 'package:appflowy_editor/src/editor/toolbar/mobile/utils/keyboard_height_observer.dart';
 import 'package:appflowy_editor/src/editor/util/platform_extension.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:provider/provider.dart';
 
 class ScrollServiceWidget extends StatefulWidget {
@@ -113,7 +114,14 @@ class _ScrollServiceWidgetState extends State<ScrollServiceWidget>
   }
 
   void _onSelectionChanged() {
-    if (_revealQueued || editorState.disableAutoScroll) return;
+    if (editorState.disableAutoScroll) return;
+    final currentSelection = editorState.selection;
+    if (editorState.selectionUpdateReason == SelectionUpdateReason.multilineInsert &&
+        currentSelection != null &&
+        SchedulerBinding.instance.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      _mountMultilineSelection(currentSelection);
+    }
+    if (_revealQueued) return;
     _revealQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _revealQueued = false;
@@ -125,6 +133,16 @@ class _ScrollServiceWidgetState extends State<ScrollServiceWidget>
           reason == SelectionUpdateReason.selectAll) {
         _keyboardReveal?.cancel();
         _keyboardReveal = null;
+        return;
+      }
+      if (reason == SelectionUpdateReason.multilineInsert) {
+        _keyboardReveal?.cancel();
+        _keyboardReveal = null;
+        if (_mountMultilineSelection(selection)) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _revealSelection(selection));
+        } else {
+          _revealSelection(selection);
+        }
         return;
       }
       if (PlatformExtension.isMobile && KeyboardHeightObserver.currentKeyboardHeight == 0) {
@@ -140,6 +158,27 @@ class _ScrollServiceWidgetState extends State<ScrollServiceWidget>
         _revealSelection(selection);
       }
     });
+  }
+
+  bool _mountMultilineSelection(Selection selection) {
+    final controller = widget.editorScrollController;
+    if (!selection.isSingle ||
+        controller.shrinkWrap ||
+        editorState.disableAutoScroll ||
+        editorState.getNodeAtPath(selection.start.path)?.renderBox != null) {
+      return false;
+    }
+    final list = controller.itemScrollController;
+    if (!list.isAttached) return false;
+    final header = editorState.showHeader ? 1 : 0;
+    final footer = editorState.showFooter ? 1 : 0;
+    final index = selection.start.path.first + header;
+    list.jumpTo(
+      index: index,
+      alignment: 0.25,
+      updatedItemCount: editorState.document.root.children.length + header + footer,
+    );
+    return true;
   }
 
   void _revealSelection(Selection selection) {

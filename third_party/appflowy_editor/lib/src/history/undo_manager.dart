@@ -30,6 +30,7 @@ final class HistoryItem extends LinkedListEntry<HistoryItem> {
   final List<Operation> operations = [];
   Selection? beforeSelection;
   Selection? afterSelection;
+  SelectionUpdateReason? _selectionReason;
   bool _sealed = false;
 
   /// Seal the history item.
@@ -61,6 +62,7 @@ final class HistoryItem extends LinkedListEntry<HistoryItem> {
     }
     builder.afterSelection = beforeSelection;
     builder.beforeSelection = afterSelection;
+    builder.reason = _selectionReason;
 
     return builder;
   }
@@ -137,13 +139,15 @@ class UndoManager {
   /// Clears redo stack when branching (new sealed item means new edit
   /// after a previous undo).
   HistoryItem _recordUserEdit(Transaction transaction) {
+    final selectionReason = _historySelectionReason(transaction);
     HistoryItem undoItem;
     if (undoStack.isEmpty) {
       undoItem = HistoryItem();
       undoStack.push(undoItem);
     } else {
       final last = undoStack.last;
-      if (last.sealed) {
+      if (last.sealed || selectionReason != null) {
+        last.seal();
         redoStack.clear();
         undoItem = HistoryItem();
         undoStack.push(undoItem);
@@ -157,6 +161,7 @@ class UndoManager {
       undoItem.beforeSelection = transaction.beforeSelection;
     }
     undoItem.afterSelection = transaction.afterSelection;
+    undoItem._selectionReason = selectionReason;
 
     return undoItem;
   }
@@ -167,6 +172,7 @@ class UndoManager {
     redoItem.addAll(transaction.operations);
     redoItem.beforeSelection = transaction.beforeSelection;
     redoItem.afterSelection = transaction.afterSelection;
+    redoItem._selectionReason = _historySelectionReason(transaction);
     redoStack.push(redoItem);
 
     return redoItem;
@@ -179,11 +185,17 @@ class UndoManager {
     undoItem.addAll(transaction.operations);
     undoItem.beforeSelection = transaction.beforeSelection;
     undoItem.afterSelection = transaction.afterSelection;
+    undoItem._selectionReason = _historySelectionReason(transaction);
     undoItem.seal();
     undoStack.push(undoItem);
 
     return undoItem;
   }
+
+  SelectionUpdateReason? _historySelectionReason(Transaction transaction) =>
+      transaction.reason == SelectionUpdateReason.multilineInsert
+          ? transaction.reason
+          : null;
 
   @Deprecated('Use record() with TransactionSource instead')
   HistoryItem getUndoHistoryItem() {

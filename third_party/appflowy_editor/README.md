@@ -19,6 +19,11 @@ translations.
 - `editor_scroll_controller.dart`, `page_block_component.dart` and
   `scrollable_positioned_list.dart` let the note editor request a viewport-sized mount. Animated
   jumps retain the two-list transition cache.
+- The Android note editor splits long, committed IME text at line breaks in plain top-level
+  paragraphs. The paste preserves surrounding text and inline style in one undo step. Paste,
+  undo, and redo mount the caret's paragraph by index when it is outside the viewport.
+- `appflowy_rich_text.dart` schedules a second build on mount only when a geometry-dependent
+  background or overlay is configured.
 - `resizable_image.dart` reuses the source bytes and requests a decode width based on the
   constrained display width and device pixel ratio. Resizing the image refreshes the request when
   the drag ends.

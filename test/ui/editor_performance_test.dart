@@ -112,4 +112,99 @@ void main() {
       editor.dispose();
     }
   });
+
+  testWidgets('large IME paste keeps styled text, reveals the caret, and undoes in one step', (
+    tester,
+  ) async {
+    final first = paragraphNode(
+      delta: Delta()
+        ..insert('before ', attributes: {'bold': true})
+        ..insert('after', attributes: {'italic': true}),
+    );
+    final following = paragraphNode(text: 'following paragraph');
+    final editor = EditorState(
+      document: Document(root: pageNode(children: [first, following])),
+      splitLongImeInsertions: true,
+    );
+    final scroll = EditorScrollController(editorState: editor, cacheExtent: 0);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppFlowyEditor(
+            editorState: editor,
+            editorScrollController: scroll,
+            header: const SizedBox(height: 80),
+          ),
+        ),
+      ),
+    );
+    final selection = Selection.collapsed(Position(path: [0], offset: 7));
+    editor.selection = selection;
+    await tester.pump();
+
+    final lines = List.generate(70, (index) => 'Line $index: ${'word ' * 16}');
+    final paste = lines.join('\n');
+    final before = editor.document.toJson();
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: ' before ${paste}after',
+        selection: TextSelection.collapsed(offset: 8 + paste.length),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump();
+
+    final paragraphs = editor.document.root.children;
+    final last = paragraphs[lines.length - 1];
+    expect(paragraphs.map((node) => node.delta!.toPlainText()), [
+      'before ${lines.first}',
+      ...lines.skip(1).take(lines.length - 2),
+      '${lines.last}after',
+      'following paragraph',
+    ]);
+    expect(last.delta!.last.attributes, {'italic': true});
+    expect(last.delta!.first.attributes, {'bold': true});
+    expect(paragraphs.last, same(following));
+    expect(
+      editor.selection,
+      Selection.collapsed(Position(path: [lines.length - 1], offset: lines.last.length)),
+    );
+    expect(last.key.currentContext, isNotNull);
+    final caret = editor.selectionRects().single;
+    expect(caret.top, greaterThanOrEqualTo(0));
+    expect(caret.bottom, lessThan(tester.view.physicalSize.height / tester.view.devicePixelRatio));
+    expect(paragraphs[20].key.currentContext, isNull);
+    expect(editor.undoManager.undoStack.length, 1);
+
+    final after = editor.document.toJson();
+    editor.undoManager.undo();
+    expect(editor.document.toJson(), before);
+    expect(editor.selection, selection);
+    await tester.pump();
+    await tester.pump();
+    expect(first.key.currentContext, isNotNull);
+    editor.undoManager.redo();
+    expect(editor.document.toJson(), after);
+    await tester.pump();
+    await tester.pump();
+    expect(editor.document.root.children[lines.length - 1].key.currentContext, isNotNull);
+
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: ' ${lines.last}!after',
+        selection: TextSelection.collapsed(offset: lines.last.length + 2),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(
+      editor.document.root.children[lines.length - 1].delta!.toPlainText(),
+      '${lines.last}!after',
+    );
+    editor.undoManager.undo();
+    expect(editor.document.toJson(), after);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    scroll.dispose();
+    editor.dispose();
+  });
 }

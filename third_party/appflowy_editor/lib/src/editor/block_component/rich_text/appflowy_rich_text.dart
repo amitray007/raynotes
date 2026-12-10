@@ -151,7 +151,9 @@ class _AppFlowyRichTextState extends State<AppFlowyRichText>
   @override
   void initState() {
     super.initState();
-    confirmContextEnabled();
+    if (textSpanBackgroundBuilder != null || textSpanOverlayBuilder != null) {
+      confirmContextEnabled();
+    }
   }
 
   @override

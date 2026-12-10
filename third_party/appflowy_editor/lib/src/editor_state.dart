@@ -88,6 +88,7 @@ enum SelectionUpdateReason {
   remote, // like remote selection
   selectAll,
   searchHighlight, // Highlighting search results
+  multilineInsert, // A committed IME insertion across new paragraphs
 }
 
 enum SelectionType {
@@ -122,6 +123,7 @@ class EditorState {
     required this.document,
     this.encodeImageBytes,
     this.acceptImageSize,
+    this.splitLongImeInsertions = false,
     this.minHistoryItemDuration = const Duration(milliseconds: 50),
     int? maxHistoryItemSize,
   }) {
@@ -148,6 +150,9 @@ class EditorState {
   final Future<String> Function(Uint8List bytes)? encodeImageBytes;
 
   final bool Function(int size)? acceptImageSize;
+
+  /// Split long committed multiline IME text into scrollable paragraphs.
+  final bool splitLongImeInsertions;
 
   // the minimum duration for saving the history item.
   final Duration minHistoryItemDuration;

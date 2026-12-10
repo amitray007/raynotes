@@ -218,8 +218,19 @@ class ItemScrollController {
   /// * 0 aligns the left edge of the item with the left edge of the view
   /// * 1 aligns the left edge of the item with the right edge of the view.
   /// * 0.5 aligns the left edge of the item with the center of the view.
-  void jumpTo({required int index, double alignment = 0}) {
-    _scrollableListState!._jumpTo(index: index, alignment: alignment);
+  /// Supply [updatedItemCount] if the backing data changed and the list will
+  /// receive the new count on its next build.
+  void jumpTo({
+    required int index,
+    double alignment = 0,
+    int? updatedItemCount,
+  }) {
+    final state = _scrollableListState!;
+    state._jumpTo(
+      index: index,
+      alignment: alignment,
+      itemCount: updatedItemCount ?? state.widget.itemCount,
+    );
   }
 
   /// Animate the list over [duration] using the given [curve] such that the
@@ -504,13 +515,19 @@ class _ScrollablePositionedListState extends State<ScrollablePositionedList>
         widget.minCacheExtent ?? 0,
       );
 
-  void _jumpTo({required int index, required double alignment}) {
+  void _jumpTo({
+    required int index,
+    required double alignment,
+    required int itemCount,
+  }) {
     _stopScroll(canceled: true);
-    if (index > widget.itemCount - 1) {
-      index = widget.itemCount - 1;
+    if (index > itemCount - 1) {
+      index = itemCount - 1;
     }
     setState(() {
-      primary.scrollController.jumpTo(0);
+      if (primary.scrollController.hasClients) {
+        primary.scrollController.jumpTo(0);
+      }
       primary.target = index;
       primary.alignment = alignment;
     });

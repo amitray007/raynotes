@@ -1,5 +1,6 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:appflowy_editor/src/editor/editor_component/service/ime/character_shortcut_event_helper.dart';
+import 'package:appflowy_editor/src/editor/editor_component/service/ime/long_ime_insert.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:universal_platform/universal_platform.dart';
@@ -77,6 +78,20 @@ Future<void> onInsert(
       offset: insertion.selection.extentOffset,
     ),
   );
+
+  final multiline = longImeInsert(
+    editorState,
+    node,
+    text: textInserted,
+    replacedRange: TextRange.collapsed(selection.startIndex),
+    selection: insertion.selection,
+    composing: insertion.composing,
+    isInsertion: true,
+  );
+  if (multiline != null) {
+    await editorState.apply(multiline, skipHistoryDebounce: true);
+    return;
+  }
 
   final transaction = editorState.transaction
     ..insertText(
