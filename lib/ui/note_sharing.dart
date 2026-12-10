@@ -11,6 +11,8 @@ import '../app.dart';
 import '../data/blobs/binary_resolver.dart';
 import '../data/models.dart';
 import '../data/note_content.dart';
+import '../platform/share_file_stub.dart'
+    if (dart.library.js_interop) '../platform/share_file_web.dart';
 import 'editor/markdown.dart' deferred as markdown;
 import 'editor/pdf_export.dart' deferred as pdf;
 import 'note_actions.dart' show showToast;
@@ -73,7 +75,7 @@ Future<bool> exportNotes(BuildContext context, List<NoteListItem> notes) async {
     binaries: AppScope.binariesOf(context),
   );
   if (!context.mounted) return false;
-  return _shareFile(context.l10n, file.name, file.mimeType, file.bytes);
+  return _shareFile(context, file.name, file.mimeType, file.bytes);
 }
 
 /// Encodes a set of readable notes as one file for the system share sheet.
@@ -164,13 +166,16 @@ Future<void> _shareText(BuildContext context, Note note, String text, String cop
   }
 }
 
-/// Shares the PDF through the share sheet on Android; the web downloads it.
 Future<void> _sharePdf(BuildContext context, Note note) async {
   final l10n = context.l10n;
   final name = '${fileNameFor(note.title, l10n)}.pdf';
   try {
     final bytes = await _pdfBytes(note.document, AppScope.binariesOf(context));
-    await _shareFile(l10n, name, 'application/pdf', bytes, subject: note.title);
+    if (!kIsWeb) {
+      await _shareNativeFile(name, 'application/pdf', bytes, subject: note.title);
+    } else if (context.mounted) {
+      await _shareFile(context, name, 'application/pdf', bytes, subject: note.title);
+    }
   } catch (_) {
     if (context.mounted) {
       await showNotice(context, title: context.l10n.couldntMakePdf);
@@ -179,21 +184,37 @@ Future<void> _sharePdf(BuildContext context, Note note) async {
 }
 
 Future<bool> _shareFile(
-  AppLocalizations l10n,
+  BuildContext context,
   String name,
   String mimeType,
   Uint8List bytes, {
   String? subject,
 }) async {
-  if (kIsWeb) {
-    await FilePicker.saveFile(
-      dialogTitle: mimeType == 'application/pdf' ? l10n.savePdf : l10n.saveFile,
-      fileName: name,
-      bytes: bytes,
-      mimeType: mimeType,
-    );
-    return true;
+  if (!kIsWeb) return _shareNativeFile(name, mimeType, bytes, subject: subject);
+  final l10n = context.l10n;
+  final share = prepareWebFileShare(name, mimeType, bytes, subject: subject);
+  if (share != null) {
+    final shared = webShareNeedsGesture
+        ? await _shareOnNextTap(context, name, share)
+        : await share();
+    if (shared != null) return shared;
+    if (!context.mounted) return false;
   }
+  await FilePicker.saveFile(
+    dialogTitle: mimeType == 'application/pdf' ? l10n.savePdf : l10n.saveFile,
+    fileName: name,
+    bytes: bytes,
+    mimeType: mimeType,
+  );
+  return true;
+}
+
+Future<bool> _shareNativeFile(
+  String name,
+  String mimeType,
+  Uint8List bytes, {
+  String? subject,
+}) async {
   final result = await SharePlus.instance.share(
     ShareParams(
       files: [XFile.fromData(bytes, mimeType: mimeType, name: name)],
@@ -202,6 +223,35 @@ Future<bool> _shareFile(
     ),
   );
   return result.status != ShareResultStatus.dismissed;
+}
+
+Future<bool?> _shareOnNextTap(
+  BuildContext context,
+  String name,
+  Future<bool?> Function() share,
+) async {
+  Future<bool?>? started;
+  await showCupertinoDialog<void>(
+    context: context,
+    builder: (context) => CupertinoAlertDialog(
+      title: Text(name),
+      actions: [
+        CupertinoDialogAction(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(context.l10n.cancel),
+        ),
+        CupertinoDialogAction(
+          isDefaultAction: true,
+          onPressed: () {
+            started = share();
+            Navigator.of(context).pop();
+          },
+          child: Text(context.l10n.share),
+        ),
+      ],
+    ),
+  );
+  return started == null ? false : await started;
 }
 
 /// A file name from a note title: no path or reserved characters.

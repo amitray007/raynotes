@@ -1,9 +1,12 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../l10n/strings.dart';
 import '../../app.dart';
 import '../../data/preferences.dart';
 import '../../data/app_passcode.dart';
+import '../../platform/app_passkey_stub.dart'
+    if (dart.library.js_interop) '../../platform/app_passkey_web.dart';
 import '../../theme/tokens.dart';
 import '../app_lock.dart';
 import 'passcode_entry.dart';
@@ -135,7 +138,7 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
   }
 }
 
-enum _PasscodeStep { create, confirm, change, disable }
+enum _PasscodeStep { create, confirm, change, disable, addPasskey, createPasskey, removePasskey }
 
 class AppLockSettings extends StatefulWidget {
   const AppLockSettings({
@@ -187,7 +190,7 @@ class _AppLockSettingsState extends State<AppLockSettings> {
     AppLockCredential next;
     if (step == _PasscodeStep.confirm) {
       if (pin != _newPin) return context.l10n.passcodesDontMatch;
-      next = AppLockCredential(await AppPasscode.hash(pin));
+      next = previous.withPasscodeHash(await AppPasscode.hash(pin));
     } else {
       final strings = context.l10n;
       if (!await AppPasscode.verify(pin, previous.passcodeHash!)) return strings.incorrectPasscode;
@@ -196,7 +199,13 @@ class _AppLockSettingsState extends State<AppLockSettings> {
         setState(() => _step = _PasscodeStep.create);
         return null;
       }
-      next = AppLockCredential.off;
+      if (step == _PasscodeStep.addPasskey) {
+        setState(() => _step = _PasscodeStep.createPasskey);
+        return null;
+      }
+      next = step == _PasscodeStep.removePasskey
+          ? AppLockCredential(previous.passcodeHash)
+          : AppLockCredential.off;
     }
     if (!mounted || _step != step || _previous != previous) return null;
     final changed = await store.replaceAppLock(previous, next);
@@ -224,6 +233,30 @@ class _AppLockSettingsState extends State<AppLockSettings> {
     }
   }
 
+  Future<void> _createPasskey(AppLockCredential previous) async {
+    if (_busy) return;
+    final store = AppScope.of(context).store;
+    setState(() => _busy = true);
+    try {
+      final passkey = await createWebPasskey();
+      if (!mounted || _step != _PasscodeStep.createPasskey || _previous != previous) return;
+      if (passkey == null) {
+        showToast(context, context.l10n.couldntCreatePasskey);
+        return;
+      }
+      final changed = await store.replaceAppLock(
+        previous,
+        AppLockCredential.withPasskey(previous.passcodeHash!, passkey),
+      );
+      if (mounted && _previous == previous) {
+        _finish();
+        if (!changed) showToast(context, context.l10n.appLockChangedTryAgain);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).store;
@@ -233,15 +266,25 @@ class _AppLockSettingsState extends State<AppLockSettings> {
         title: context.l10n.appLock,
         onBack: _finish,
         children: [
-          PasscodeEntry(
-            key: ValueKey(step),
-            prompt: switch (step) {
-              _PasscodeStep.create => context.l10n.createASixDigitPasscode,
-              _PasscodeStep.confirm => context.l10n.confirmYourPasscode,
-              _ => context.l10n.enterYourCurrentPasscode,
-            },
-            onSubmit: _submit,
-          ),
+          if (step == _PasscodeStep.createPasskey)
+            Center(
+              child: CupertinoButton(
+                onPressed: _busy ? null : () => _createPasskey(_previous!),
+                child: _busy
+                    ? const CupertinoActivityIndicator()
+                    : Text(context.l10n.createPasskey),
+              ),
+            )
+          else
+            PasscodeEntry(
+              key: ValueKey(step),
+              prompt: switch (step) {
+                _PasscodeStep.create => context.l10n.createASixDigitPasscode,
+                _PasscodeStep.confirm => context.l10n.confirmYourPasscode,
+                _ => context.l10n.enterYourCurrentPasscode,
+              },
+              onSubmit: _submit,
+            ),
         ],
       );
     }
@@ -259,8 +302,13 @@ class _AppLockSettingsState extends State<AppLockSettings> {
                 if (!supported.hasData) return const Center(child: CupertinoActivityIndicator());
                 final useDevice = credential.enabled
                     ? credential.passcodeHash == null
-                    : supported.requireData;
-                return _controls(context, credential, useDevice);
+                    : !kIsWeb && supported.requireData;
+                return _controls(
+                  context,
+                  credential,
+                  useDevice,
+                  passkeyAvailable: kIsWeb && supported.requireData,
+                );
               },
             );
           },
@@ -269,7 +317,12 @@ class _AppLockSettingsState extends State<AppLockSettings> {
     );
   }
 
-  Widget _controls(BuildContext context, AppLockCredential credential, bool useDevice) {
+  Widget _controls(
+    BuildContext context,
+    AppLockCredential credential,
+    bool useDevice, {
+    required bool passkeyAvailable,
+  }) {
     final colors = NotesColors.of(context);
     final store = AppScope.of(context).store;
     return InsetGroup(
@@ -296,6 +349,17 @@ class _AppLockSettingsState extends State<AppLockSettings> {
             title: context.l10n.changePasscode,
             onTap: () => _begin(_PasscodeStep.change, credential),
           ),
+        if (kIsWeb && credential.passcodeHash != null)
+          if (credential.passkey != null)
+            ListRow(
+              title: context.l10n.removePasskey,
+              onTap: () => _begin(_PasscodeStep.removePasskey, credential),
+            )
+          else if (passkeyAvailable)
+            ListRow(
+              title: context.l10n.addPasskey,
+              onTap: () => _begin(_PasscodeStep.addPasskey, credential),
+            ),
         Semantics(
           container: true,
           button: true,

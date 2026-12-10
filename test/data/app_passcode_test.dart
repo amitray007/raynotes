@@ -54,4 +54,26 @@ void main() {
     expect((await store.startupPreferences(readAppLock: true)).appLock, isTrue);
     expect(await store.watchAppLock().first, isTrue);
   });
+
+  test('passkey changes retain the passcode and reject stale writes', () async {
+    final db = await newDatabaseFactoryMemory().openDatabase('passkey');
+    addTearDown(db.close);
+    final store = await NotesStore.open(db);
+    const hash = 'v1:AAECAwQFBgcICQoLDA0ODw==:UTlLVv5gSoMgRDHVh6jC2Zxc1zX/hZV7edf76/tYV0M=';
+    const original = AppLockCredential(hash);
+    const passkey = (credentialId: 'test-id', publicKey: 'test-public-key');
+    expect(await store.replaceAppLock(await store.appLockCredential(), original), isTrue);
+    expect(
+      await store.replaceAppLock(original, AppLockCredential.withPasskey(hash, passkey)),
+      isTrue,
+    );
+    expect(await store.replaceAppLock(original, AppLockCredential.off), isFalse);
+    final saved = await store.appLockCredential();
+    expect(saved.passkey, passkey);
+    expect(saved.passcodeHash, hash);
+    expect(await AppPasscode.verify('012345', saved.passcodeHash!), isTrue);
+    expect(saved.withPasscodeHash('new-hash').passkey, passkey);
+    expect(await store.replaceAppLock(saved, original), isTrue);
+    expect((await store.appLockCredential()).passkey, isNull);
+  });
 }

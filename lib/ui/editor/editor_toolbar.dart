@@ -27,6 +27,7 @@ class KeyboardToolbar extends StatefulWidget {
     required this.onAttach,
     required this.onChecklistAction,
     this.onAttachOpen,
+    this.capture,
   });
 
   final EditorState editor;
@@ -34,6 +35,7 @@ class KeyboardToolbar extends StatefulWidget {
   final ValueChanged<AttachSource> onAttach;
   final ValueChanged<ChecklistAction> onChecklistAction;
   final VoidCallback? onAttachOpen;
+  final AttachmentCapture? capture;
 
   @override
   State<KeyboardToolbar> createState() => _KeyboardToolbarState();
@@ -229,7 +231,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> with WidgetsBindingOb
         child: _ToolButton.glyph(ToolbarGlyph.table, context.l10n.table, () => insertTable(editor)),
       ),
       EditorActionMenu<AttachSource>(
-        actions: attachmentSources(context),
+        actions: attachmentSources(context, capture: widget.capture),
         onSelected: widget.onAttach,
         onOpen: widget.onAttachOpen,
         builder: (context, open) =>
@@ -379,6 +381,7 @@ class IdleToolbar extends StatelessWidget {
     required this.onAttach,
     this.onAttachOpen,
     required this.onCompose,
+    this.capture,
   });
 
   final bool editable;
@@ -386,6 +389,7 @@ class IdleToolbar extends StatelessWidget {
   final ValueChanged<AttachSource> onAttach;
   final VoidCallback? onAttachOpen;
   final VoidCallback onCompose;
+  final AttachmentCapture? capture;
 
   @override
   Widget build(BuildContext context) {
@@ -404,7 +408,7 @@ class IdleToolbar extends StatelessWidget {
                     ActionMenu<AttachSource>(
                       border: editorOverlayBorder(context),
                       surfaceColor: editorOverlayColor(context),
-                      actions: attachmentSources(context),
+                      actions: attachmentSources(context, capture: capture),
                       onSelected: onAttach,
                       onOpen: onAttachOpen,
                       builder: (context, open) =>

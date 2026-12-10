@@ -18,6 +18,8 @@ import '../../data/blobs/binary_resolver.dart';
 import '../../data/blobs/blob_store.dart';
 import '../../l10n/strings.dart';
 import '../../data/note_content.dart';
+import '../../platform/attachment_capture_stub.dart'
+    if (dart.library.js_interop) '../../platform/attachment_capture_web.dart';
 import '../../platform/attachment_open.dart';
 import '../../platform/attachment_web_stub.dart'
     if (dart.library.js_interop) '../../platform/attachment_web.dart';
@@ -34,22 +36,35 @@ const _maxFileBytes = 10 * 1024 * 1024;
 
 enum AttachSource { camera, photo, scan, record, file }
 
-bool get canCaptureAttachments => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+typedef AttachmentCapture = ({bool camera, bool microphone});
 
-List<MenuAction<AttachSource>> attachmentSources(BuildContext context) => [
-  if (canCaptureAttachments)
-    MenuAction(AttachSource.camera, context.l10n.takePhoto, icon: CupertinoIcons.camera),
-  MenuAction(AttachSource.photo, context.l10n.choosePhoto, icon: CupertinoIcons.photo),
-  if (canCaptureAttachments) ...[
-    MenuAction(
-      AttachSource.scan,
-      context.l10n.scanDocuments,
-      icon: CupertinoIcons.doc_text_viewfinder,
-    ),
-    MenuAction(AttachSource.record, context.l10n.recordAudio, icon: CupertinoIcons.mic),
-  ],
-  MenuAction(AttachSource.file, context.l10n.attachFile, icon: CupertinoIcons.doc),
-];
+AttachmentCapture get nativeAttachmentCapture {
+  final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  return (camera: android, microphone: android);
+}
+
+Stream<AttachmentCapture> watchAttachmentCapture() => watchWebCapture();
+
+List<MenuAction<AttachSource>> attachmentSources(
+  BuildContext context, {
+  AttachmentCapture? capture,
+}) {
+  final supported = capture ?? nativeAttachmentCapture;
+  return [
+    if (supported.camera)
+      MenuAction(AttachSource.camera, context.l10n.takePhoto, icon: CupertinoIcons.camera),
+    MenuAction(AttachSource.photo, context.l10n.choosePhoto, icon: CupertinoIcons.photo),
+    if (supported.camera)
+      MenuAction(
+        AttachSource.scan,
+        context.l10n.scanDocuments,
+        icon: CupertinoIcons.doc_text_viewfinder,
+      ),
+    if (supported.microphone)
+      MenuAction(AttachSource.record, context.l10n.recordAudio, icon: CupertinoIcons.mic),
+    MenuAction(AttachSource.file, context.l10n.attachFile, icon: CupertinoIcons.doc),
+  ];
+}
 
 Future<void> attach(
   BuildContext context,
@@ -61,6 +76,7 @@ Future<void> attach(
   final isPhoto = source == AttachSource.camera || source == AttachSource.photo;
   try {
     final pick = switch (source) {
+      AttachSource.camera when kIsWeb => captureWebPhoto(context, scan: false),
       AttachSource.camera || AttachSource.photo => ImagePicker().pickImage(
         source: source == AttachSource.camera ? ImageSource.camera : ImageSource.gallery,
         maxWidth: 1600,
@@ -68,7 +84,12 @@ Future<void> attach(
         imageQuality: 80,
       ),
       AttachSource.file => _pickFile(),
+      AttachSource.scan when kIsWeb => captureWebPhoto(context, scan: true),
       AttachSource.scan => _scanDocument(context.l10n.scannedDocument),
+      AttachSource.record when kIsWeb => captureWebAudio(
+        () => _confirmRecording(context),
+        _maxFileBytes,
+      ),
       AttachSource.record => _recordAudio(context),
     };
     final file = await pick;
@@ -95,7 +116,14 @@ Future<void> attach(
     }
   } on PlatformException catch (error) {
     if (error.code == 'CANCELLED' || error.message == 'Operation cancelled') return;
-    if (context.mounted) showToast(context, context.l10n.couldntAddAttachment);
+    if (context.mounted) {
+      showToast(
+        context,
+        error.code == 'MICROPHONE_PERMISSION'
+            ? context.l10n.microphonePermissionIsRequired
+            : context.l10n.couldntAddAttachment,
+      );
+    }
   } catch (_) {
     if (context.mounted) showToast(context, context.l10n.couldntAddAttachment);
   }
@@ -154,13 +182,7 @@ Future<XFile?> _recordAudio(BuildContext context) async {
       const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 48000, numChannels: 1),
       path: '${directory.path}/Recording.m4a',
     );
-    final save = context.mounted
-        ? await showCupertinoDialog<bool>(
-            context: context,
-            builder: (_) => const _RecordingDialog(),
-          )
-        : null;
-    if (save != true) {
+    if (!context.mounted || !await _confirmRecording(context)) {
       await recorder.cancel();
       return null;
     }
@@ -174,6 +196,11 @@ Future<XFile?> _recordAudio(BuildContext context) async {
     await directory?.delete(recursive: true);
   }
 }
+
+Future<bool> _confirmRecording(BuildContext context) async =>
+    context.mounted &&
+    await showCupertinoDialog<bool>(context: context, builder: (_) => const _RecordingDialog()) ==
+        true;
 
 class _RecordingDialog extends StatefulWidget {
   const _RecordingDialog();
@@ -223,7 +250,7 @@ class _RecordingDialogState extends State<_RecordingDialog> with WidgetsBindingO
   );
 }
 
-enum _FileAction { open, share, remove }
+enum _FileAction { open, play, share, remove }
 
 class AttachmentTile extends StatelessWidget {
   const AttachmentTile({super.key, required this.attachment, this.onRemove});
@@ -234,15 +261,18 @@ class AttachmentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
+    final download = kIsWeb && webAttachmentPreviewType(attachment.name) == null;
     return ActionMenu<_FileAction>(
       border: editorOverlayBorder(context),
       surfaceColor: editorOverlayColor(context),
       actions: [
         MenuAction(
           _FileAction.open,
-          kIsWeb ? context.l10n.download : context.l10n.open,
-          icon: kIsWeb ? CupertinoIcons.arrow_down_circle : CupertinoIcons.arrow_up_right_square,
+          download ? context.l10n.download : context.l10n.open,
+          icon: download ? CupertinoIcons.arrow_down_circle : CupertinoIcons.arrow_up_right_square,
         ),
+        if (kIsWeb && webAttachmentPlaybackType(attachment.name) != null)
+          MenuAction(_FileAction.play, context.l10n.playAudio, icon: CupertinoIcons.play_circle),
         MenuAction(_FileAction.share, context.l10n.share, icon: CupertinoIcons.share),
         if (onRemove != null)
           MenuAction(
@@ -307,6 +337,15 @@ class AttachmentTile extends StatelessWidget {
         if (!await attachmentOpens.open(name, loading) && context.mounted) {
           showToast(context, context.l10n.noAppCanOpenThisFile);
         }
+        return;
+      }
+      final previewType = switch (action) {
+        _FileAction.open => webAttachmentPreviewType(attachment.name),
+        _FileAction.play => webAttachmentPlaybackType(attachment.name),
+        _ => null,
+      };
+      if (previewType != null) {
+        await openWebAttachment(name, previewType, loading, () => context.mounted);
         return;
       }
       final bytes = await loading;
