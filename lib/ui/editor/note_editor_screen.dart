@@ -1487,24 +1487,18 @@ class _TopBar extends StatelessWidget {
         ),
       ),
     ];
-    // The wider editing capsule uses the editor's frosted fallback to avoid backdrop blur.
-    final actions = editing
-        ? SizedBox(
-            height: NotesMetrics.iconButton,
-            child: EditorSurface(
-              radius: NotesMetrics.iconButton / 2,
-              padding: const EdgeInsetsDirectional.only(
-                start: 4,
-                end: 8,
-              ).resolve(Directionality.of(context)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
-            ),
-          )
-        : DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: edge,
-            child: GlassButtonGroup(endInset: 8, children: buttons),
-          );
+    // Keep the menu mounted when editing starts and avoid blur in the frosted tier.
+    final actions = SizedBox(
+      height: NotesMetrics.iconButton,
+      child: EditorSurface(
+        radius: NotesMetrics.iconButton / 2,
+        padding: const EdgeInsetsDirectional.only(
+          start: 4,
+          end: 8,
+        ).resolve(Directionality.of(context)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
+      ),
+    );
     return Row(
       children: [
         DecoratedBox(
