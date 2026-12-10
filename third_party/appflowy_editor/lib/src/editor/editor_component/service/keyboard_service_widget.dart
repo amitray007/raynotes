@@ -121,6 +121,9 @@ class KeyboardServiceWidgetState extends State<KeyboardServiceWidget>
     enableKeyboardShortcuts = false;
   }
 
+  @override
+  void clearComposing() => textInputService.clearComposingTextRange();
+
   // Used in mobile only
   @override
   void closeKeyboard() {
@@ -177,16 +180,20 @@ class KeyboardServiceWidgetState extends State<KeyboardServiceWidget>
       return KeyEventResult.ignored;
     }
 
-    if ((event is! KeyDownEvent && event is! KeyRepeatEvent) ||
-        !enableIMEShortcuts) {
-      if (textInputService.composingTextRange != TextRange.empty) {
-        return KeyEventResult.skipRemainingHandlers;
-      }
-
-      return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return _passKeyToIme();
     }
 
+    // Android keyboards can leave a composing range after ordinary typing.
+    // Let explicit history commands replay the edit while that range is live.
+    final historyKey = (kIsWeb || defaultTargetPlatform == TargetPlatform.android) &&
+        (event.logicalKey == LogicalKeyboardKey.keyZ || event.logicalKey == LogicalKeyboardKey.keyY);
+    if (!enableIMEShortcuts && !historyKey) return _passKeyToIme();
+
     for (final shortcutEvent in widget.commandShortcutEvents) {
+      if (!enableIMEShortcuts && shortcutEvent != undoCommand && shortcutEvent != redoCommand) {
+        continue;
+      }
       // check if the shortcut event can respond to the raw key event
       if (shortcutEvent.canRespondToRawKeyEvent(event)) {
         final result = shortcutEvent.handler(editorState);
@@ -207,8 +214,13 @@ class KeyboardServiceWidgetState extends State<KeyboardServiceWidget>
       }
     }
 
-    return KeyEventResult.ignored;
+    return enableIMEShortcuts ? KeyEventResult.ignored : _passKeyToIme();
   }
+
+  KeyEventResult _passKeyToIme() =>
+      textInputService.composingTextRange != TextRange.empty
+          ? KeyEventResult.skipRemainingHandlers
+          : KeyEventResult.ignored;
 
   void _onSelectionChanged() {
     final doNotAttach = editorState

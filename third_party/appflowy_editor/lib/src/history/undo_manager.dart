@@ -5,6 +5,7 @@ import 'package:appflowy_editor/src/core/transform/operation.dart';
 import 'package:appflowy_editor/src/core/transform/transaction.dart';
 import 'package:appflowy_editor/src/editor_state.dart';
 import 'package:appflowy_editor/src/infra/log.dart';
+import 'package:flutter/foundation.dart';
 
 /// Describes the origin of a transaction for undo/redo recording.
 enum TransactionSource {
@@ -61,6 +62,7 @@ final class HistoryItem extends LinkedListEntry<HistoryItem> {
     }
     builder.afterSelection = beforeSelection;
     builder.beforeSelection = afterSelection;
+    builder.selectionExtraInfo = const {};
 
     return builder;
   }
@@ -110,6 +112,22 @@ class UndoManager {
   final FixedSizeStack redoStack;
   EditorState? state;
 
+  final _availability = ValueNotifier((canUndo: false, canRedo: false));
+
+  ValueListenable<({bool canUndo, bool canRedo})> get availability => _availability;
+
+  void _updateAvailability() {
+    _availability.value = (
+      canUndo: undoStack.isNonEmpty,
+      canRedo: redoStack.isNonEmpty,
+    );
+  }
+
+  void dispose() {
+    state = null;
+    _availability.dispose();
+  }
+
   /// Record a transaction into the appropriate stack based on [source].
   ///
   /// Returns the [HistoryItem] that was created or updated, or null
@@ -118,39 +136,33 @@ class UndoManager {
     Transaction transaction,
     TransactionSource source,
   ) {
-    switch (source) {
-      case TransactionSource.userEdit:
-        return _recordUserEdit(transaction);
-
-      case TransactionSource.undo:
-        return _recordFromUndo(transaction);
-
-      case TransactionSource.redo:
-        return _recordFromRedo(transaction);
-
-      case TransactionSource.none:
-        return null;
-    }
+    final item = switch (source) {
+      TransactionSource.userEdit =>
+        transaction.operations.isEmpty ? null : _recordUserEdit(transaction),
+      TransactionSource.undo => _recordFromUndo(transaction),
+      TransactionSource.redo => _recordFromRedo(transaction),
+      TransactionSource.none => null,
+    };
+    if (item != null) _updateAvailability();
+    return item;
   }
 
-  /// User edit: add to current unsealed undo item or create a new one.
-  /// Clears redo stack when branching (new sealed item means new edit
-  /// after a previous undo).
-  HistoryItem _recordUserEdit(Transaction transaction) {
-    HistoryItem undoItem;
-    if (undoStack.isEmpty) {
-      undoItem = HistoryItem();
-      undoStack.push(undoItem);
-    } else {
-      final last = undoStack.last;
-      if (last.sealed) {
-        redoStack.clear();
-        undoItem = HistoryItem();
-        undoStack.push(undoItem);
-      } else {
-        undoItem = last;
-      }
+  HistoryItem _getOrCreateUndoItem() {
+    redoStack.clear();
+    if (undoStack.isNonEmpty && !undoStack.last.sealed) {
+      return undoStack.last;
     }
+    final item = HistoryItem();
+    undoStack.push(item);
+    return item;
+  }
+
+  HistoryItem _recordUserEdit(Transaction transaction) {
+    if (undoStack.isNonEmpty &&
+        undoStack.last.afterSelection != transaction.beforeSelection) {
+      undoStack.last.seal();
+    }
+    final undoItem = _getOrCreateUndoItem();
     undoItem.addAll(transaction.operations);
     if (undoItem.beforeSelection == null &&
         transaction.beforeSelection != null) {
@@ -187,62 +199,32 @@ class UndoManager {
 
   @Deprecated('Use record() with TransactionSource instead')
   HistoryItem getUndoHistoryItem() {
-    if (undoStack.isEmpty) {
-      final item = HistoryItem();
-      undoStack.push(item);
-
-      return item;
-    }
-    final last = undoStack.last;
-    if (last.sealed) {
-      redoStack.clear();
-      final item = HistoryItem();
-      undoStack.push(item);
-
-      return item;
-    }
-
-    return last;
+    final item = _getOrCreateUndoItem();
+    _updateAvailability();
+    return item;
   }
 
-  void undo() {
-    AppFlowyEditorLog.editor.debug('undo');
-    final s = state;
-    if (s == null) {
-      return;
-    }
-    final historyItem = undoStack.pop();
-    if (historyItem == null) {
-      return;
-    }
-    final transaction = historyItem.toTransaction(s);
-    s.apply(
-      transaction,
-      options: const ApplyOptions(source: TransactionSource.undo),
-    );
-  }
+  void undo() => _replay(undoStack, TransactionSource.undo);
 
-  void redo() {
-    AppFlowyEditorLog.editor.debug('redo');
-    final s = state;
-    if (s == null) {
-      return;
-    }
-    final historyItem = redoStack.pop();
-    if (historyItem == null) {
-      return;
-    }
-    final transaction = historyItem.toTransaction(s);
-    s.apply(
-      transaction,
-      options: const ApplyOptions(source: TransactionSource.redo),
-    );
+  void redo() => _replay(redoStack, TransactionSource.redo);
+
+  void _replay(FixedSizeStack stack, TransactionSource source) {
+    AppFlowyEditorLog.editor.debug(source.name);
+    final editor = state;
+    if (editor == null || editor.isDisposed || !editor.editable) return;
+
+    final item = stack.pop();
+    if (item == null) return;
+
+    editor.service.keyboardService?.clearComposing();
+    editor.apply(item.toTransaction(editor), options: ApplyOptions(source: source));
   }
 
   void forgetRecentUndo() {
     AppFlowyEditorLog.editor.debug('forgetRecentUndo');
     if (state != null) {
       undoStack.pop();
+      _updateAvailability();
     }
   }
 }

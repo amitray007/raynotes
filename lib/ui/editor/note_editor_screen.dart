@@ -363,6 +363,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _detach();
     final editor = EditorState(
       document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
+      minHistoryItemDuration: const Duration(milliseconds: 500),
       encodeImageBytes: _writeEditorBinary,
       acceptImageSize: (size) {
         if (size <= maxBlobBytes) return true;
@@ -851,7 +852,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                     child: ValueListenableBuilder(
                       valueListenable: _editing,
                       builder: (context, editing, _) => _TopBar(
-                        editing: editing && find == null,
+                        editingEditor: editing && find == null ? editor : null,
                         hasNote: note != null,
                         entrance: _entrance?.animation,
                         onBack: () => Navigator.of(context).maybePop(),
@@ -1434,7 +1435,7 @@ List<MenuAction<String>> _shareActions(BuildContext context) => [
 
 class _TopBar extends StatelessWidget {
   const _TopBar({
-    required this.editing,
+    required this.editingEditor,
     required this.hasNote,
     required this.entrance,
     required this.onBack,
@@ -1444,7 +1445,7 @@ class _TopBar extends StatelessWidget {
     required this.onDone,
   });
 
-  final bool editing;
+  final EditorState? editingEditor;
   final bool hasNote;
   final Animation<double>? entrance;
   final VoidCallback onBack;
@@ -1455,39 +1456,47 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final editor = editingEditor;
+    final editing = editor != null;
     final edge = ShapeDecoration(shape: StadiumBorder(side: editorOverlayBorder(context)));
-    final actions = DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: edge,
-      child: GlassButtonGroup(
-        endInset: 8,
-        children: [
-          const SizedBox(width: 4),
-          EditorActionMenu<String>(
-            keepFocus: editing,
-            actions: _shareActions(context),
-            onSelected: onMenuChoice,
-            builder: (context, open) => BarIcon(
-              icon: NotesIcons.share,
-              label: context.l10n.share,
-              onPressed: hasNote ? open : null,
-            ),
+    final buttons = [
+      const SizedBox(width: 4),
+      if (editor != null) _HistoryButtons(editor: editor),
+      EditorActionMenu<String>(
+        keepFocus: editing,
+        actions: _shareActions(context),
+        onSelected: onMenuChoice,
+        builder: (context, open) => BarIcon(
+          icon: NotesIcons.share,
+          label: context.l10n.share,
+          onPressed: hasNote ? open : null,
+        ),
+      ),
+      EditorActionMenu<String>(
+        keepFocus: editing,
+        actions: menuActions,
+        header: headerActions,
+        onSelected: onMenuChoice,
+        builder: (context, open) => Padding(
+          padding: const EdgeInsetsDirectional.only(end: 4),
+          child: BarIcon(
+            icon: NotesIcons.more,
+            label: context.l10n.more,
+            onPressed: hasNote ? open : null,
           ),
-          EditorActionMenu<String>(
-            keepFocus: editing,
-            actions: menuActions,
-            header: headerActions,
-            onSelected: onMenuChoice,
-            builder: (context, open) => Padding(
-              padding: const EdgeInsetsDirectional.only(end: 4),
-              child: BarIcon(
-                icon: NotesIcons.more,
-                label: context.l10n.more,
-                onPressed: hasNote ? open : null,
-              ),
-            ),
-          ),
-        ],
+        ),
+      ),
+    ];
+    // Keep the menu mounted when editing starts and avoid blur in the frosted tier.
+    final actions = SizedBox(
+      height: NotesMetrics.iconButton,
+      child: EditorSurface(
+        radius: NotesMetrics.iconButton / 2,
+        padding: const EdgeInsetsDirectional.only(
+          start: 4,
+          end: 8,
+        ).resolve(Directionality.of(context)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
       ),
     );
     return Row(
@@ -1528,6 +1537,35 @@ class _TopBar extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _HistoryButtons extends StatelessWidget {
+  const _HistoryButtons({required this.editor});
+
+  final EditorState editor;
+
+  @override
+  Widget build(BuildContext context) {
+    final history = editor.undoManager;
+    return ValueListenableBuilder(
+      valueListenable: history.availability,
+      builder: (context, available, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BarIcon(
+            icon: NotesIcons.undo,
+            label: context.l10n.undo,
+            onPressed: available.canUndo ? history.undo : null,
+          ),
+          BarIcon(
+            icon: NotesIcons.redo,
+            label: context.l10n.redo,
+            onPressed: available.canRedo ? history.redo : null,
+          ),
+        ],
+      ),
     );
   }
 }

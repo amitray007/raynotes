@@ -87,6 +87,8 @@
   "editLink": "Edit Pautan",
   "addLink": "Tambah Pautan",
   "done": "Selesai",
+  "undo": "Buat asal",
+  "redo": "Buat semula",
   "linkTo": "Pautan Ke",
   "urlOrNoteTitle": "URL atau tajuk nota",
   "name": "Nama",

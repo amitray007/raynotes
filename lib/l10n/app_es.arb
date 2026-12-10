@@ -87,6 +87,8 @@
   "editLink": "Editar enlace",
   "addLink": "Agregar enlace",
   "done": "OK",
+  "undo": "Deshacer",
+  "redo": "Rehacer",
   "linkTo": "Enlace a",
   "urlOrNoteTitle": "URL o título de la nota",
   "name": "Nombre",

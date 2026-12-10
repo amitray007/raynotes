@@ -87,6 +87,8 @@
   "editLink": "I-edit ang Link",
   "addLink": "Magdagdag ng Link",
   "done": "Tapos na",
+  "undo": "I-undo",
+  "redo": "I-redo",
   "linkTo": "Link Sa",
   "urlOrNoteTitle": "URL o pamagat ng tala",
   "name": "Pangalan",

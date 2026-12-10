@@ -87,6 +87,8 @@
   "editLink": "Bağlantıyı Düzenle",
   "addLink": "Bağlantı Ekle",
   "done": "Bitti",
+  "undo": "Geri Al",
+  "redo": "Yinele",
   "linkTo": "Bağlantı",
   "urlOrNoteTitle": "URL veya not başlığı",
   "name": "İsim",

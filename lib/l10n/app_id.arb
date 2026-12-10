@@ -87,6 +87,8 @@
   "editLink": "Sunting Tautan",
   "addLink": "Tambahkan Tautan",
   "done": "Selesai",
+  "undo": "Urungkan",
+  "redo": "Ulangi",
   "linkTo": "Tautan Ke",
   "urlOrNoteTitle": "URL atau judul catatan",
   "name": "Nama",

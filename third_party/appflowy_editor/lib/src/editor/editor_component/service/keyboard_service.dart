@@ -39,6 +39,9 @@ abstract class AppFlowyKeyboardService {
   /// Disable the keyboard shortcuts
   void disableShortcuts();
 
+  /// Drops the composing range before replaying document history.
+  void clearComposing();
+
   /// Closes the keyboard
   ///
   /// Used in mobile
