@@ -234,14 +234,15 @@ class AttachmentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
+    final download = kIsWeb && webAttachmentPreviewType(attachment.name) == null;
     return ActionMenu<_FileAction>(
       border: editorOverlayBorder(context),
       surfaceColor: editorOverlayColor(context),
       actions: [
         MenuAction(
           _FileAction.open,
-          kIsWeb ? context.l10n.download : context.l10n.open,
-          icon: kIsWeb ? CupertinoIcons.arrow_down_circle : CupertinoIcons.arrow_up_right_square,
+          download ? context.l10n.download : context.l10n.open,
+          icon: download ? CupertinoIcons.arrow_down_circle : CupertinoIcons.arrow_up_right_square,
         ),
         MenuAction(_FileAction.share, context.l10n.share, icon: CupertinoIcons.share),
         if (onRemove != null)
@@ -307,6 +308,13 @@ class AttachmentTile extends StatelessWidget {
         if (!await attachmentOpens.open(name, loading) && context.mounted) {
           showToast(context, context.l10n.noAppCanOpenThisFile);
         }
+        return;
+      }
+      final previewType = action == _FileAction.open && kIsWeb
+          ? webAttachmentPreviewType(attachment.name)
+          : null;
+      if (previewType != null) {
+        await openWebAttachment(name, previewType, loading, () => context.mounted);
         return;
       }
       final bytes = await loading;

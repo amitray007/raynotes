@@ -21,6 +21,8 @@ import 'data/note_lock.dart';
 import 'data/preferences.dart';
 import 'data/store.dart';
 import 'platform/attachment_open.dart';
+import 'platform/attachment_web_stub.dart'
+    if (dart.library.js_interop) 'platform/attachment_web.dart';
 import 'l10n/strings.dart';
 import 'sync/sync_engine.dart';
 import 'ui/onboarding/welcome.dart' deferred as onboarding;
@@ -82,7 +84,13 @@ Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
       store: store,
       binaries: store.binaries,
       sync: sync,
-      locker: NoteLocker(onLock: android ? () => unawaited(attachmentOpens.closeAll()) : null),
+      locker: NoteLocker(
+        onLock: kIsWeb
+            ? closeWebAttachments
+            : android
+            ? () => unawaited(attachmentOpens.closeAll())
+            : null,
+      ),
       initialDisplay: initial.display,
       initialFolderOverview: overview,
       initialLanguageName: language,
