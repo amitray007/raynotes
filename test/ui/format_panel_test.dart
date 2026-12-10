@@ -2,12 +2,20 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:raynotes/l10n/delegates.dart';
+import 'package:raynotes/l10n/strings.dart';
 import 'package:raynotes/theme/tokens.dart';
+import 'package:raynotes/ui/editor/editor_commands.dart';
 import 'package:raynotes/ui/editor/editor_toolbar.dart';
 
-Future<EditorState> _mount(WidgetTester tester, {double keyboard = 0}) async {
+Future<EditorState> _mount(
+  WidgetTester tester, {
+  double keyboard = 0,
+  double width = 390,
+  Locale locale = const Locale('en'),
+}) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = Size(width, 844);
   tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
   addTearDown(tester.view.reset);
   final editor = EditorState(
@@ -17,6 +25,9 @@ Future<EditorState> _mount(WidgetTester tester, {double keyboard = 0}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: notesTheme(Brightness.light),
+      locale: locale,
+      localizationsDelegates: localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       builder: (_, child) => lg.GlassFrostedScope(chrome: true, overlays: true, child: child!),
       home: Scaffold(
         resizeToAvoidBottomInset: false,
@@ -26,8 +37,8 @@ Future<EditorState> _mount(WidgetTester tester, {double keyboard = 0}) async {
             Builder(
               builder: (context) => Positioned(
                 bottom: MediaQuery.viewInsetsOf(context).bottom + 6,
-                left: 0,
-                right: 0,
+                left: NotesMetrics.gutter / 2,
+                right: NotesMetrics.gutter / 2,
                 child: KeyboardToolbar(
                   editor: editor,
                   onDismiss: () {},
@@ -48,6 +59,46 @@ Future<EditorState> _mount(WidgetTester tester, {double keyboard = 0}) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final (language, width) in [('en', 360.0), ('de', 360.0), ('ru', 360.0), ('ru', 320.0)]) {
+    testWidgets('Format fits all five $language labels at $width dp', (tester) async {
+      final editor = await _mount(tester, keyboard: 300, width: width, locale: Locale(language));
+      final aa = find.text('Aa');
+      final strings = AppLocalizations.of(tester.element(aa))!;
+      expect(strings.localeName, language);
+      await tester.tap(aa);
+      await tester.pumpAndSettle();
+
+      final title = find.text(strings.title);
+      final row = find.ancestor(of: title, matching: find.byType(Row)).first;
+      final bounds = tester.getRect(row);
+      expect(bounds.height, 40);
+      for (final style in BlockStyle.values) {
+        final label = find.text(style.label(strings));
+        expect(label.hitTestable(), findsOneWidget);
+        final rect = tester.getRect(label);
+        expect(bounds.contains(rect.topLeft), isTrue, reason: style.name);
+        expect(bounds.contains(rect.bottomRight), isTrue, reason: style.name);
+      }
+
+      for (final style in [BlockStyle.body, BlockStyle.monostyled]) {
+        final label = find.text(style.label(strings));
+        await tester.tap(label);
+        await tester.pumpAndSettle();
+        expect(blockStyleOf(editor.getNodeAtPath([0])), style);
+        final pill = find.ancestor(of: label, matching: find.byType(DecoratedBox)).first;
+        final pillRect = tester.getRect(pill);
+        final decoration = tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
+        expect(decoration.color, NotesColors.of(tester.element(label)).accent);
+        expect(pillRect.left, greaterThan(bounds.left));
+        expect(pillRect.right, lessThan(bounds.right));
+        expect(pillRect.center.dx, closeTo(tester.getCenter(label).dx, 0.01));
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      editor.dispose();
+    });
+  }
 
   testWidgets('without a soft keyboard, Format opens above the toolbar', (tester) async {
     final editor = await _mount(tester);

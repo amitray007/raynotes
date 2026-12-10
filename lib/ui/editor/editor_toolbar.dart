@@ -828,60 +828,84 @@ class _FormatPanel extends StatelessWidget {
   );
 }
 
-/// The paragraph styles, each written in its own style; the current one sits
-/// on an accent capsule. Scrolls sideways when the labels don't fit.
+/// The paragraph styles, each written in its own style, on one row.
 class _StyleRow extends StatelessWidget {
   const _StyleRow({required this.selected, required this.onSelect});
 
   final BlockStyle? selected;
   final ValueChanged<BlockStyle> onSelect;
 
+  static const _height = 40.0;
+  static const _padding = EdgeInsets.symmetric(horizontal: 5);
+  static const _gap = EdgeInsets.symmetric(horizontal: 2);
+
   @override
   Widget build(BuildContext context) {
     final palette = NotesColors.of(context);
+    final strings = context.l10n;
     return SizedBox(
-      height: 40,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
+      height: _height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final style in BlockStyle.values)
-            Semantics(
-              button: true,
-              selected: style == selected,
-              child: PressScale(
-                onPressed: () => onSelect(style),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  margin: const EdgeInsetsDirectional.only(end: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: ShapeDecoration(
-                    shape: const StadiumBorder(),
-                    color: style == selected ? palette.accent : null,
-                  ),
-                  child: Text(
-                    style.label(context.l10n),
-                    maxLines: 1,
-                    textScaler: TextScaler.noScaling,
-                    style: _sample(
-                      style,
-                    ).copyWith(color: style == selected ? const Color(0xFFFFFFFF) : palette.label),
-                  ),
-                ),
+            _item(context, style, style.label(strings), palette),
+        ],
+      ),
+    );
+  }
+
+  Widget _item(BuildContext context, BlockStyle style, String label, NotesColors palette) {
+    final active = style == selected;
+    final sample = _sample(style).copyWith(color: active ? const Color(0xFFFFFFFF) : palette.label);
+    // Give long translations more space before scaling their labels down.
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: sample),
+      textDirection: Directionality.of(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    )..layout();
+    final flex = (painter.width + _padding.horizontal + _gap.horizontal).ceil();
+    painter.dispose();
+
+    return Expanded(
+      flex: flex,
+      child: Semantics(
+        button: true,
+        selected: active,
+        child: PressScale(
+          onPressed: () => onSelect(style),
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              height: _height,
+              margin: _gap,
+              padding: _padding,
+              decoration: ShapeDecoration(
+                shape: const StadiumBorder(),
+                color: active ? palette.accent : null,
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label, maxLines: 1, textScaler: TextScaler.noScaling, style: sample),
               ),
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
 
   /// Each label previews its style, scaled to fit one row.
   TextStyle _sample(BlockStyle style) => switch (style) {
-    BlockStyle.title => NotesText.title3.copyWith(fontSize: 22, fontWeight: FontWeight.w700),
-    BlockStyle.heading => NotesText.headline.copyWith(fontSize: 18),
-    BlockStyle.subheading => NotesText.subheadline.copyWith(fontWeight: FontWeight.w600),
-    BlockStyle.body => NotesText.body,
-    BlockStyle.monostyled => NotesText.subheadline.copyWith(fontFamily: 'monospace'),
+    BlockStyle.title => NotesText.title3.copyWith(fontSize: 18, fontWeight: FontWeight.w700),
+    BlockStyle.heading => NotesText.headline.copyWith(fontSize: 15),
+    BlockStyle.subheading => NotesText.subheadline.copyWith(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    ),
+    BlockStyle.body => NotesText.body.copyWith(fontSize: 14),
+    BlockStyle.monostyled => NotesText.subheadline.copyWith(fontSize: 12, fontFamily: 'monospace'),
   };
 }
 
