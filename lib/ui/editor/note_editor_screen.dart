@@ -745,11 +745,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     final colors = NotesColors.of(context);
     final editor = _lockedDraft == null ? _editor : null;
     final note = _note;
-    // Only padding and size here: the keyboard inset changes on every frame
-    // of the keyboard animation, so the parts that follow it read it in
-    // their own small builders instead of rebuilding the whole editor.
+    // The footer and floating controls read the viewport size and keyboard
+    // inset where they are used so those changes don't rebuild the editor.
     final padding = MediaQuery.paddingOf(context);
-    final screenHeight = MediaQuery.sizeOf(context).height;
     final find = _find;
     final scale = effectiveNoteScale(note?.textSize ?? NoteTextSize.standard, _fontStep);
     final background = pageBackgroundColor(context, note?.pageBackground ?? PageBackground.none);
@@ -834,10 +832,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                           // selection on this tap, so the caret is placed after them.
                           onPointerUp: (_) =>
                               WidgetsBinding.instance.addPostFrameCallback((_) => _editAtEnd()),
-                          child: _KeyboardBuilder(
-                            builder: (keyboard) =>
-                                SizedBox(height: keyboard + 160 + screenHeight / 2),
-                          ),
+                          child: const _EditorBottomSpace(),
                         ),
                       ),
                     ),
@@ -1696,6 +1691,16 @@ class _LockedView extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Keeps room to scroll past the end of the note and above the keyboard.
+class _EditorBottomSpace extends StatelessWidget {
+  const _EditorBottomSpace();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: MediaQuery.viewInsetsOf(context).bottom + 160 + MediaQuery.sizeOf(context).height / 2,
+  );
 }
 
 /// Rebuilds only [builder] when the keyboard inset changes, which happens on
