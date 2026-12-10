@@ -50,9 +50,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y woff2
           bash tool/build_web.sh
+          cp tool/hosting/Caddyfile build/web/
           cd build/web
           # Keep CanvasKit for browsers that fall back to the JavaScript build.
-          zip -qr "$GITHUB_WORKSPACE/raynotes-web-$GITHUB_REF_NAME.zip" . -x 'canvaskit/wimp*'
+          archive="$GITHUB_WORKSPACE/raynotes-web-$GITHUB_REF_NAME.zip"
+          zip -qr "$archive" . -x 'canvaskit/wimp*'
+          unzip -tq "$archive" _headers Caddyfile flutter_service_worker.js \
+            main.dart.wasm main.dart.js main.dart.mjs 'main.dart_module*.wasm' 'main.dart.js_*.part.js' \
+            assets/FontManifest.json 'assets/assets/fonts/Inter-*.woff2' \
+            canvaskit/skwasm.js canvaskit/skwasm.wasm \
+            canvaskit/skwasm_heavy.js canvaskit/skwasm_heavy.wasm \
+            canvaskit/canvaskit.js canvaskit/canvaskit.wasm \
+            canvaskit/chromium/canvaskit.js canvaskit/chromium/canvaskit.wasm \
+            canvaskit/webparagraph/canvaskit.js canvaskit/webparagraph/canvaskit.wasm
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
