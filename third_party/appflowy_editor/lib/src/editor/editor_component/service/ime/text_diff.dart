@@ -29,10 +29,12 @@ Diff getDiff(String oldText, String newText, int cursorPosition) {
   final delta = newText.length - end;
   final limit = math.max(0, cursorPosition - delta);
 
-  while (end > limit &&
-      oldText[end - 1] == newText[end + delta - 1] &&
-      !newText.startsWith(oldText)) {
-    end--;
+  // Test the unchanged prefix once. Repeating this check for every matching
+  // suffix character makes edits in the middle of a long paragraph quadratic.
+  if (end > limit && !newText.startsWith(oldText)) {
+    while (end > limit && oldText[end - 1] == newText[end + delta - 1]) {
+      end--;
+    }
   }
 
   var start = 0;
