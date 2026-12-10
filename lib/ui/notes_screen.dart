@@ -281,6 +281,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
               return HideChromeBar(
                 active: _selecting,
                 child: NotesPage(
+                  showDesktopScrollbar: true,
                   titleInset: NotesMetrics.gutter,
                   titleTopSpacing: 15,
                   scrollCacheExtent: const ScrollCacheExtent.pixels(120),

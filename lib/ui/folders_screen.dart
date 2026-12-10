@@ -78,6 +78,7 @@ class _FoldersScreenState extends State<FoldersScreen> with RouteShownState<Fold
           final page = NotesPage(
             title: context.l10n.folders,
             showBack: false,
+            showDesktopScrollbar: true,
             titleInset: NotesMetrics.gutter,
             titleTopSpacing: 15,
             trailing: [
