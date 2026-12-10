@@ -256,12 +256,18 @@ class _NoteRowState extends State<NoteRow> {
     if (selecting || (widget.leadingActions.isEmpty && widget.trailingActions.isEmpty)) {
       return menu;
     }
-    return SwipeRow(
-      key: ValueKey(widget.note.id),
-      groupTag: 'notes',
-      startActionPane: _pane(widget.leadingActions),
-      endActionPane: _pane(widget.trailingActions),
-      child: menu,
+    // A window resize updates the swipe extents without rebuilding the row or its menu.
+    return Builder(
+      builder: (context) {
+        final rowWidth = MediaQuery.sizeOf(context).width - 2 * NotesMetrics.gutter;
+        return SwipeRow(
+          key: ValueKey(widget.note.id),
+          groupTag: 'notes',
+          startActionPane: _pane(widget.leadingActions, rowWidth),
+          endActionPane: _pane(widget.trailingActions, rowWidth),
+          child: menu,
+        );
+      },
     );
   }
 
@@ -351,14 +357,11 @@ class _NoteRowState extends State<NoteRow> {
     return [const SizedBox(width: 12), _Thumbnail(photo: photo)];
   }
 
-  ActionPane? _pane(List<SwipeAction> actions) {
+  ActionPane? _pane(List<SwipeAction> actions, double rowWidth) {
     if (actions.isEmpty) return null;
     return ActionPane(
       motion: const BehindMotion(),
-      extentRatio:
-          ((actions.length * 60 + 10) /
-                  (MediaQuery.sizeOf(context).width - 2 * NotesMetrics.gutter))
-              .clamp(0.1, 0.92),
+      extentRatio: ((actions.length * 60 + 10) / rowWidth).clamp(0.1, 0.92),
       children: [for (final a in actions) _RoundAction(action: a)],
     );
   }
