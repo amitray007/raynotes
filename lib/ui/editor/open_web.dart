@@ -3,7 +3,6 @@ import 'dart:js_interop_unsafe';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:web/web.dart' as web;
 
 import '../../l10n/strings.dart';
@@ -11,6 +10,18 @@ import 'note_editor_screen.dart' deferred as editor;
 
 bool _loaded = false;
 Future<void>? _loading;
+
+@JS()
+extension type _NetworkInformation(JSObject _) implements JSObject {
+  external bool? get saveData;
+}
+
+// Slow links still prefetch after Folders paints: on Slow 4G, skipping it made the first note
+// open about 1 s slower and did not speed up startup. Only an explicit Save-Data request skips it.
+bool _allowsIdlePrefetch() {
+  final connection = web.window.navigator.getProperty<_NetworkInformation?>('connection'.toJS);
+  return connection?.saveData != true;
+}
 
 Future<void> _loadEditor() => _loading ??= editor
     .loadLibrary()
@@ -28,12 +39,12 @@ void prefetchEditor({required bool whenIdle}) {
     _loadEditor().ignore();
     return;
   }
-  void start() => prefetchEditor(whenIdle: false);
-
   if (web.window.getProperty<JSAny?>('requestIdleCallback'.toJS).isA<JSFunction>()) {
-    web.window.requestIdleCallback(((web.IdleDeadline _) => start()).toJS);
-  } else {
-    SchedulerBinding.instance.scheduleTask(start, Priority.idle);
+    web.window.requestIdleCallback(
+      ((web.IdleDeadline _) {
+        if (_allowsIdlePrefetch()) prefetchEditor(whenIdle: false);
+      }).toJS,
+    );
   }
 }
 

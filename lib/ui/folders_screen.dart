@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
@@ -73,7 +75,7 @@ class _FoldersScreenState extends State<FoldersScreen> with RouteShownState<Fold
           final roots = folderSnap.data?.roots ?? const <_Branch>[];
           final counts = noteSnap.data;
           final tags = counts?.tags ?? const <String>[];
-          return NotesPage(
+          final page = NotesPage(
             title: context.l10n.folders,
             showBack: false,
             titleInset: NotesMetrics.gutter,
@@ -202,6 +204,9 @@ class _FoldersScreenState extends State<FoldersScreen> with RouteShownState<Fold
                 ),
             ],
           );
+          return kIsWeb
+              ? _PrefetchEditorAfterPaint(ready: folderSnap.hasData && counts != null, child: page)
+              : page;
         },
       ),
     );
@@ -280,6 +285,43 @@ class _FoldersScreenState extends State<FoldersScreen> with RouteShownState<Fold
     if (!ok) return;
     await scope.store.removeFolder(folder.id);
     scope.sync.noteLocalChange();
+  }
+}
+
+class _PrefetchEditorAfterPaint extends SingleChildRenderObjectWidget {
+  const _PrefetchEditorAfterPaint({required this.ready, required super.child});
+
+  final bool ready;
+
+  @override
+  _RenderPrefetchEditor createRenderObject(BuildContext context) => _RenderPrefetchEditor(ready);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPrefetchEditor renderObject) {
+    renderObject.ready = ready;
+  }
+}
+
+class _RenderPrefetchEditor extends RenderProxyBox {
+  _RenderPrefetchEditor(this._ready);
+
+  bool _ready;
+  bool _scheduled = false;
+
+  set ready(bool value) {
+    if (_ready == value) return;
+    _ready = value;
+    if (_ready && !_scheduled) markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    // Folders also builds behind App Lock, where it won't paint until unlocked.
+    if (_ready && !_scheduled) {
+      _scheduled = true;
+      prefetchNoteEditor(whenIdle: true);
+    }
   }
 }
 
