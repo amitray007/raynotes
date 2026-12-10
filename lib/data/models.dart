@@ -109,6 +109,7 @@ sealed class NoteListItem {
   String get folderId;
   String get title;
   String get preview;
+  List<String> get tags;
   int get createdAt;
   int get editedAt;
   bool get pinned;
@@ -128,6 +129,9 @@ class NoteSummary implements NoteListItem {
       deletedAt = json['deletedAt'] as int?,
       trashRootId = json['trashRootId'] as String?,
       tags = List<String>.unmodifiable((json['tags'] as List?)?.cast<String>() ?? const []),
+      _plainText = json['lock'] != null || Note._hasDerivedText(json)
+          ? null
+          : json['plainText'] as String? ?? '',
       _document = json['lock'] == null ? json['document'] as Map? : null;
 
   @override
@@ -148,8 +152,15 @@ class NoteSummary implements NoteListItem {
   final bool locked;
   final int? deletedAt;
   final String? trashRootId;
+  @override
   final List<String> tags;
+  final String? _plainText;
   final Map? _document;
+
+  /// Search can read the stored text without decoding the full note.
+  late final String searchText = locked
+      ? title
+      : _plainText ?? Note._documentText(_document!.cast<String, Object?>());
 
   // Only visible rows need to find the first photo.
   late final String? thumbnail = _document == null
@@ -168,6 +179,7 @@ class NoteSummary implements NoteListItem {
       deletedAt == other.deletedAt &&
       trashRootId == other.trashRootId &&
       identical(_document, other._document) &&
+      _plainText == other._plainText &&
       listEquals(tags, other.tags);
 }
 
@@ -216,6 +228,7 @@ class Note implements NoteListItem {
   String get plainText => _plainText ?? (_derivedText[this] ??= _documentText(document));
 
   static String _documentText(Map<String, Object?> document) => documentLines(document).join('\n');
+  @override
   final List<String> tags;
   @override
   final int createdAt;

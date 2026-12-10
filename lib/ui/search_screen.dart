@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show ValueListenable, compute;
+import 'package:flutter/foundation.dart' show ValueListenable, compute, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -253,7 +253,10 @@ class _SearchResults extends StatefulWidget {
 
 typedef _SearchText = ({String plainText, String folded});
 
-String _searchableText(Note note) => note.locked ? note.title : note.plainText;
+String _searchableText(NoteListItem note) => switch (note) {
+  NoteSummary(:final searchText) => searchText,
+  Note() => note.locked ? note.title : note.plainText,
+};
 
 Map<String, String> _foldSearchText(Map<String, String> text) =>
     text.map((id, value) => MapEntry(id, value.toLowerCase()));
@@ -262,12 +265,12 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
   static const _rowCacheLimit = 32;
   static const _inlineCandidateLimit = 32;
   NotesStore? _store;
-  StreamSubscription<List<Note>>? _notesSubscription;
+  StreamSubscription<List<NoteListItem>>? _notesSubscription;
   late Stream<Map<String, String>> _folderNames;
   Map<String, _SearchText> _index = {};
   final _rows = <String, NoteRow>{};
-  List<Note> _notes = const [];
-  List<Note> _matches = const [];
+  List<NoteListItem> _notes = const [];
+  List<NoteListItem> _matches = const [];
   String? _matchedNeedle = '';
   int _lookup = 0;
 
@@ -298,13 +301,14 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
     _index = {};
     _rows.clear();
     _folderNames = store.watchFolders().map((folders) => {for (final f in folders) f.id: f.name});
-    _notesSubscription = whileShown(store.watchNotes).listen(
-      _replaceNotes,
-      onError: (Object error) => debugPrint('Raynotes: could not load notes for search'),
-    );
+    _notesSubscription =
+        whileShown<List<NoteListItem>>(kIsWeb ? store.watchNoteSummaries : store.watchNotes).listen(
+          _replaceNotes,
+          onError: (Object error) => debugPrint('Raynotes: could not load notes for search'),
+        );
   }
 
-  void _replaceNotes(List<Note> notes) {
+  void _replaceNotes(List<NoteListItem> notes) {
     final currentIds = notes.map((note) => note.id).toSet();
     _rows.removeWhere((id, _) => !currentIds.contains(id));
     for (final note in notes) {
@@ -317,15 +321,18 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
     _updateMatches();
   }
 
-  void _prepareIndex(List<Note> notes) {
+  void _prepareIndex(List<NoteListItem> notes) {
     final entries = <String, _SearchText>{};
     final missing = <String, String>{};
     for (final note in notes) {
-      final text = _searchableText(note);
       final entry = _index[note.id];
+      // On web, compute runs on the UI thread. Fold uncached text in the
+      // existing time-sliced query scan so opening Search can paint first.
+      if (kIsWeb && entry == null) continue;
+      final text = _searchableText(note);
       if (entry != null && entry.plainText == text) {
         entries[note.id] = entry;
-      } else {
+      } else if (!kIsWeb) {
         missing[note.id] = text;
       }
     }
@@ -357,7 +364,7 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
     ),
   );
 
-  bool _matchesText(Note note, String needle) {
+  bool _matchesText(NoteListItem note, String needle) {
     final entry = _index[note.id];
     if (entry != null) return entry.folded.contains(needle);
     final text = _searchableText(note);
@@ -375,9 +382,9 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
         previousNeedle != null && previousNeedle.isNotEmpty && needle.startsWith(previousNeedle);
     final candidates = narrows ? _matches : notes;
     final tag = needle.startsWith('#') ? needle.substring(1) : null;
-    bool matches(Note note) =>
+    bool matches(NoteListItem note) =>
         tag != null ? note.tags.any((value) => value.startsWith(tag)) : _matchesText(note, needle);
-    void publish(List<Note> results) => setState(() {
+    void publish(List<NoteListItem> results) => setState(() {
       _matchedNeedle = needle;
       _matches = results;
     });
@@ -396,14 +403,14 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
 
   Future<void> _scanMatches(
     int lookup,
-    List<Note> candidates,
-    bool Function(Note) matches,
-    void Function(List<Note>) publish,
+    List<NoteListItem> candidates,
+    bool Function(NoteListItem) matches,
+    void Function(List<NoteListItem>) publish,
   ) async {
     // Let input and frames run between slices, and stop when this lookup is superseded.
     await Future<void>.delayed(Duration.zero);
     if (!mounted || lookup != _lookup) return;
-    final results = <Note>[];
+    final results = <NoteListItem>[];
     final slice = Stopwatch()..start();
     for (final note in candidates) {
       if (matches(note)) results.add(note);
@@ -419,7 +426,7 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
   Widget _results(String query, Map<String, String> folders) {
     final needle = query.toLowerCase();
     final current = needle == _matchedNeedle;
-    final results = current ? _matches : const <Note>[];
+    final results = current ? _matches : const <NoteListItem>[];
     return CustomScrollView(
       controller: widget.scroll,
       physics: const BouncingScrollPhysics(),
@@ -441,7 +448,7 @@ class _SearchResultsState extends State<_SearchResults> with RouteShownState<_Se
     );
   }
 
-  NoteRow _row(Note note, String? folderName, String needle) {
+  NoteRow _row(NoteListItem note, String? folderName, String needle) {
     final title = note.title.isEmpty ? context.l10n.newNote : note.title;
     final highlighted = title.toLowerCase().contains(needle) ? needle : '';
     final cached = _rows.remove(note.id);

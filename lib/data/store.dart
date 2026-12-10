@@ -1050,6 +1050,19 @@ class NotesStore {
   Future<List<Note>> search(String query) async {
     final needle = query.trim().toLowerCase();
     if (needle.isEmpty) return const [];
+    if (kIsWeb) {
+      final rows = getClient(_db).getSembastStore(_notes).currentRecords;
+      final matches = <Note>[];
+      for (final row in rows) {
+        final fields = row.rawValue as Map<String, Object?>;
+        if (fields['purged'] == true || fields['deletedAt'] != null) continue;
+        final plainText = Note.expandStoredJson(fields)['plainText'] as String? ?? '';
+        if (plainText.toLowerCase().contains(needle)) {
+          matches.add(Note.fromStoredJson(row.value as Map<String, Object?>));
+        }
+      }
+      return matches;
+    }
     return _notesWhere(_db, (n) => n.visible && n.plainText.toLowerCase().contains(needle));
   }
 
@@ -2019,9 +2032,11 @@ typedef _SummaryRecord = ({Object row, NoteSummary summary});
 /// One committed Sembast snapshot feeds every list, including resumed routes.
 class _NoteSummaryIndex {
   _NoteSummaryIndex(this._notes, this._db) {
-    _subscription = _notes
-        .query()
-        .onSnapshots(_db)
+    final query = _notes.query();
+    // onKeys also fires for changed rows whose keys stay the same. The web
+    // index can use that signal without asking Sembast for every note snapshot.
+    final changes = kIsWeb ? query.onKeys(_db) : query.onSnapshots(_db);
+    _subscription = changes
         .map((_) => _refresh())
         .listen(
           (snapshot) {
