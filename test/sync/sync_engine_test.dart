@@ -694,11 +694,12 @@ void main() {
       addTearDown(second.dispose);
       await second.syncNow();
       await twoStarted.future;
-      expect(downloads, ids.take(2));
+      // Two download workers start together, so either may request first.
+      expect(downloads, unorderedEquals(ids.take(2)));
       final empty = reopened.watchMeta<List>(queueKey).firstWhere((queue) => queue == null);
       release.complete();
       await empty;
-      expect(downloads, ids);
+      expect(downloads, unorderedEquals(ids));
       expect((await blobs.list()).toSet(), ids.map((id) => 'rnblob:$id').toSet());
     },
   );
