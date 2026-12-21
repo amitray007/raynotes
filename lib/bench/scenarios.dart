@@ -16,6 +16,9 @@ import 'driver.dart';
 import 'fixture.dart';
 import 'metrics.dart';
 
+const stressRepeats = 20;
+const soakLoops = 40;
+
 bool foldersReady(Widget widget) =>
     widget is ListRow &&
     widget.title == 'Notes' &&
@@ -126,6 +129,79 @@ class BenchScenarios {
     await driver.binding.endOfFrame;
     await driver.pause(380);
     await metrics.measure('settings_scroll', () => _fling(settings));
+  }
+
+  /// Repeats small interactions to expose costs that grow with use.
+  Future<void> runStress() async {
+    await _revealRow('All Notes', (widget) => widget is FoldersScreen);
+    await _openList();
+    for (var i = 0; i < stressRepeats; i++) {
+      await _restoreListTop();
+      await metrics.measure(
+        'stress_list_more:$i',
+        () => _menu('More', _button('More'), 'Select Notes'),
+      );
+    }
+    for (var i = 0; i < stressRepeats; i++) {
+      await _restoreListTop();
+      await metrics.measure('stress_context_menu:$i', () async {
+        await driver.tap('long note', _longNote, hold: const Duration(milliseconds: 580));
+        await _dismissOverlay('Unpin Note');
+      });
+    }
+    for (var i = 0; i < stressRepeats; i++) {
+      await _openSearch();
+      // Leave time for the keyboard to finish rising.
+      await driver.pause(900);
+      await metrics.measure('stress_search_close:$i', _closeSearch);
+    }
+  }
+
+  /// Loops a mixed session so costs that accumulate with use show as a trend.
+  Future<void> runSoak() async {
+    await _revealRow('All Notes', (widget) => widget is FoldersScreen);
+    for (var i = 0; i < soakLoops; i++) {
+      await metrics.measure('soak_open_list:$i', _openList);
+      await metrics.measure(
+        'soak_list_more:$i',
+        () => _menu('More', _button('More'), 'Select Notes'),
+      );
+      await metrics.measure('soak_context_menu:$i', () async {
+        await driver.tap('long note', _longNote, hold: const Duration(milliseconds: 580));
+        await _dismissOverlay('Unpin Note');
+      });
+      await metrics.measure('soak_open_note:$i', () async {
+        await driver.tap('long note for editor', _longNote);
+        await driver.widget('document editor', (widget) => widget is editor.AppFlowyEditor);
+        await driver.pause(380);
+      });
+      await metrics.measure('soak_close_note:$i', () => _backTo(_notesPage));
+      await _openSearch();
+      await driver.pause(900);
+      await metrics.measure('soak_search_close:$i', _closeSearch);
+      await metrics.measure(
+        'soak_close_list:$i',
+        () => _backTo((widget) => widget is FoldersScreen),
+      );
+    }
+  }
+
+  Future<void> _openSearch() async {
+    await driver.tap(
+      'Search',
+      (widget) => widget is Semantics && widget.properties.label == 'Search',
+    );
+    await driver.widget('search page', (widget) => widget is SearchScreen);
+  }
+
+  Future<void> _closeSearch() async {
+    await driver.tap('Close Search', _button('Close Search'));
+    await driver.until(
+      'search to close',
+      () => driver.find((widget) => widget is SearchScreen) == null,
+    );
+    // Include the rest of the keyboard's exit.
+    await driver.pause(500);
   }
 
   Future<void> _openList() async {
