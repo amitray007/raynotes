@@ -17,7 +17,7 @@ import 'fixture.dart';
 import 'metrics.dart';
 
 const stressRepeats = 20;
-const soakLoops = 40;
+const soakLoops = int.fromEnvironment('RAYNOTES_BENCH_SOAK_LOOPS', defaultValue: 40);
 
 bool foldersReady(Widget widget) =>
     widget is ListRow &&
