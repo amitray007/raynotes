@@ -10,16 +10,25 @@ const glassGateFrames = 24;
 
 const _sampleLimit = 5 * glassGateFrames;
 const _recoverySampleLimit = 5 * _sampleLimit;
-const _recoveryLimit = Duration(milliseconds: 12);
 
+/// The median raster limit on a 60 Hz screen, 1.2 frame budgets.
 const glassGateLimit = Duration(milliseconds: 20);
 const _severelySlowFrames = 6;
 const _severelySlowFrameLimit = Duration(milliseconds: 80);
 
-bool glassTooSlow(List<Duration> raster) {
+/// Scales [glassGateLimit] to the frame budget of a faster screen.
+Duration glassGateLimitFor(double refreshRate) {
+  if (refreshRate <= 60) return glassGateLimit;
+  return Duration(microseconds: (1.2 * Duration.microsecondsPerSecond / refreshRate).round());
+}
+
+// Live glass gets one retry when frosted frames leave this much headroom.
+Duration _recoveryLimitFor(Duration gateLimit) => gateLimit * 0.6;
+
+bool glassTooSlow(List<Duration> raster, {Duration limit = glassGateLimit}) {
   if (raster.length < glassGateFrames) return false;
   final sorted = [...raster]..sort();
-  return sorted[sorted.length ~/ 2] > glassGateLimit;
+  return sorted[sorted.length ~/ 2] > limit;
 }
 
 // Six consecutive severe misses can already stall the UI for half a second.
@@ -97,6 +106,9 @@ class _GlassGateState extends State<GlassGate> {
 
   void _onTimings(List<FrameTiming> timings) {
     if (!_watching) return;
+    final limit = glassGateLimitFor(
+      SchedulerBinding.instance.platformDispatcher.implicitView?.display.refreshRate ?? 60,
+    );
     for (final timing in timings) {
       if (_skipStartupFrame) {
         _skipStartupFrame = false;
@@ -104,11 +116,11 @@ class _GlassGateState extends State<GlassGate> {
       }
       final duration = timing.rasterDuration;
       if (_frosted == true) {
-        if (_sampleRecovery(duration)) return;
+        if (_sampleRecovery(duration, _recoveryLimitFor(limit))) return;
         continue;
       }
       _raster.add(duration);
-      final frosted = glassStalled(_raster) || glassTooSlow(_raster);
+      final frosted = glassStalled(_raster) || glassTooSlow(_raster, limit: limit);
       if (!frosted && _raster.length < glassGateFrames) continue;
       _raster.clear();
       if (frosted) {
@@ -141,9 +153,9 @@ class _GlassGateState extends State<GlassGate> {
 
   // Test live glass once per launch after a run of fast frosted frames.
   // These are existing frames, so an idle page never schedules probe traffic.
-  bool _sampleRecovery(Duration raster) {
+  bool _sampleRecovery(Duration raster, Duration recoveryLimit) {
     _framesSampled++;
-    _goodFrostedFrames = raster <= _recoveryLimit ? _goodFrostedFrames + 1 : 0;
+    _goodFrostedFrames = raster <= recoveryLimit ? _goodFrostedFrames + 1 : 0;
     if (_goodFrostedFrames >= _sampleLimit) {
       _recoveryUsed = true;
       _resetSamples();

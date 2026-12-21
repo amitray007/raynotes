@@ -30,6 +30,18 @@ class MainActivity : FlutterFragmentActivity() {
         // Protect the first frame until Flutter reads the device's App Lock setting.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
+        preferFastestRefreshRate()
+    }
+
+    // Several OEMs keep apps that do not ask at 60 Hz on 90 and 120 Hz screens.
+    private fun preferFastestRefreshRate() {
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay
+        val current = display.mode
+        val fastest = display.supportedModes
+            .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+            .maxByOrNull { it.refreshRate } ?: return
+        window.attributes = window.attributes.apply { preferredDisplayModeId = fastest.modeId }
     }
 
     override fun onResume() {
