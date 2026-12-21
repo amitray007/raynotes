@@ -237,10 +237,10 @@ class BenchScenarios {
     final search = await driver.widget('search page', (widget) => widget is SearchScreen);
     final input = await driver.widget(
       'search input',
-      (widget) => widget is CupertinoSearchTextField,
+      (widget) => widget is CupertinoTextField,
       below: search,
     );
-    final field = input.widget as CupertinoSearchTextField;
+    final field = input.widget as CupertinoTextField;
     const query = 'granite ridge';
     for (var length = 1; length <= query.length; length++) {
       final text = query.substring(0, length);
