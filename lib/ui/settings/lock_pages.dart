@@ -46,7 +46,6 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
             if (!state.hasData) return const Center(child: CupertinoActivityIndicator());
             return InsetGroup(
               separatorIndent: 16,
-              footer: state.requireData ? context.l10n.passwordWarningSettings : null,
               children: [
                 if (!state.requireData) ...[
                   Padding(
@@ -70,11 +69,6 @@ class _NoteLockSettingsState extends State<NoteLockSettings> {
                         Text(
                           context.l10n.createAPasswordToProtectYourNotes,
                           style: NotesText.title2.copyWith(color: colors.label),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          context.l10n.passwordWarningSettings,
-                          style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
                         ),
                       ],
                     ),
@@ -387,7 +381,8 @@ class _AppLockSettingsState extends State<AppLockSettings> {
 
   Widget _introduction(NotesColors colors, bool useDevice) => Semantics(
     container: true,
-    child: Padding(
+    child: Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -405,13 +400,6 @@ class _AppLockSettingsState extends State<AppLockSettings> {
           Text(
             useDevice ? context.l10n.protectTheApp : context.l10n.createAPasscodeForTheApp,
             style: NotesText.title3.copyWith(color: colors.label),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            useDevice
-                ? context.l10n.useYourDevicesBiometricsOrScreenLock
-                : context.l10n.chooseSixDigitsYoullRememberYouNeedMessage,
-            style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
           ),
         ],
       ),

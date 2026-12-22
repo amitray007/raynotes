@@ -180,11 +180,6 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
                   context.l10n.localBackup,
                   style: NotesText.title2.copyWith(color: colors.label),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  context.l10n.localBackupIntro,
-                  style: NotesText.subheadline.copyWith(color: colors.secondaryLabel),
-                ),
               ],
             ),
           ),
@@ -198,10 +193,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
           final automatic = schedule != BackupSchedule.off;
           return InsetGroup(
             separatorIndent: 16,
-            footer: [
-              context.l10n.localBackupRetention(localBackupLimit),
-              ?_backups?.automaticError,
-            ].join('\n'),
+            footer: _backups?.automaticError,
             children: [
               ListRow(
                 title: context.l10n.automaticBackup,
@@ -234,7 +226,6 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
       ),
       InsetGroup(
         separatorIndent: 16,
-        footer: context.l10n.chooseAFolderOutsideTheAppToMessage,
         children: [
           FutureBuilder(
             future: _folder,
@@ -282,10 +273,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
               : null;
           return InsetGroup(
             separatorIndent: 16,
-            footer: [
-              if (omittedDrafts > 0) backupDraftNotice(context.l10n, omittedDrafts),
-              context.l10n.localBackupRestoreHelp,
-            ].join('\n'),
+            footer: omittedDrafts > 0 ? backupDraftNotice(context.l10n, omittedDrafts) : null,
             children: [
               ListRow(title: context.l10n.lastBackup, value: status, chevron: false),
               ListRow(

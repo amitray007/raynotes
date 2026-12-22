@@ -24,11 +24,6 @@ class MathResultsPage extends StatelessWidget {
           current: snap.requireData,
           options: {for (final mode in MathResults.values) mode: mode.localizedLabel(context.l10n)},
           onChanged: store.setDefaultMathResults,
-          footer: switch (snap.requireData) {
-            MathResults.suggest => context.l10n.resultsAreSuggestedWhenYouTypeAnMessage,
-            MathResults.insert => context.l10n.resultsAreInsertedWhenYouTypeAnMessage,
-            MathResults.off => context.l10n.newNotesWontShowMathResults,
-          },
         ),
       ),
       InsetGroup(

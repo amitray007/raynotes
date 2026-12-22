@@ -248,7 +248,6 @@ class _FolderEditorState extends State<_FolderEditor> {
               children: [
                 ListRow(
                   title: context.l10n.customize,
-                  subtitle: context.l10n.folderCustomizeHint,
                   leading: FolderGlyph(appearance: _appearance),
                   onTap: () => _customize(true),
                 ),

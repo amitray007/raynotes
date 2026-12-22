@@ -649,10 +649,6 @@
   "@customize": {
     "description": "Label in folder editor."
   },
-  "folderCustomizeHint": "Choose the folder's icon and color",
-  "@folderCustomizeHint": {
-    "description": "Message in folder editor."
-  },
   "background": "Background",
   "@background": {
     "description": "Label in folder editor."
@@ -975,10 +971,6 @@
   "@lockNow": {
     "description": "Label in notes screen."
   },
-  "someNotesOrEditsNeedRecoveryBeforeMessage": "Some notes or edits need recovery before they can sync.",
-  "@someNotesOrEditsNeedRecoveryBeforeMessage": {
-    "description": "Message in notes screen."
-  },
   "recoverThisNoteToEditIt": "Recover this note to edit it.",
   "@recoverThisNoteToEditIt": {
     "description": "Message in notes screen."
@@ -1032,8 +1024,8 @@
   "@export": {
     "description": "Label in notes screen."
   },
-  "trashRetentionHelp": "Deleted notes and folders are removed from your device after 30 days. You can recover or permanently delete them.",
-  "@trashRetentionHelp": {
+  "trashRetention": "Deleted after 30 days",
+  "@trashRetention": {
     "description": "Message in notes screen."
   },
   "welcomeToRaynotes": "Welcome to Raynotes",
@@ -1220,23 +1212,9 @@
   "@schedule": {
     "description": "Label in backup page."
   },
-  "localBackupRetention": "Raynotes keeps the last {count} backups on this device. It checks the schedule when you use the app.",
-  "@localBackupRetention": {
-    "description": "Message shown in backup page.",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "format": "decimalPattern"
-      }
-    }
-  },
   "automaticBackup": "Automatic Backup",
   "@automaticBackup": {
     "description": "Label in backup page."
-  },
-  "chooseAFolderOutsideTheAppToMessage": "Choose a folder outside the app to keep backups when Raynotes is uninstalled.",
-  "@chooseAFolderOutsideTheAppToMessage": {
-    "description": "Message in backup page."
   },
   "backupSize": "Backup Size",
   "@backupSize": {
@@ -1379,10 +1357,6 @@
   "@noteLock": {
     "description": "Label in lock pages."
   },
-  "passwordWarningSettings": "If you forget your password, you’ll lose access to locked notes.",
-  "@passwordWarningSettings": {
-    "description": "Message in lock pages."
-  },
   "createAPasswordToProtectYourNotes": "Create a password to protect your notes",
   "@createAPasswordToProtectYourNotes": {
     "description": "Message in lock pages."
@@ -1474,26 +1448,6 @@
   "createAPasscodeForTheApp": "Create a passcode for the app",
   "@createAPasscodeForTheApp": {
     "description": "Message in lock pages."
-  },
-  "useYourDevicesBiometricsOrScreenLock": "Use your device’s biometrics or screen lock.",
-  "@useYourDevicesBiometricsOrScreenLock": {
-    "description": "Message in lock pages."
-  },
-  "chooseSixDigitsYoullRememberYouNeedMessage": "Choose six digits you’ll remember. You need this passcode to open Raynotes.",
-  "@chooseSixDigitsYoullRememberYouNeedMessage": {
-    "description": "Message in lock pages."
-  },
-  "resultsAreSuggestedWhenYouTypeAnMessage": "Results are suggested when you type an equals sign (=).",
-  "@resultsAreSuggestedWhenYouTypeAnMessage": {
-    "description": "Message in math page."
-  },
-  "resultsAreInsertedWhenYouTypeAnMessage": "Results are inserted when you type an equals sign (=).",
-  "@resultsAreInsertedWhenYouTypeAnMessage": {
-    "description": "Message in math page."
-  },
-  "newNotesWontShowMathResults": "New notes won’t show math results.",
-  "@newNotesWontShowMathResults": {
-    "description": "Message in math page."
   },
   "mathExamples": "Math Examples",
   "@mathExamples": {
@@ -1655,10 +1609,6 @@
   "photos": "Photos",
   "@photos": {
     "description": "Label in storage screen."
-  },
-  "deletedFoldersAndNotesAreKeptForMessage": "Deleted folders and notes are kept for 30 days.",
-  "@deletedFoldersAndNotesAreKeptForMessage": {
-    "description": "Message in storage screen."
   },
   "emptyRecentlyDeleted": "Empty Recently Deleted",
   "@emptyRecentlyDeleted": {
@@ -2411,14 +2361,6 @@
   "thai": "ไทย",
   "@thai": {
     "description": "Thai language endonym shown in every locale."
-  },
-  "localBackupIntro": "Back up notes and attachments on your device.",
-  "@localBackupIntro": {
-    "description": "Description in the Local Backup introduction card."
-  },
-  "localBackupRestoreHelp": "Create a backup or restore your notes from a backup file.",
-  "@localBackupRestoreHelp": {
-    "description": "Footer below the Restore From Backup row."
   },
   "lockedNoteStatus": "Locked",
   "@lockedNoteStatus": {

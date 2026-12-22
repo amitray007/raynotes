@@ -332,7 +332,6 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
                     if (_hasQuarantinedNotes)
                       SliverToBoxAdapter(
                         child: InsetGroup(
-                          footer: context.l10n.someNotesOrEditsNeedRecoveryBeforeMessage,
                           children: [
                             ListRow(
                               title: context.l10n.recoverLockedNotes,
@@ -830,7 +829,7 @@ class _TrashExplanation extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 8),
     child: Text(
-      context.l10n.trashRetentionHelp,
+      context.l10n.trashRetention,
       style: NotesText.caption.copyWith(color: NotesColors.of(context).secondaryLabel),
     ),
   );
