@@ -136,7 +136,11 @@ class BenchScenarios {
   }
 
   /// Repeats small interactions to expose costs that grow with use.
-  Future<void> runStress() => stressSet == 2 ? _runStress2() : _runStress1();
+  Future<void> runStress() => switch (stressSet) {
+    2 => _runStress2(),
+    3 => _runStress3(),
+    _ => _runStress1(),
+  };
 
   Future<void> _runStress1() async {
     await _revealRow('All Notes', (widget) => widget is FoldersScreen);
@@ -229,6 +233,76 @@ class BenchScenarios {
       await driver.binding.endOfFrame;
       await metrics.measure('stress_editor_fling:$i', () => _fling(page));
     }
+  }
+
+  Future<void> _runStress3() async {
+    await _revealRow('All Notes', (widget) => widget is FoldersScreen);
+    await _openList();
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await _restoreListTop();
+      final row = await driver.widget(
+        'unpinned note',
+        (widget) => widget is NoteRow && !widget.note.pinned,
+        hittable: true,
+      );
+      final id = (row.widget as NoteRow).note.id;
+      bool note(Widget widget) => widget is NoteRow && widget.note.id == id;
+      await metrics.measure('stress_pin:$i', () => _noteMenuAction(note, 'Pin Note'));
+      await _restoreListTop();
+      await metrics.measure('stress_unpin:$i', () => _noteMenuAction(note, 'Unpin Note'));
+    }
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await _restoreListTop();
+      await metrics.measure('stress_select_mode:$i', () async {
+        await driver.tap('More', _button('More'));
+        await driver.tap('Select Notes', _text('Select Notes'));
+        await driver.pause(400);
+        final picked = <String>{};
+        for (var n = 0; n < 3; n++) {
+          final row = await driver.widget(
+            'note to select',
+            (widget) => widget is NoteRow && !picked.contains(widget.note.id),
+            hittable: true,
+          );
+          picked.add((row.widget as NoteRow).note.id);
+          await driver.tap('note to select', (widget) => identical(widget, row.widget));
+          await driver.pause(150);
+        }
+        await driver.tap('Done', _button('Done'));
+        await driver.pause(500);
+      });
+    }
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await _restoreListTop();
+      final sort = i.isEven ? 'Title' : 'Date Edited';
+      await metrics.measure('stress_sort:$i', () async {
+        await driver.tap('More', _button('More'));
+        await driver.tap('Sort By', _text('Sort By'));
+        await driver.pause(400);
+        await driver.tap(sort, _text(sort));
+        await driver.pause(700);
+      });
+    }
+    await _restoreListTop();
+    await driver.tap('long note for editor', _longNote);
+    await driver.widget('document editor', (widget) => widget is editor.AppFlowyEditor);
+    await driver.pause(600);
+    bool checklist(Widget widget) => widget.runtimeType.toString() == '_ChecklistCircle';
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await metrics.measure('stress_checklist:$i', () async {
+        await driver.tap('checklist item', checklist);
+        await driver.pause(500);
+      });
+    }
+  }
+
+  Future<void> _noteMenuAction(WidgetMatch note, String action) async {
+    await driver.tap('note', note, hold: const Duration(milliseconds: 580));
+    await driver.widget(action, _text(action));
+    await driver.pause(380);
+    await driver.tap(action, _text(action));
+    await driver.until('$action to close', () => driver.find(_text(action)) == null);
+    await driver.pause(500);
   }
 
   Future<void> _placeCaret() async {
