@@ -31,6 +31,7 @@ import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, LogicalKeyboardKey;
 
@@ -143,6 +144,34 @@ class _GlassAlertTransitionState extends State<_GlassAlertTransition> {
 
 /// Pushes a [CupertinoDialogRoute] onto the navigator using
 /// [buildGlassAlertTransition] and a safe [CupertinoLocalizations] fallback.
+class _GlassAlertRoute<T> extends CupertinoDialogRoute<T> {
+  _GlassAlertRoute({
+    required super.context,
+    required super.builder,
+    super.barrierDismissible,
+    super.barrierColor,
+    super.barrierLabel,
+    super.transitionBuilder,
+    super.transitionDuration,
+  });
+
+  // Critically damped, and twice as fast as the route's 400 ms entrance spring.
+  static final _exitSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 2089);
+
+  @override
+  Simulation createSimulation({required bool forward}) => forward
+      ? super.createSimulation(forward: true)
+      : SpringSimulation(
+          _exitSpring,
+          controller!.value,
+          0,
+          0,
+          tolerance: const Tolerance(distance: 0.01, velocity: 0.1),
+          snapToEnd: true,
+        );
+}
+
 Future<T?> pushGlassAlertRoute<T>({
   required BuildContext context,
   required bool barrierDismissible,
@@ -151,7 +180,7 @@ Future<T?> pushGlassAlertRoute<T>({
   bool useRootNavigator = true,
 }) {
   return Navigator.of(context, rootNavigator: useRootNavigator).push<T>(
-    CupertinoDialogRoute<T>(
+    _GlassAlertRoute<T>(
       context: context,
       barrierDismissible: barrierDismissible,
       barrierColor: barrierColor,

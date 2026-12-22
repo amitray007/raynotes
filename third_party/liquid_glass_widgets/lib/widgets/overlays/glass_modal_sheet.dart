@@ -610,7 +610,7 @@ class GlassModalSheet extends StatefulWidget {
     // long enough to keep the page mounted (and the barrier fading) for as long
     // as the morph runs — most visibly on the way out, where the route reverse
     // is the window the closing morph plays in.
-    const slideDuration = Duration(milliseconds: 500);
+    const slideDuration = Duration(milliseconds: 400);
     final transitionDuration = morphing
         ? _morphRouteDuration(morphSpeed)
         : sheetAnimationStyle?.duration ?? slideDuration;
@@ -618,7 +618,7 @@ class GlassModalSheet extends StatefulWidget {
         ? transitionDuration
         : sheetAnimationStyle?.reverseDuration ??
             sheetAnimationStyle?.duration ??
-            slideDuration;
+            const Duration(milliseconds: 260);
 
     // On a half-folded display the route presents into one side of the fold,
     // as [DisplayFeatureSubScreen] does for any dialog. The sheet is laid out
@@ -665,7 +665,10 @@ class GlassModalSheet extends StatefulWidget {
         return _SheetSlide(
           animation: animation,
           curve: sheetAnimationStyle?.curve ?? Curves.easeOutQuart,
-          reverseCurve: sheetAnimationStyle?.reverseCurve,
+          // Reusing the entrance curve would hold the sheet still for the
+          // first half of its exit.
+          reverseCurve:
+              sheetAnimationStyle?.reverseCurve ?? Curves.easeOutCubic.flipped,
           child: child,
         );
       },

@@ -26,6 +26,7 @@ import 'widgets/glass.dart';
 import 'widgets/inset_group.dart';
 import 'widgets/notes_page.dart';
 import 'widgets/route_shown.dart';
+import 'widgets/row_press_feedback.dart';
 
 class FoldersScreen extends StatefulWidget {
   const FoldersScreen({super.key, this.initialOverview});
@@ -509,7 +510,7 @@ class _FolderTile extends StatelessWidget {
       builder: (onOpened, onDismissed) => lg.GlassContextMenu(
         onOpened: onOpened,
         onDismissed: onDismissed,
-        longPressDuration: const Duration(milliseconds: 450),
+        longPressDuration: rowHoldDuration,
         originSlotColor: colors.groupedBackground,
         quality: overlayGlassQuality,
         backdropBlur: 2,

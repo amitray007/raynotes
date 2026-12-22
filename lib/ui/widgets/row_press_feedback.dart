@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+/// How long a finger rests on a note or folder before its menu opens.
+const rowHoldDuration = Duration(milliseconds: 350);
+
 /// Paints touch feedback independently of the tap and long-press arena.
 class RowPressFeedback extends StatefulWidget {
   const RowPressFeedback({
@@ -40,19 +43,20 @@ class _RowPressFeedbackState extends State<RowPressFeedback> {
   }
 
   void _move(PointerMoveEvent event) {
-    if (event.pointer != _pointer) return;
+    if (!mounted || event.pointer != _pointer) return;
     final slop = computeHitSlop(event.kind, MediaQuery.maybeGestureSettingsOf(context));
     if ((event.position - _origin).distance > slop) _cancel(event);
   }
 
   void _cancel(PointerEvent event) {
-    if (event.pointer != _pointer) return;
+    if (!mounted || event.pointer != _pointer) return;
     _pointer = null;
     _setPressed(false);
   }
 
   void _up(PointerUpEvent event) {
-    if (event.pointer != _pointer) return;
+    // A held row can leave the list, for example on sync, before the finger lifts.
+    if (!mounted || event.pointer != _pointer) return;
     _pointer = null;
     // Give even a down/up pair delivered in one frame a visible highlight.
     _release = Timer(_releaseDelay, () => _setPressed(false));

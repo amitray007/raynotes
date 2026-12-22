@@ -235,7 +235,7 @@ class _NoteRowState extends State<NoteRow> {
         : HideChromeBar(
             active: _menuOpen,
             child: lg.GlassContextMenu(
-              longPressDuration: const Duration(milliseconds: 450),
+              longPressDuration: rowHoldDuration,
               originSlotColor: colors.groupedBackground,
               barrierColor: colors.previewScrim,
               backdropBlur: 2,
