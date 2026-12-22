@@ -116,19 +116,24 @@ Color noteInk(NotesColors colors) =>
 Map<String, BlockComponentBuilder> notesBlockBuilders(
   NotesColors colors, {
   required EditorState editor,
-  AppLocalizations? strings,
   ImageBlockProvider? imageProvider,
   void Function(Node item)? onChecked,
 }) {
   // No gap between blocks: Notes spaces paragraphs and list items exactly
-  // like the wrapped lines inside them.
+  // like the wrapped lines inside them. An empty line keeps the size of its
+  // own style, so the line and the caret do not jump when typing starts.
   final config = BlockComponentConfiguration(
     padding: (_) => EdgeInsets.zero,
     indentPadding: (node, direction) => direction == TextDirection.rtl
         ? const EdgeInsets.only(right: listIndent)
         : const EdgeInsets.only(left: listIndent),
     placeholderText: (_) => ' ',
-    placeholderTextStyle: (_, {textSpan}) => NotesText.body.copyWith(color: colors.tertiaryLabel),
+    placeholderTextStyle: (_, {textSpan}) => TextStyle(color: colors.tertiaryLabel),
+  );
+  final listConfig = config.copyWith(
+    textStyle: (_, {textSpan}) => const TextStyle(height: listLineHeight),
+    placeholderTextStyle: (_, {textSpan}) =>
+        TextStyle(color: colors.tertiaryLabel, height: listLineHeight),
   );
   return {
     ...standardBlockComponentBuilderMap,
@@ -173,7 +178,6 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
     HeadingBlockKeys.type: HeadingBlockComponentBuilder(
       configuration: config.copyWith(
         padding: (node) => _headingPadding(node.attributes[HeadingBlockKeys.level] as int? ?? 1),
-        placeholderText: (node) => node.path.equals([0]) ? (strings ?? englishStrings).title : ' ',
       ),
       textStyleBuilder: (level) =>
           _headingStyle(level, editor.editorStyle.textStyleConfiguration.text.fontFamily),
@@ -196,12 +200,12 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
       textStyleBuilder: (checked) => const TextStyle(),
     ),
     BulletedListBlockKeys.type: BulletedListBlockComponentBuilder(
-      configuration: config,
+      configuration: listConfig,
       iconBuilder: (context, node) =>
           _Bullet(node: node, color: noteInk(colors), scale: editor.editorStyle.textScaleFactor),
     ),
     NumberedListBlockKeys.type: NumberedListBlockComponentBuilder(
-      configuration: config,
+      configuration: listConfig,
       iconBuilder: (context, node, direction) => _ListMarker(
         scale: editor.editorStyle.textScaleFactor,
         // The number shares the first line's text style, so their baselines
@@ -214,7 +218,9 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
               node.numberedListLabel,
               maxLines: 1,
               softWrap: false,
-              style: editor.editorStyle.textStyleConfiguration.text,
+              style: editor.editorStyle.textStyleConfiguration.text.copyWith(
+                height: listLineHeight,
+              ),
               textScaler: TextScaler.linear(editor.editorStyle.textScaleFactor),
             ),
           ),
@@ -236,7 +242,7 @@ Map<String, BlockComponentBuilder> notesBlockBuilders(
       ),
     ),
     DividerBlockKeys.type: DividerBlockComponentBuilder(
-      configuration: config.copyWith(padding: (_) => const EdgeInsets.symmetric(vertical: 10)),
+      configuration: config.copyWith(padding: (_) => const EdgeInsets.symmetric(vertical: 25)),
       lineColor: colors.separator,
       height: 1,
     ),
@@ -261,14 +267,18 @@ int? _tableRow(Node node) {
   return cell!.attributes[TableCellBlockKeys.rowPosition] as int?;
 }
 
-/// Notes adds no extra space around headings; blank lines set the rhythm.
-EdgeInsets _headingPadding(int level) => const EdgeInsets.symmetric(vertical: 3);
+/// The space Notes puts under a title and a heading, measured from its frames.
+EdgeInsets _headingPadding(int level) => switch (level) {
+  1 => const EdgeInsets.only(bottom: 4.5),
+  2 => const EdgeInsets.only(bottom: 7),
+  _ => const EdgeInsets.symmetric(vertical: 3),
+};
 
 /// The iOS sizes, with tracking for Inter: its letters run wider than SF Pro,
 /// so the SF tracking values would push a two-line title onto three lines.
 TextStyle _headingStyle(int level, String? font) => (switch (level) {
-  1 => NotesText.title1.copyWith(height: 36 / 28, letterSpacing: -0.5),
-  2 => NotesText.title2.copyWith(letterSpacing: -0.3),
+  1 => NotesText.title1.copyWith(height: 37.5 / 28, letterSpacing: -0.5),
+  2 => NotesText.title2.copyWith(height: 26 / 22, letterSpacing: -0.3),
   _ => NotesText.headline.copyWith(letterSpacing: -0.3),
 }).copyWith(fontFamily: font);
 
@@ -276,28 +286,33 @@ TextStyle _headingStyle(int level, String? font) => (switch (level) {
 /// text, the same inside a wrapped line and between paragraphs.
 const noteLineHeight = 26 / 17;
 
+/// Bulleted and numbered lines sit closer together than body lines in Notes:
+/// 24.2 pt apart.
+const listLineHeight = 24.2 / 17;
+
 /// Where the text of every list type starts, and how far each nesting level
-/// moves it in. Measured from the Notes frames (text at 32 pt).
-const listIndent = 32.0;
+/// moves it in. Measured from the Notes frames (text at 36 pt).
+const listIndent = 36.0;
 
 /// The center of a bullet or dash from the start of the list column.
-const _markerCenter = 17.0;
+const _markerCenter = 18.7;
 
 /// How far below the middle of the line a bullet sits, to meet the x-height.
-const _bulletDrop = 1.0;
+const _bulletDrop = -0.5;
 
 /// The column in front of a list item: as wide as [listIndent] and one line
 /// tall, so a centered marker sits on the middle of the first line.
 class _ListMarker extends StatelessWidget {
-  const _ListMarker({required this.scale, required this.child});
+  const _ListMarker({required this.scale, required this.child, this.lineHeight = listLineHeight});
 
   final double scale;
+  final double lineHeight;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     width: listIndent * scale,
-    height: NotesText.body.fontSize! * noteLineHeight * scale,
+    height: NotesText.body.fontSize! * lineHeight * scale,
     child: child,
   );
 }
@@ -410,6 +425,7 @@ class _ChecklistCircle extends StatelessWidget {
         onTap: onTap,
         child: _ListMarker(
           scale: scale,
+          lineHeight: noteLineHeight,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: AnimatedContainer(
