@@ -90,6 +90,9 @@ class _GlassContextMenuActionState extends State<GlassContextMenuAction>
     with GlassInteractionStateMixin {
   void _handleTap(BuildContext context) {
     if (!widget.enabled) return;
+    // The menu's glide release sees the same pointer up first and may have
+    // already run this action and closed the menu.
+    if (ModalRoute.of(context)?.isCurrent == false) return;
     HapticFeedback.selectionClick();
     final navigator = Navigator.maybeOf(context, rootNavigator: true);
     if (navigator != null && navigator.canPop()) {
@@ -1006,6 +1009,10 @@ class _GlassContextMenuRouteStaticState
 
   /// Concludes glide gesture, executing the selected action if one is hovered.
   void endGlide() {
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      _hoveredIndex = null;
+      return;
+    }
     if (_hoveredIndex != null && _hoveredIndex! < widget.actions.length) {
       final index = _hoveredIndex!;
       _hoveredIndex = null;
