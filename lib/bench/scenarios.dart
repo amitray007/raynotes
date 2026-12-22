@@ -17,6 +17,10 @@ import 'fixture.dart';
 import 'metrics.dart';
 
 const stressRepeats = 20;
+
+/// Which group of interactions RAYNOTES_BENCH_STRESS repeats.
+const stressSet = int.fromEnvironment('RAYNOTES_BENCH_STRESS_SET', defaultValue: 1);
+const _stress2Repeats = 10;
 const soakLoops = int.fromEnvironment('RAYNOTES_BENCH_SOAK_LOOPS', defaultValue: 40);
 
 bool foldersReady(Widget widget) =>
@@ -132,7 +136,9 @@ class BenchScenarios {
   }
 
   /// Repeats small interactions to expose costs that grow with use.
-  Future<void> runStress() async {
+  Future<void> runStress() => stressSet == 2 ? _runStress2() : _runStress1();
+
+  Future<void> _runStress1() async {
     await _revealRow('All Notes', (widget) => widget is FoldersScreen);
     await _openList();
     for (var i = 0; i < stressRepeats; i++) {
@@ -155,6 +161,84 @@ class BenchScenarios {
       await driver.pause(900);
       await metrics.measure('stress_search_close:$i', _closeSearch);
     }
+  }
+
+  Future<void> _runStress2() async {
+    bool folders(Widget widget) => widget is FoldersScreen;
+    await _revealRow('All Notes', folders);
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await metrics.measure('stress_new_folder:$i', () async {
+        await driver.tap('New Folder', _button('New Folder'));
+        await driver.pause(900);
+        await driver.tap('Close', _button('Close'));
+        await driver.widget('Folders', folders);
+        await driver.pause(600);
+      });
+    }
+    await _openList();
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await _restoreListTop();
+      await metrics.measure('stress_row_swipe:$i', () async {
+        final row = await driver.widget('long note', _longNote, hittable: true);
+        final width = driver.viewport.width;
+        await driver.swipe(row, -width * 0.45);
+        await driver.pause(400);
+        await driver.swipe(row, width * 0.45);
+        await driver.pause(400);
+      });
+    }
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await metrics.measure('stress_compose:$i', () async {
+        await driver.tap('New Note', _button('New Note'));
+        await driver.widget('note editor', (widget) => widget is NoteEditorScreen);
+        await driver.pause(900);
+        await _backTo(_notesPage);
+      });
+    }
+    await _restoreListTop();
+    await driver.tap('long note for editor', _longNote);
+    await driver.widget('document editor', (widget) => widget is editor.AppFlowyEditor);
+    await driver.pause(600);
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await metrics.measure('stress_editor_keyboard:$i', () async {
+        await _placeCaret();
+        await driver.pause(900);
+        await driver.tap('Done', _button('Done'));
+        await driver.pause(700);
+      });
+    }
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await _placeCaret();
+      await driver.pause(900);
+      await metrics.measure('stress_format_panel:$i', () async {
+        await driver.tap('Format', _semantics('Format'));
+        await driver.pause(600);
+        await driver.tap('Done', _button('Done'));
+        await driver.pause(700);
+      });
+    }
+    for (var i = 0; i < _stress2Repeats; i++) {
+      await metrics.measure(
+        'stress_editor_more:$i',
+        () => _menu('More', _button('More'), 'Find in Note'),
+      );
+    }
+    final page = await _scrollable((widget) => widget is NoteEditorScreen);
+    for (var i = 0; i < _stress2Repeats; i++) {
+      page.jumpTo(page.minScrollExtent);
+      await driver.binding.endOfFrame;
+      await metrics.measure('stress_editor_fling:$i', () => _fling(page));
+    }
+  }
+
+  Future<void> _placeCaret() async {
+    final element = await driver.widget(
+      'document editor',
+      (widget) => widget is editor.AppFlowyEditor,
+    );
+    final state = (element.widget as editor.AppFlowyEditor).editorState;
+    state.selection = editor.Selection.collapsed(editor.Position(path: const [2], offset: 0));
+    await driver.binding.endOfFrame;
   }
 
   /// Loops a mixed session so costs that accumulate with use show as a trend.
@@ -347,6 +431,9 @@ WidgetMatch _text(String value) =>
     (widget) =>
         widget is Text && widget.data == value ||
         widget is lg.GlassMenuItem && widget.title == value;
+
+WidgetMatch _semantics(String label) =>
+    (widget) => widget is Semantics && widget.properties.label == label;
 
 WidgetMatch _button(String label) =>
     (widget) =>
