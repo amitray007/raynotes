@@ -54,8 +54,10 @@ class _SearchOverlay extends PopupRoute<void> {
   @override
   Duration get transitionDuration => const Duration(milliseconds: 200);
 
+  // Fading the whole screen out made every frame of the keyboard's exit blend
+  // a full-screen layer over the live blur of the search bar.
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 150);
+  Duration get reverseTransitionDuration => Duration.zero;
 
   @override
   Widget buildPage(

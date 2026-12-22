@@ -13,6 +13,8 @@ import 'platform_io.dart' if (dart.library.js_interop) 'platform_web.dart';
 import 'scenarios.dart';
 
 const benchEnabled = bool.fromEnvironment('RAYNOTES_BENCH');
+const benchStress = bool.fromEnvironment('RAYNOTES_BENCH_STRESS');
+const benchSoak = bool.fromEnvironment('RAYNOTES_BENCH_SOAK');
 const _startup = 'cold_start';
 const _buildMode = kDebugMode ? 'debug' : (kProfileMode ? 'profile' : 'release');
 Stopwatch? _startupClock;
@@ -99,7 +101,12 @@ Future<void> runBench({
       memory: interactiveMemory,
       details: {'seeded': seeded},
     );
-    await BenchScenarios(driver, metrics, store).run();
+    final scenarios = BenchScenarios(driver, metrics, store);
+    await (benchSoak
+        ? scenarios.runSoak()
+        : benchStress
+        ? scenarios.runStress()
+        : scenarios.run());
     emitBench({'event': 'done', 'mode': _buildMode});
   } catch (error, stack) {
     emitBench({'event': 'error', 'message': error.toString(), 'stack': stack.toString()});

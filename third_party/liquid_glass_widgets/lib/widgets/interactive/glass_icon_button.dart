@@ -99,7 +99,7 @@ class GlassIconButton extends StatelessWidget {
     this.shape = GlassIconButtonShape.circle,
     this.borderRadius = 12,
     this.glowColor,
-    this.glowRadius = 20,
+    this.glowRadius,
     this.interactionScale = 0.95,
     this.useOwnLayer = false,
     this.settings,
@@ -190,8 +190,8 @@ class GlassIconButton extends StatelessWidget {
 
   /// Radius of the glow effect in logical pixels.
   ///
-  /// Defaults to 20.
-  final double glowRadius;
+  /// Null uses the native glow that [GlassButton] calibrates to the button.
+  final double? glowRadius;
 
   // ===========================================================================
   // Glass Effect Properties
@@ -354,7 +354,8 @@ class GlassIconButton extends StatelessWidget {
       style: style,
       interactionScale: interactionScale,
       glowColor: glowColor, // Let GlassButton use theme if null
-      glowRadius: glowRadius,
+      // GlassButton reads its radius as a multiple of the button's size.
+      glowRadius: glowRadius == null ? null : glowRadius! / size,
       persistPressOnDrag: persistPressOnDrag,
       anchorStretch: anchorStretch,
       anchorStretchSettings: anchorStretchSettings,
