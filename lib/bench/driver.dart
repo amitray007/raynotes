@@ -88,6 +88,25 @@ class BenchDriver {
     );
   }
 
+  /// Drags horizontally across the center of [target] by [dx] in six steps.
+  Future<void> swipe(Element target, double dx) async {
+    var at = _center(target.renderObject! as RenderBox);
+    _down(at);
+    for (var i = 0; i < 6; i++) {
+      await pause(16);
+      at += Offset(dx / 6, 0);
+      binding.handlePointerEvent(
+        PointerMoveEvent(
+          pointer: _pointer,
+          position: at,
+          delta: Offset(dx / 6, 0),
+          timeStamp: _timestamp,
+        ),
+      );
+    }
+    _up(at);
+  }
+
   Future<void> pause(int ms) => Future<void>.delayed(Duration(milliseconds: ms));
 
   Duration get _timestamp => _pointerClock.elapsed;
