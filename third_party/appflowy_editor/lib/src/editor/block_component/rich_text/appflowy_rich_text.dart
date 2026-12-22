@@ -245,7 +245,8 @@ class _AppFlowyRichTextState extends State<AppFlowyRichText>
             Offset.zero;
 
     if (placeholderCursorHeight != null) {
-      cursorHeight = max(cursorHeight ?? 0, placeholderCursorHeight);
+      // Only the placeholder carries the style of an empty block.
+      cursorHeight = placeholderCursorHeight;
     }
 
     if (delta?.isEmpty == true) {

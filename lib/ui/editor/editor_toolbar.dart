@@ -43,6 +43,7 @@ class KeyboardToolbar extends StatefulWidget {
 
 class _KeyboardToolbarState extends State<KeyboardToolbar> with WidgetsBindingObserver {
   final _formatOpen = ValueNotifier(false);
+  final _panelKey = GlobalKey();
   final _hasRange = ValueNotifier(false);
   final _inTable = ValueNotifier(false);
   final _inChecklist = ValueNotifier(false);
@@ -122,6 +123,7 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> with WidgetsBindingOb
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.editor.autoScrollBottomInset = 0;
     _transactions.cancel();
     widget.editor.selectionNotifier.removeListener(_refresh);
     _formatOpen.dispose();
@@ -137,6 +139,28 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> with WidgetsBindingOb
     super.dispose();
   }
 
+  /// Tells the editor how much of the page the Format panel covers, so the line
+  /// being typed stays above it.
+  void _reservePanel(Duration _) {
+    if (!mounted) return;
+    final editor = widget.editor;
+    final panel = _panelKey.currentContext?.findRenderObject() as RenderBox?;
+    final media = MediaQuery.of(context);
+    final covered = panel == null || !panel.hasSize
+        ? 0.0
+        : media.size.height - media.viewInsets.bottom - panel.localToGlobal(Offset.zero).dy;
+    if (editor.autoScrollBottomInset == covered) return;
+    editor.autoScrollBottomInset = covered;
+    if (covered == 0) return;
+    final caret = editor.selectionRects().lastOrNull;
+    if (caret == null) return;
+    editor.autoScroller?.revealCaret(
+      caret.centerRight,
+      edgeOffset: editor.autoScrollEdgeOffset,
+      duration: const Duration(milliseconds: 250),
+    );
+  }
+
   void _openFormat() => _formatOpen.value = true;
 
   void _closeFormat() => _formatOpen.value = false;
@@ -147,12 +171,14 @@ class _KeyboardToolbarState extends State<KeyboardToolbar> with WidgetsBindingOb
     return ValueListenableBuilder(
       valueListenable: _formatOpen,
       builder: (context, open, toolbar) {
+        WidgetsBinding.instance.addPostFrameCallback(_reservePanel);
         if (!open) return toolbar!;
 
         final keyboard = MediaQuery.viewInsetsOf(context).bottom;
         final availableHeight =
             MediaQuery.sizeOf(context).height - MediaQuery.paddingOf(context).vertical - keyboard;
         final panel = ConstrainedBox(
+          key: _panelKey,
           constraints: BoxConstraints(maxHeight: (availableHeight / 2).clamp(0.0, double.infinity)),
           child: _FormatPanel(
             editor: editor,

@@ -70,5 +70,10 @@ The video frames stay outside this repository (about 230 MB).
 - Accent: Notes yellow (selection, active pill, check button, links)
 - Background: systemGroupedBackground in lists, white editor; dark: black + elevated greys
 - Large title ~34pt bold; note title ~28pt bold; body 17pt; row secondary 15pt grey
+- Editor rhythm, measured from the light-mode frames (393 pt wide iPhone, about 1 pt of error):
+  baselines are 26.2 pt apart in body text and 24.2 pt in bulleted lists, 37.5 pt in a two-line
+  title and 32.2 pt from a heading to its first body line. Text starts 20 pt from the edge, list
+  text 36 pt further in per level, bullets are centred 18.7 pt in. A divider takes about 52 pt.
+  A new note has no placeholder, only a title-high caret (36 pt). No frame shows a checklist.
 - Floating glass bars: capsule, blur + light border, compose button as separate glass circle
 - Icons: SF Symbols (use a close open-source match, e.g. Lucide/Phosphor, or redraw)

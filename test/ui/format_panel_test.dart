@@ -12,6 +12,7 @@ Future<EditorState> _mount(
   WidgetTester tester, {
   double keyboard = 0,
   double width = 390,
+  int lines = 1,
   Locale locale = const Locale('en'),
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -19,7 +20,8 @@ Future<EditorState> _mount(
   tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
   addTearDown(tester.view.reset);
   final editor = EditorState(
-    document: Document.blank()..insert([0], [paragraphNode(text: 'hello')]),
+    document: Document.blank()
+      ..insert([0], [for (var i = 0; i < lines; i++) paragraphNode(text: 'hello')]),
   );
 
   await tester.pumpWidget(
@@ -59,6 +61,28 @@ Future<EditorState> _mount(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Format keeps the caret line above the panel', (tester) async {
+    final editor = await _mount(tester, keyboard: 300, lines: 60);
+    // Low on the page, just above the toolbar.
+    editor.selection = Selection.collapsed(Position(path: [12], offset: 1));
+    await tester.pumpAndSettle();
+    double caretBottom() => editor.selectionRects().last.bottom;
+
+    await tester.tap(find.text('Aa'));
+    await tester.pumpAndSettle();
+    double panelTop() => tester.getTopLeft(find.text('Format')).dy - 24;
+    expect(caretBottom(), lessThan(panelTop()));
+
+    // Typing further down keeps following the caret.
+    editor.selection = Selection.collapsed(Position(path: [30], offset: 1));
+    await tester.pumpAndSettle();
+    expect(caretBottom(), lessThan(panelTop()));
+
+    await tester.tap(find.bySemanticsLabel('Close'));
+    await tester.pumpAndSettle();
+    expect(editor.autoScrollBottomInset, 0);
+  });
 
   for (final (language, width) in [('en', 360.0), ('de', 360.0), ('ru', 360.0), ('ru', 320.0)]) {
     testWidgets('Format fits all five $language labels at $width dp', (tester) async {

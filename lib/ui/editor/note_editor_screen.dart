@@ -28,6 +28,7 @@ import '../widgets/glass.dart';
 import '../widgets/note_photo_image.dart';
 import 'attachments.dart';
 import 'collapsible.dart';
+import 'edit_menu.dart';
 import 'editor_commands.dart';
 import 'editor_shortcuts.dart';
 import 'editor_style.dart';
@@ -783,68 +784,80 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                 if (editor != null && note != null)
                   Positioned.fill(
                     child: RepaintBoundary(
-                      child: AppFlowyEditor(
-                        key: ObjectKey(editor),
-                        editorState: editor,
-                        editable: !note.readOnly,
-                        editorScrollController: _editorScroll,
-                        editorStyle: notesEditorStyle(
-                          colors,
-                          links: notesLinkDecorator(),
-                          find: find,
-                          scale: scale,
-                          direction: Directionality.of(context),
-                          font: note.font,
-                          dark: Theme.of(context).brightness == Brightness.dark,
-                        ),
-                        commandShortcutEvents: notesCommandShortcuts(
-                          strings: context.l10n,
-                          onLink: () => editLinkAtSelection(context, editor),
-                        ),
-                        characterShortcutEvents: [
-                          quickNoteLinkEvent(
-                            () => editLinkAtSelection(
-                              context,
-                              editor,
-                              pickNote: true,
-                              currentNoteId: widget.noteId,
-                            ),
+                      child: NoteEditMenu(
+                        editor: editor,
+                        scroll: _editorScroll!.offsetNotifier,
+                        enabled: find == null,
+                        readOnly: note.readOnly,
+                        topInset: padding.top + 64,
+                        bottomInset: 66,
+                        child: AppFlowyEditor(
+                          key: ObjectKey(editor),
+                          editorState: editor,
+                          editable: !note.readOnly,
+                          editorScrollController: _editorScroll,
+                          editorStyle: notesEditorStyle(
+                            colors,
+                            links: notesLinkDecorator(),
+                            find: find,
+                            scale: scale,
+                            direction: Directionality.of(context),
+                            font: note.font,
+                            dark: Theme.of(context).brightness == Brightness.dark,
                           ),
-                          if (note.mathResults == MathResults.insert) insertMathResultEvent,
-                          ...standardCharacterShortcutEvents,
-                        ],
-                        blockComponentBuilders: _blockBuilders(editor, colors),
-                        autoScrollTopInset: padding.top + 64,
-                        blockWrapper: (context, {required node, required child}) {
-                          if (node.type == ImageBlockKeys.type) {
-                            child = NotePhoto(view: _attachmentView, node: node, child: child);
-                          }
-                          if (node.type == TableBlockKeys.type) {
-                            child = TableEdges(editor: editor, table: node, child: child);
-                          }
-                          return _folds!.wrap(context, node: node, child: child);
-                        },
-                        header: Column(
-                          children: [
-                            ValueListenableBuilder(
-                              valueListenable: _editedAt,
-                              builder: (context, date, _) => _DateLine(
-                                text: _editorDate(context, date),
-                                readOnly: note.readOnly,
-                                top: padding.top + 64,
-                                colors: colors,
+                          commandShortcutEvents: notesCommandShortcuts(
+                            strings: context.l10n,
+                            onLink: () => editLinkAtSelection(context, editor),
+                          ),
+                          characterShortcutEvents: [
+                            quickNoteLinkEvent(
+                              () => editLinkAtSelection(
+                                context,
+                                editor,
+                                pickNote: true,
+                                currentNoteId: widget.noteId,
                               ),
                             ),
-                            PageCoverHeader(root: editor.document.root),
+                            if (note.mathResults == MathResults.insert) insertMathResultEvent,
+                            ...standardCharacterShortcutEvents,
                           ],
-                        ),
-                        footer: Listener(
-                          behavior: HitTestBehavior.opaque,
-                          // A raw listener: the editor's own gestures clear the
-                          // selection on this tap, so the caret is placed after them.
-                          onPointerUp: (_) =>
-                              WidgetsBinding.instance.addPostFrameCallback((_) => _editAtEnd()),
-                          child: const _EditorBottomSpace(),
+                          blockComponentBuilders: _blockBuilders(editor, colors),
+                          autoScrollTopInset: padding.top + 64,
+                          blockWrapper: (context, {required node, required child}) {
+                            if (node.type == ImageBlockKeys.type) {
+                              child = NotePhoto(view: _attachmentView, node: node, child: child);
+                            }
+                            if (node.type == TableBlockKeys.type) {
+                              child = TableEdges(editor: editor, table: node, child: child);
+                            }
+                            return _folds!.wrap(context, node: node, child: child);
+                          },
+                          header: Column(
+                            children: [
+                              ValueListenableBuilder(
+                                valueListenable: _editedAt,
+                                builder: (context, date, _) => _DateLine(
+                                  text: _editorDate(context, date),
+                                  readOnly: note.readOnly,
+                                  top: padding.top + 64,
+                                  colors: colors,
+                                ),
+                              ),
+                              PageCoverHeader(root: editor.document.root),
+                            ],
+                          ),
+                          footer: Listener(
+                            behavior: HitTestBehavior.opaque,
+                            // A raw listener: the editor's own gestures clear the
+                            // selection on this tap, so the caret is placed after them.
+                            onPointerUp: (_) {
+                              final before = editor.selection;
+                              WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _editAtEnd(before: before),
+                              );
+                            },
+                            child: const _EditorBottomSpace(),
+                          ),
                         ),
                       ),
                     ),
@@ -963,14 +976,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   Object? _buildersKey;
 
   Map<String, BlockComponentBuilder> _blockBuilders(EditorState editor, NotesColors colors) {
-    final strings = context.l10n;
     final binaries = _scope.binaries;
-    final key = (editor, colors, strings, binaries);
+    final key = (editor, colors, binaries);
     if (_builders == null || _buildersKey != key) {
       _buildersKey = key;
       _builders = notesBlockBuilders(
         colors,
-        strings: strings,
         editor: editor,
         imageProvider: (source, isBase64) =>
             isBase64 || source.startsWith('data:') || source.startsWith(BinaryRef.prefix)
@@ -1011,15 +1022,18 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   }
 
   /// Places the caret at the end of the note, as a tap below the text does in Notes.
-  void _editAtEnd() {
+  void _editAtEnd({Selection? before}) {
     final editor = _editor;
     if (editor == null || _note?.readOnly == true || _find != null) return;
     // The last line that shows: lines under a collapsed heading are skipped.
     final nodes = editor.document.root.children;
     final last = nodes.reversed.where((node) => !_folds!.hides(node)).firstOrNull;
     if (last == null) return;
-    editor.selection = Selection.collapsed(
-      Position(path: last.path, offset: last.delta?.length ?? 0),
+    final end = Selection.collapsed(Position(path: last.path, offset: last.delta?.length ?? 0));
+    editor.updateSelectionWithReason(
+      end,
+      reason: SelectionUpdateReason.uiEvent,
+      extraInfo: {openEditMenuKey: before == end},
     );
   }
 

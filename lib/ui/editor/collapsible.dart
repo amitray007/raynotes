@@ -82,7 +82,9 @@ class _FoldableBlockState extends State<_FoldableBlock> {
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.only(start: blockGutter),
-          child: widget.child,
+          child: node.type == HeadingBlockKeys.type
+              ? _HeadingSpace(blocks: blocks, node: node, child: widget.child)
+              : widget.child,
         ),
         if (collapsed)
           PositionedDirectional(
@@ -115,6 +117,36 @@ class _FoldableBlockState extends State<_FoldableBlock> {
               child: ExcludeSemantics(excluding: hide, child: child),
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+/// Space above a heading that comes straight after text. Notes separates them
+/// with a blank line; without one the heading would sit closer to the text
+/// above than to its own.
+const headingGap = 12.0;
+
+class _HeadingSpace extends StatelessWidget {
+  const _HeadingSpace({required this.blocks, required this.node, required this.child});
+
+  final CollapsibleBlocks blocks;
+  final Node node;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final previous = node.previous;
+    if (previous == null || previous.type == HeadingBlockKeys.type) return child;
+    return ListenableBuilder(
+      listenable: Listenable.merge([previous, blocks._hidden]),
+      child: child,
+      builder: (_, child) {
+        final afterText = previous.delta?.isNotEmpty == true && !blocks.hides(previous);
+        return Padding(
+          padding: EdgeInsets.only(top: afterText ? headingGap : 0),
+          child: child,
         );
       },
     );
