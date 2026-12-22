@@ -295,6 +295,7 @@
   "importMarkdown": "استيراد Markdown…",
   "backupFolder": "مجلد النسخ الاحتياطي",
   "chooseFolder": "اختر مجلد…",
+  "uninstallDeletesBackups": "يؤدي إلغاء تثبيت Raynotes إلى حذف هذه النسخ الاحتياطية.",
   "useAppFolder": "استخدم مجلد التطبيقات",
   "couldntUseFolder": "لا يمكن استخدام المجلد",
   "schedule": "جدول",

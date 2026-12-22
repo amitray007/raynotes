@@ -14,6 +14,7 @@ import 'package:raynotes/data/store.dart';
 import 'package:raynotes/sync/sync_engine.dart';
 import 'package:raynotes/theme/tokens.dart';
 import 'package:raynotes/ui/settings/appearance.dart';
+import 'package:raynotes/ui/settings/backup_page.dart';
 import 'package:raynotes/ui/settings/lock_pages.dart';
 import 'package:raynotes/ui/settings/math_page.dart';
 import 'package:raynotes/ui/settings/passcode_entry.dart';
@@ -95,6 +96,37 @@ void main() {
     await tester.pumpAndSettle();
     final footer = find.text('Save notes as you type.');
     expect(tester.getSize(footer).height, lessThan(22));
+  });
+
+  testWidgets('Local Backup warns about uninstalling only for the app folder', (tester) async {
+    const warning = 'Uninstalling Raynotes deletes these backups.';
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const channel = MethodChannel('raynotes/backup-folder');
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async =>
+          call.method == 'pick' ? {'name': 'Documents', 'uri': 'tree'} : <String, String>{},
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await open(tester, const BackupPage());
+    await tester.tap(find.text('Local Backup'));
+    await settle();
+    expect(find.text(warning), findsOneWidget);
+    await tester.tap(find.text('Backup Folder'));
+    await settle();
+    await tester.tap(find.text('Choose Folder…'));
+    await settle();
+    expect(find.text('Documents'), findsOneWidget);
+    expect(find.text(warning), findsNothing);
   });
 
   testWidgets('User Guide body uses the primary text colour', (tester) async {

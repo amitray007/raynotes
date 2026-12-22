@@ -295,6 +295,7 @@
   "importMarkdown": "Імпорт Markdown…",
   "backupFolder": "Резервна папка",
   "chooseFolder": "Виберіть папку…",
+  "uninstallDeletesBackups": "Видалення Raynotes видаляє ці резервні копії.",
   "useAppFolder": "Використовуйте папку програми",
   "couldntUseFolder": "Не вдалося використати папку",
   "schedule": "розклад",

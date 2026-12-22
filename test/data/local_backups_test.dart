@@ -156,10 +156,12 @@ void main() {
     final size = await backupSize(store);
     expect(size.notes, 1);
     expect(await backups.destinationLabel(), 'App Folder');
+    expect(await backups.usesAppFolder(), isTrue);
     final original = await backups.backupNow(first);
     await backups.chooseFolder();
     final reopened = LocalBackups(store, directory: () async => directory);
     expect(await reopened.destinationLabel(), 'Documents');
+    expect(await reopened.usesAppFolder(), isFalse);
     expect(await reopened.list(), isEmpty);
     await reopened.backupNow(first);
     await reopened.backupIfDue(BackupSchedule.daily, first.add(const Duration(days: 1)));

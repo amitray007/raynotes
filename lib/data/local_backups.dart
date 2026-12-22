@@ -63,6 +63,9 @@ class LocalBackups {
   Future<String> destinationLabel() async =>
       (await _destination)?['name'] as String? ?? 'App Folder';
 
+  /// Android deletes the app folder when the app is uninstalled.
+  Future<bool> usesAppFolder() async => await _destination == null;
+
   Future<void> chooseFolder() async {
     final picked = await _folderChannel.invokeMapMethod<String, String>('pick');
     if (picked == null || _disposed) return;

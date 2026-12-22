@@ -295,6 +295,7 @@
   "importMarkdown": "Importar Markdown…",
   "backupFolder": "Pasta de backup",
   "chooseFolder": "Escolha a pasta…",
+  "uninstallDeletesBackups": "Desinstalar o Raynotes exclui estes backups.",
   "useAppFolder": "Usar pasta de aplicativos",
   "couldntUseFolder": "Não foi possível usar a pasta",
   "schedule": "Agendar",

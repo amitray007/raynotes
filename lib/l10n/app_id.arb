@@ -295,6 +295,7 @@
   "importMarkdown": "Impor Markdown…",
   "backupFolder": "Folder Cadangan",
   "chooseFolder": "Pilih Folder…",
+  "uninstallDeletesBackups": "Menghapus instalasi Raynotes akan menghapus cadangan ini.",
   "useAppFolder": "Gunakan Folder Aplikasi",
   "couldntUseFolder": "Tidak Dapat Menggunakan Folder",
   "schedule": "Jadwal",

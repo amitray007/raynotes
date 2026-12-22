@@ -295,6 +295,7 @@
   "importMarkdown": "นำเข้า Markdown…",
   "backupFolder": "โฟลเดอร์สำรองข้อมูล",
   "chooseFolder": "เลือกโฟลเดอร์…",
+  "uninstallDeletesBackups": "การถอนการติดตั้ง Raynotes จะลบข้อมูลสำรองเหล่านี้",
   "useAppFolder": "ใช้โฟลเดอร์ของแอป",
   "couldntUseFolder": "ใช้โฟลเดอร์นี้ไม่ได้",
   "schedule": "กำหนดเวลา",

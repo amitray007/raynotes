@@ -295,6 +295,7 @@
   "importMarkdown": "Mag-import ng Markdown…",
   "backupFolder": "Backup Folder",
   "chooseFolder": "Pumili ng Folder…",
+  "uninstallDeletesBackups": "Mabubura ang mga backup na ito kapag in-uninstall ang Raynotes.",
   "useAppFolder": "Gamitin ang App Folder",
   "couldntUseFolder": "Hindi Magamit ang Folder",
   "schedule": "Iskedyul",

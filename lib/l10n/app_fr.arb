@@ -295,6 +295,7 @@
   "importMarkdown": "Importer du Markdown…",
   "backupFolder": "Dossier de sauvegarde",
   "chooseFolder": "Choisissez un dossier…",
+  "uninstallDeletesBackups": "Désinstaller Raynotes supprime ces sauvegardes.",
   "useAppFolder": "Utiliser le dossier d'application",
   "couldntUseFolder": "Impossible d'utiliser le dossier",
   "schedule": "Calendrier",

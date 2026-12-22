@@ -295,6 +295,7 @@
   "importMarkdown": "Markdown İçe Aktar…",
   "backupFolder": "Yedekleme Klasörü",
   "chooseFolder": "Klasörü Seçin…",
+  "uninstallDeletesBackups": "Raynotes kaldırıldığında bu yedekler silinir.",
   "useAppFolder": "Uygulama Klasörünü Kullan",
   "couldntUseFolder": "Klasör Kullanılamadı",
   "schedule": "Takvim",
