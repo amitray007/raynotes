@@ -2,9 +2,63 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/theme/tokens.dart';
+import 'package:raynotes/ui/editor/collapsible.dart';
 import 'package:raynotes/ui/editor/editor_style.dart';
 
 void main() {
+  testWidgets('a heading straight after text gets space, one after a blank line does not', (
+    tester,
+  ) async {
+    final editor = EditorState(
+      document: Document(
+        root: pageNode(
+          children: [
+            headingNode(level: 1, text: 'Plan'),
+            headingNode(level: 2, text: 'First'),
+            paragraphNode(text: 'Body'),
+            headingNode(level: 2, text: 'Second'),
+          ],
+        ),
+      ),
+    );
+    final folds = CollapsibleBlocks(editor);
+    addTearDown(folds.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: notesTheme(Brightness.light),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => AppFlowyEditor(
+              editorState: editor,
+              editorStyle: notesEditorStyle(NotesColors.of(context)),
+              blockComponentBuilders: notesBlockBuilders(NotesColors.of(context), editor: editor),
+              blockWrapper: (context, {required node, required child}) =>
+                  folds.wrap(context, node: node, child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Rect text(String value) => tester.getRect(
+      find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == value).first,
+    );
+    expect(text('First').top - text('Plan').bottom, closeTo(4.5, 0.5));
+    expect(text('Second').top - text('Body').bottom, closeTo(headingGap, 0.5));
+
+    // Emptying the line above closes the gap; typing opens it again.
+    final before = text('Second').top;
+    final body = editor.getNodeAtPath([2])!;
+    await editor.apply(editor.transaction..deleteText(body, 0, 4));
+    await tester.pumpAndSettle();
+    expect(before - text('Second').top, closeTo(headingGap, 0.5));
+    await editor.apply(editor.transaction..insertText(body, 0, 'New'));
+    await tester.pumpAndSettle();
+    expect(text('Second').top, closeTo(before, 0.5));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('an empty line has the height and caret of its own style', (tester) async {
     Future<(Rect, double)> measure(Node node) async {
       final editor = EditorState(
