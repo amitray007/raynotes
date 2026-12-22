@@ -295,6 +295,7 @@
   "importMarkdown": "Importar Markdown…",
   "backupFolder": "Carpeta de copia de seguridad",
   "chooseFolder": "Elija carpeta…",
+  "uninstallDeletesBackups": "Al desinstalar Raynotes se eliminan estas copias de seguridad.",
   "useAppFolder": "Usar carpeta de aplicaciones",
   "couldntUseFolder": "No se pudo usar la carpeta",
   "schedule": "Cronograma",

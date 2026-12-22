@@ -295,6 +295,7 @@
   "importMarkdown": "Nhập Markdown…",
   "backupFolder": "Thư mục sao lưu",
   "chooseFolder": "Chọn thư mục…",
+  "uninstallDeletesBackups": "Gỡ cài đặt Raynotes sẽ xóa các bản sao lưu này.",
   "useAppFolder": "Sử dụng thư mục ứng dụng",
   "couldntUseFolder": "Không thể sử dụng thư mục",
   "schedule": "Lịch trình",

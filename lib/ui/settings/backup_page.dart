@@ -76,6 +76,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
   Future<List<LocalBackup>>? _files;
   Future<({int notes, int bytes})>? _size;
   Future<String>? _folder;
+  Future<bool>? _inAppFolder;
   bool _saving = false;
 
   @override
@@ -87,6 +88,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
     _backups = backups;
     _files = backups.list();
     _folder = backups.destinationLabel();
+    _inAppFolder = backups.usesAppFolder();
     _size = backupSize(AppScope.of(context).store);
     backups.revision.addListener(_reload);
   }
@@ -100,6 +102,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
   void _reload() => setState(() {
     _files = _backups!.list();
     _folder = _backups!.destinationLabel();
+    _inAppFolder = _backups!.usesAppFolder();
     _size = backupSize(AppScope.of(context).store);
   });
 
@@ -224,40 +227,46 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
           );
         },
       ),
-      InsetGroup(
-        separatorIndent: 16,
-        children: [
-          FutureBuilder(
-            future: _folder,
-            builder: (_, snap) => ListRow(
-              title: context.l10n.backupFolder,
-              value: snap.data,
-              onTap: _saving ? null : _chooseFolder,
+      FutureBuilder(
+        future: _inAppFolder,
+        builder: (context, inApp) => InsetGroup(
+          separatorIndent: 16,
+          footer: inApp.data == true ? context.l10n.uninstallDeletesBackups : null,
+          children: [
+            FutureBuilder(
+              future: _folder,
+              builder: (_, snap) => ListRow(
+                title: context.l10n.backupFolder,
+                value: snap.data,
+                onTap: _saving ? null : _chooseFolder,
+              ),
             ),
-          ),
-          FutureBuilder(
-            future: _size,
-            builder: (_, snap) {
-              final size = snap.data;
-              return ListRow(
-                title: size == null ? context.l10n.backupSize : context.l10n.noteCount(size.notes),
-                value: size != null
-                    ? formatBytes(size.bytes, context.l10n)
-                    : snap.hasError
-                    ? context.l10n.unavailable
-                    : '…',
-                chevron: false,
-              );
-            },
-          ),
-          ListRow(
-            title: context.l10n.backUpNow,
-            chevron: false,
-            titleColor: _saving ? colors.secondaryLabel : colors.accent,
-            trailing: _saving ? const CupertinoActivityIndicator() : null,
-            onTap: _saving ? null : _backupNow,
-          ),
-        ],
+            FutureBuilder(
+              future: _size,
+              builder: (_, snap) {
+                final size = snap.data;
+                return ListRow(
+                  title: size == null
+                      ? context.l10n.backupSize
+                      : context.l10n.noteCount(size.notes),
+                  value: size != null
+                      ? formatBytes(size.bytes, context.l10n)
+                      : snap.hasError
+                      ? context.l10n.unavailable
+                      : '…',
+                  chevron: false,
+                );
+              },
+            ),
+            ListRow(
+              title: context.l10n.backUpNow,
+              chevron: false,
+              titleColor: _saving ? colors.secondaryLabel : colors.accent,
+              trailing: _saving ? const CupertinoActivityIndicator() : null,
+              onTap: _saving ? null : _backupNow,
+            ),
+          ],
+        ),
       ),
       FutureBuilder(
         future: _files,

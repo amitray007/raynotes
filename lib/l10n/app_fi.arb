@@ -295,6 +295,7 @@
   "importMarkdown": "Tuo Markdown…",
   "backupFolder": "Varmuuskopiokansio",
   "chooseFolder": "Valitse kansio…",
+  "uninstallDeletesBackups": "Raynotesin poistaminen poistaa nämä varmuuskopiot.",
   "useAppFolder": "Käytä sovelluskansiota",
   "couldntUseFolder": "Kansiota ei voitu käyttää",
   "schedule": "Ajoittaa",

@@ -295,6 +295,7 @@
   "importMarkdown": "Import Markdown…",
   "backupFolder": "Folder Sandaran",
   "chooseFolder": "Pilih Folder…",
+  "uninstallDeletesBackups": "Menyahpasang Raynotes akan memadamkan sandaran ini.",
   "useAppFolder": "Gunakan Folder Apl",
   "couldntUseFolder": "Tidak Dapat Menggunakan Folder",
   "schedule": "Jadual",

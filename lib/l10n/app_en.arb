@@ -1200,6 +1200,10 @@
   "@chooseFolder": {
     "description": "Label in backup page."
   },
+  "uninstallDeletesBackups": "Uninstalling Raynotes deletes these backups.",
+  "@uninstallDeletesBackups": {
+    "description": "Footer in backup page while backups go to the app folder."
+  },
   "useAppFolder": "Use App Folder",
   "@useAppFolder": {
     "description": "Label in backup page."

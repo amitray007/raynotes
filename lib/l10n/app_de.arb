@@ -295,6 +295,7 @@
   "importMarkdown": "Markdown importieren…",
   "backupFolder": "Sicherungsordner",
   "chooseFolder": "Ordner auswählen…",
+  "uninstallDeletesBackups": "Beim Deinstallieren von Raynotes werden diese Backups gelöscht.",
   "useAppFolder": "Verwenden Sie den App-Ordner",
   "couldntUseFolder": "Ordner konnte nicht verwendet werden",
   "schedule": "Zeitplan",
