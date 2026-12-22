@@ -26,6 +26,14 @@ void main() {
     expect(glassTooSlow(_frames(glassGateFrames, 21)), isTrue);
   });
 
+  test('a faster screen lowers the limit to its frame budget', () {
+    expect(glassGateLimitFor(60), const Duration(milliseconds: 20));
+    expect(glassGateLimitFor(120), const Duration(milliseconds: 10));
+    final frames = _frames(glassGateFrames, 14);
+    expect(glassTooSlow(frames, limit: glassGateLimitFor(60)), isFalse);
+    expect(glassTooSlow(frames, limit: glassGateLimitFor(120)), isTrue);
+  });
+
   test('one slow burst does not move the median', () {
     final frames = [..._frames(100, 6), ..._frames(20, 90)];
     expect(glassTooSlow(frames), isFalse);

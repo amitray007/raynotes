@@ -144,6 +144,7 @@ class _RaynotesAppState extends State<RaynotesApp> {
             initialData: widget.initialLanguageName ?? settings.language.name,
             builder: (context, language) => MaterialApp(
               showPerformanceOverlay: perfOverlayEnabled,
+              scrollBehavior: const NotesScrollBehavior(),
               onGenerateTitle: (context) => context.l10n.appName,
               locale: language.requireData.appLocale,
               localizationsDelegates: localizationsDelegates,

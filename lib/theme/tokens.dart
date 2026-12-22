@@ -210,13 +210,27 @@ enum AccentPreset implements AccentColor {
   Color on(Brightness brightness) => brightness == Brightness.dark ? dark : light;
 }
 
+/// Scrolls with iOS physics, fling and overscroll on Android too.
+///
+/// [ThemeData.platform] does not reach scrolling: [ScrollBehavior] reads
+/// [defaultTargetPlatform], so Android lists clamped and stretched.
+class NotesScrollBehavior extends MaterialScrollBehavior {
+  const NotesScrollBehavior();
+
+  @override
+  TargetPlatform getPlatform(BuildContext context) {
+    final platform = super.getPlatform(context);
+    return platform == TargetPlatform.android ? TargetPlatform.iOS : platform;
+  }
+}
+
 ThemeData notesTheme(Brightness brightness, {AccentColor accent = AccentPreset.yellow}) {
   final palette = brightness == Brightness.dark ? NotesColors.dark : NotesColors.light;
   final colors = palette.withAccent(accent.on(brightness));
   final base = ThemeData(
     brightness: brightness,
-    // Gives Cupertino page transitions, swipe-back, bouncing scroll and iOS
-    // text selection on Android and web.
+    // Gives Cupertino page transitions, swipe-back and iOS text selection on
+    // Android and web. NotesScrollBehavior covers scrolling.
     platform: TargetPlatform.iOS,
     fontFamily: NotesText.family,
     scaffoldBackgroundColor: colors.groupedBackground,
