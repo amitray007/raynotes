@@ -19,6 +19,7 @@ import 'note_actions.dart';
 import 'notes_screen.dart';
 import 'settings/open.dart';
 import 'widgets/action_menu.dart';
+import 'widgets/back_ends_mode.dart';
 import 'widgets/chrome_bar.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/folder_glyph.dart';
@@ -66,7 +67,7 @@ class _FoldersScreenState extends State<FoldersScreen> with RouteShownState<Fold
   @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
-    return StreamBuilder<({List<_Branch> roots, int deleted})>(
+    final screen = StreamBuilder<({List<_Branch> roots, int deleted})>(
       stream: _folders,
       initialData: _initialOutline,
       builder: (context, folderSnap) => StreamBuilder<NoteCounts>(
@@ -211,6 +212,11 @@ class _FoldersScreenState extends State<FoldersScreen> with RouteShownState<Fold
               : page;
         },
       ),
+    );
+    return BackEndsMode(
+      active: _editing,
+      onEnd: () => setState(() => _editing = false),
+      child: screen,
     );
   }
 

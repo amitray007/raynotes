@@ -7,6 +7,7 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Slider;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:raynotes/app.dart';
 import 'package:raynotes/data/models.dart' show NoteFont, NoteTextSize;
 import 'package:raynotes/data/note_content.dart';
@@ -567,6 +568,108 @@ void main() {
     expect(find.text('All Notes'), findsWidgets);
     expect(find.text('Search').hitTestable(), findsOneWidget);
     expect(search, findsNothing);
+  });
+
+  testWidgets('a held note can slide to Move and to Delete in its menu', (tester) async {
+    await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    Future<void> slideTo(String action) async {
+      final hold = await tester.startGesture(tester.getCenter(find.text('Trip Budget')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 600));
+      await hold.moveTo(tester.getCenter(find.text(action)));
+      await tester.pump();
+      await hold.up();
+      await tester.pumpAndSettle();
+    }
+
+    await slideTo('Move');
+    expect(find.text('Move to Folder'), findsOneWidget);
+    await _tap(tester, _icon('Close'));
+    await slideTo('Delete');
+    for (var i = 0; i < 40 && find.text('Trip Budget').evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Trip Budget'), findsNothing);
+    expect(find.text('Trip Photos').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a tap between the menu buttons and the next action runs nothing', (tester) async {
+    await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    await tester.longPress(find.text('Trip Budget'));
+    await tester.pumpAndSettle();
+    final divider = tester.getCenter(find.byType(lg.GlassMenuDivider).hitTestable());
+    await tester.tapAt(Offset(tester.getCenter(find.text('Delete')).dx, divider.dy));
+    await tester.pumpAndSettle();
+    expect(find.text('Pin Note').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a held note that leaves the list does not break the lift', (tester) async {
+    final store = await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    final hold = await tester.startGesture(tester.getCenter(find.text('Trip Budget')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.runAsync(() async {
+      final note = (await store.allNotes()).singleWhere((note) => note.title == 'Trip Budget');
+      await store.trashNote(note.id);
+    });
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byType(NoteRow), findsNWidgets(2));
+    await hold.moveBy(const Offset(4, 4));
+    await hold.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.takeException(), isNull);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Back ends note selection and folder editing before it leaves', (tester) async {
+    await _launch(tester);
+    await _tap(tester, find.text('Edit'));
+    expect(find.text('Edit'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Edit'), findsOneWidget);
+
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, _icon('More'));
+    await _tap(tester, find.text('Select Notes'));
+    await _tap(tester, find.text('Trip Photos'));
+    expect(find.text('1 Selected'), findsWidgets);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('1 Selected'), findsNothing);
+    expect(find.text('Trip Photos').hitTestable(), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Edit').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('deleting an open note returns to its list', (tester) async {
+    await _launch(tester);
+    await _tap(tester, find.text('All Notes'));
+    await _tap(tester, find.text('Trip Photos'));
+    final more = find.byWidgetPredicate(
+      (widget) => widget is BarIcon && widget.label == 'More' && widget.onPressed != null,
+    );
+    await _waitForStoreUpdate(tester, more);
+    await tester.pumpAndSettle();
+    await _tap(tester, more);
+    await tester.tap(find.text('Delete').hitTestable());
+    // The delete and the store's notice of it arrive on separate frames.
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byType(NoteEditorScreen), findsNothing);
+    expect(find.text('Trip Budget').hitTestable(), findsOneWidget);
+    expect(find.text('Trip Photos'), findsNothing);
   });
 
   testWidgets('selection offers export and lock for only the selected notes', (tester) async {

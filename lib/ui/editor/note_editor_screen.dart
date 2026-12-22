@@ -420,6 +420,18 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _math.value = null;
   }
 
+  bool _closedDeleted = false;
+
+  /// Delete and the stored-note listener both see the note go. A second pop
+  /// would close the list under the editor.
+  void _closeDeleted() {
+    if (_closedDeleted) return;
+    // With a sheet or menu open, this pop closes that instead of the editor.
+    final route = ModalRoute.of(context);
+    _closedDeleted = route != null && route.isCurrent && !route.willHandlePopInternally;
+    Navigator.of(context).maybePop();
+  }
+
   /// Clear editors can follow remote edits until a local draft needs saving.
   Future<void> _onStoredNote(Note? stored) async {
     final current = _note;
@@ -432,7 +444,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       if (_dirty) {
         unawaited(_save());
       } else if (_lockedDraft == null) {
-        Navigator.of(context).maybePop();
+        _closeDeleted();
       }
       return;
     }
@@ -1417,7 +1429,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
         await _save();
         if (!mounted) return;
         await trashNote(context, note);
-        if (mounted) Navigator.of(context).maybePop();
+        if (mounted) _closeDeleted();
     }
   }
 }
