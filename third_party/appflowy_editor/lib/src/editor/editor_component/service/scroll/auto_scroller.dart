@@ -25,6 +25,7 @@ class AutoScroller extends EdgeDraggingAutoScroller
     super.maxAutoScrollDelta = _kDefaultMaxAutoScrollDelta,
     super.animationDuration,
     this.topInset = 0.0,
+    this.bottomInset = 0.0,
   });
 
   /// The height of the area at the top of the screen that is covered by the
@@ -32,6 +33,10 @@ class AutoScroller extends EdgeDraggingAutoScroller
   ///
   /// See [AppFlowyEditor.autoScrollTopInset].
   double topInset;
+
+  /// The height of the area above the keyboard that the host application
+  /// covers, for example with a format panel.
+  double bottomInset;
 
   static const double _kDefaultAutoScrollVelocityScalar = 7;
   static const double _kDefaultMinAutoScrollDelta = 1.0;
@@ -82,7 +87,11 @@ class AutoScroller extends EdgeDraggingAutoScroller
   /// Reveals an editing caret within the part of the editor above the keyboard.
   /// A centered selection margin can be wider than that viewport after rotation.
   /// A single bounded movement avoids alternating between its opposing edges.
-  void revealCaret(Offset caret, {required double edgeOffset}) {
+  void revealCaret(
+    Offset caret, {
+    required double edgeOffset,
+    Duration? duration,
+  }) {
     final position = scrollable.position;
     final box = scrollable.context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize || !position.hasContentDimensions) {
@@ -116,7 +125,11 @@ class AutoScroller extends EdgeDraggingAutoScroller
     final target = (position.pixels + scrollDelta)
         .clamp(position.minScrollExtent, position.maxScrollExtent);
     if ((target - position.pixels).abs() > precisionErrorTolerance) {
-      position.jumpTo(target);
+      if (duration == null) {
+        position.jumpTo(target);
+      } else {
+        position.animateTo(target, duration: duration, curve: Curves.easeOut);
+      }
       onScrollViewScrolled?.call();
     }
   }
@@ -165,7 +178,7 @@ class AutoScroller extends EdgeDraggingAutoScroller
     // visible to the user.
     final top = view.padding.top / dpr + topInset;
     // the on screen keyboard covers the bottom of the screen.
-    final bottom = view.viewInsets.bottom / dpr;
+    final bottom = view.viewInsets.bottom / dpr + bottomInset;
 
     return Rect.fromLTRB(0, top, size.width, size.height - bottom);
   }

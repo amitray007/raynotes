@@ -16,6 +16,9 @@ translations.
 - `scroll_service_widget.dart` coalesces caret reveal callbacks and uses one timer while
   waiting for the Android keyboard. `editor_state.dart` looks up the caret block directly
   when measuring a collapsed selection.
+- `appflowy_rich_text.dart` sizes the caret of an empty block from the block's own text style.
+- `EditorState.autoScrollBottomInset` holds the height that the app covers above the keyboard, so
+  the caret stays above the Format panel. `AutoScroller.revealCaret` takes an optional duration.
 - `editor_scroll_controller.dart`, `page_block_component.dart` and
   `scrollable_positioned_list.dart` let the note editor request a viewport-sized mount. Animated
   jumps retain the two-list transition cache.

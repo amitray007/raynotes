@@ -185,6 +185,17 @@ class EditorState {
     autoScroller?.topInset = value;
   }
 
+  double _autoScrollBottomInset = 0.0;
+
+  /// The height of the area above the keyboard that the host application
+  /// covers. The caret stays above it.
+  double get autoScrollBottomInset => _autoScrollBottomInset;
+
+  set autoScrollBottomInset(double value) {
+    _autoScrollBottomInset = value;
+    autoScroller?.bottomInset = value;
+  }
+
   /// The style of the editor.
   late EditorStyle editorStyle;
 
@@ -685,6 +696,7 @@ class EditorState {
         maxAutoScrollDelta: 3.5,
         animationDuration: Duration.zero,
         topInset: autoScrollTopInset,
+        bottomInset: autoScrollBottomInset,
         onScrollViewScrolled: () {
           _notifyScrollViewScrolledListeners();
           if (!isDesktopOrWeb) {
