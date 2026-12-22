@@ -249,7 +249,8 @@ List<Widget> noteMenuActions(BuildContext context, NoteListItem note) => [
 typedef _IconAction = ({IconData icon, String label, VoidCallback onTap});
 
 /// Icon buttons with captions side by side in a context menu. Delete shows red.
-class _IconActionRow extends StatelessWidget implements PreferredSizeWidget {
+class _IconActionRow extends StatelessWidget
+    implements PreferredSizeWidget, lg.GlassContextMenuActionGroup {
   const _IconActionRow({required this.items});
 
   final List<_IconAction> items;
@@ -261,8 +262,17 @@ class _IconActionRow extends StatelessWidget implements PreferredSizeWidget {
   Size get preferredSize => const Size.fromHeight(_tileHeight + _separatorHeight);
 
   @override
+  int? indexAt(Offset position, Size size) => position.dy < _tileHeight
+      ? (position.dx / size.width * items.length).floor().clamp(0, items.length - 1)
+      : null;
+
+  @override
+  void select(int index) => items[index].onTap();
+
+  @override
   Widget build(BuildContext context) {
     final colors = NotesColors.of(context);
+    final hovered = lg.GlassContextMenuActionGroup.hoveredOf(context);
     return Material(
       type: MaterialType.transparency,
       child: Column(
@@ -272,7 +282,7 @@ class _IconActionRow extends StatelessWidget implements PreferredSizeWidget {
             height: _tileHeight,
             child: Row(
               children: [
-                for (final item in items)
+                for (final (index, item) in items.indexed)
                   Expanded(
                     child: Semantics(
                       button: true,
@@ -280,29 +290,39 @@ class _IconActionRow extends StatelessWidget implements PreferredSizeWidget {
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () {
+                          // A slide that ends here has already run the action.
+                          if (ModalRoute.of(context)?.isCurrent == false) return;
                           Navigator.of(context, rootNavigator: true).pop();
                           item.onTap();
                         },
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              item.icon,
-                              size: 22,
-                              color: item.icon == NotesIcons.trash
-                                  ? colors.destructive
-                                  : colors.label,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              item.label,
-                              style: NotesText.caption.copyWith(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: index == hovered
+                                ? colors.label.withValues(alpha: 0.08)
+                                : const Color(0x00000000),
+                            borderRadius: BorderRadius.circular(NotesMetrics.groupRadius - 8),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                item.icon,
+                                size: 22,
                                 color: item.icon == NotesIcons.trash
                                     ? colors.destructive
                                     : colors.label,
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 4),
+                              Text(
+                                item.label,
+                                style: NotesText.caption.copyWith(
+                                  color: item.icon == NotesIcons.trash
+                                      ? colors.destructive
+                                      : colors.label,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

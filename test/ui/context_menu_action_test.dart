@@ -49,4 +49,36 @@ void main() {
     expect(find.text('Trail note'), findsOneWidget);
     expect(find.text('All Notes'), findsNothing);
   });
+
+  testWidgets('a hold can slide to an action and release there', (tester) async {
+    var pins = 0;
+    await _openNotes(tester, () => pins++);
+
+    final press = await tester.startGesture(tester.getCenter(find.text('Trail note')));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 600));
+    await press.moveTo(tester.getCenter(find.text('Pin Note')));
+    await tester.pump();
+    await press.up();
+    await tester.pumpAndSettle();
+
+    expect(pins, 1);
+    expect(find.text('Pin Note'), findsNothing);
+    expect(find.text('Trail note'), findsOneWidget);
+  });
+
+  testWidgets('a hold released in place leaves the menu open', (tester) async {
+    var pins = 0;
+    await _openNotes(tester, () => pins++);
+
+    final press = await tester.startGesture(tester.getCenter(find.text('Trail note')));
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 600));
+    await press.moveBy(const Offset(3, 3));
+    await press.up();
+    await tester.pumpAndSettle();
+
+    expect(pins, 0);
+    expect(find.text('Pin Note'), findsOneWidget);
+  });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
 import '../../theme/tokens.dart';
+import 'row_press_feedback.dart';
 
 const overlayGlassQuality = lg.GlassQuality.standard;
 
@@ -169,39 +170,24 @@ class GlassTextButton extends StatelessWidget {
 
 /// Shrinks slightly while pressed, like iOS 26 glass controls. Scale only:
 /// an opacity fade would add a save layer over glass on every press.
-class PressScale extends StatefulWidget {
+class PressScale extends StatelessWidget {
   const PressScale({super.key, required this.child, required this.onPressed});
 
   final Widget child;
   final VoidCallback? onPressed;
 
   @override
-  State<PressScale> createState() => _PressScaleState();
-}
-
-class _PressScaleState extends State<PressScale> {
-  bool _down = false;
-
-  void _set(bool down) {
-    if (widget.onPressed != null && _down != down) setState(() => _down = down);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _set(true),
-      onTapUp: (_) => _set(false),
-      onTapCancel: () => _set(false),
-      onTap: widget.onPressed,
-      child: AnimatedScale(
-        scale: _down && !MediaQuery.disableAnimationsOf(context) ? 0.96 : 1,
-        duration: const Duration(milliseconds: 150),
-        curve: Curves.easeOut,
-        child: widget.child,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => RowPressFeedback(
+    onTap: onPressed,
+    builder: (context, pressed, child) => AnimatedScale(
+      scale: pressed && !MediaQuery.disableAnimationsOf(context) ? 0.96 : 1,
+      // Shrink at once under the finger and ease back on release.
+      duration: Duration(milliseconds: pressed ? 60 : 150),
+      curve: Curves.easeOut,
+      child: child,
+    ),
+    child: child,
+  );
 }
 
 /// Icons used across the app, kept in one place so the set stays consistent.

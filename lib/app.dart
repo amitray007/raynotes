@@ -157,38 +157,43 @@ class _RaynotesAppState extends State<RaynotesApp> {
               navigatorObservers: [chromeBar],
               builder: (context, child) => AnnotatedRegion(
                 value: _systemBars(Theme.of(context).brightness),
-                child: LiquidGlassWidgets.wrap(
-                  adaptiveQuality: true,
-                  adaptiveConfig: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-                      ? const GlassAdaptiveScopeConfig(initialQuality: GlassQuality.standard)
-                      : null,
-                  respectSystemAccessibility: true,
-                  brightnessResolver: Theme.maybeBrightnessOf,
-                  theme: _tinted(
-                    glass ? const GlassThemeData.ios27() : const GlassThemeData.classic(),
-                    NotesColors.of(context).accent,
-                    frost: glass,
-                  ),
-                  child: GlassAccessibilityScope(
-                    reduceTransparency: settings.reduceTransparency ? true : null,
-                    child: GlassGate(
-                      adaptive: glass,
-                      frosted: settings.adaptiveGlassFrosted,
-                      onDecision: store.setAdaptiveGlassFrosted,
-                      child: AppLockGate(
-                        store: store,
-                        initiallyEnabled: widget.initialAppLock,
-                        wrapChild: widget.androidEntries
-                            ? (locked, child) => AndroidEntries(
-                                locked: locked,
-                                navigator: _navigator,
-                                store: store,
-                                child: child,
-                              )
-                            : null,
-                        child: AppShortcuts(
-                          navigator: _navigator,
-                          child: ChromeBarHost(navigator: _navigator, child: child!),
+                child: DefaultTextStyle(
+                  // Popovers and toasts sit outside any Scaffold. Without a base
+                  // style their text gets Flutter's yellow double underline.
+                  style: Theme.of(context).textTheme.bodyMedium!,
+                  child: LiquidGlassWidgets.wrap(
+                    adaptiveQuality: true,
+                    adaptiveConfig: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                        ? const GlassAdaptiveScopeConfig(initialQuality: GlassQuality.standard)
+                        : null,
+                    respectSystemAccessibility: true,
+                    brightnessResolver: Theme.maybeBrightnessOf,
+                    theme: _tinted(
+                      glass ? const GlassThemeData.ios27() : const GlassThemeData.classic(),
+                      NotesColors.of(context).accent,
+                      frost: glass,
+                    ),
+                    child: GlassAccessibilityScope(
+                      reduceTransparency: settings.reduceTransparency ? true : null,
+                      child: GlassGate(
+                        adaptive: glass,
+                        frosted: settings.adaptiveGlassFrosted,
+                        onDecision: store.setAdaptiveGlassFrosted,
+                        child: AppLockGate(
+                          store: store,
+                          initiallyEnabled: widget.initialAppLock,
+                          wrapChild: widget.androidEntries
+                              ? (locked, child) => AndroidEntries(
+                                  locked: locked,
+                                  navigator: _navigator,
+                                  store: store,
+                                  child: child,
+                                )
+                              : null,
+                          child: AppShortcuts(
+                            navigator: _navigator,
+                            child: ChromeBarHost(navigator: _navigator, child: child!),
+                          ),
                         ),
                       ),
                     ),

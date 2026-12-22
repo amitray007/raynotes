@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../src/renderer/liquid_glass_renderer.dart';
@@ -27,6 +28,33 @@ enum GlassContextMenuIconPosition {
 
   /// Icon is positioned on the leading edge.
   leading,
+}
+
+/// A context menu row that holds several actions side by side.
+///
+/// A finger that slides over the menu picks one of them. The row reads
+/// [hoveredOf] to highlight it.
+abstract interface class GlassContextMenuActionGroup implements Widget {
+  /// The action at [position], measured from the leading top corner of a row of
+  /// [size], or null when no action is there.
+  int? indexAt(Offset position, Size size);
+
+  /// Runs the action at [index].
+  void select(int index);
+
+  /// The index under a sliding finger in the enclosing group, or null.
+  static int? hoveredOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ActionGroupHover>()?.index;
+}
+
+class _ActionGroupHover extends InheritedWidget {
+  const _ActionGroupHover({required this.index, required super.child});
+
+  final int? index;
+
+  @override
+  bool updateShouldNotify(_ActionGroupHover oldWidget) =>
+      index != oldWidget.index;
 }
 
 /// An interactive context menu action with authentic iOS liquid glass styling,
@@ -393,9 +421,10 @@ class _ContextMenuLongPressRecognizer extends LongPressGestureRecognizer {
 
 class _GlassContextMenuState extends State<GlassContextMenu> {
   bool _isRouteOpen = false;
-  GlobalKey<_GlassContextMenuRouteStaticState>? _routeStaticKey;
 
-  void _openContextMenu({bool isInteractive = false}) {
+  /// [pointer] is the finger that opened the menu by holding the row. It can
+  /// slide on to an action and release there.
+  void _openContextMenu({int? pointer, Offset? pointerOrigin}) {
     if (!widget.enabled || widget.actions.isEmpty || _isRouteOpen) return;
 
     final renderBox = context.findRenderObject() as RenderBox?;
@@ -408,16 +437,10 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
     });
     widget.onOpened?.call();
 
-    final staticKey = GlobalKey<_GlassContextMenuRouteStaticState>();
-    _routeStaticKey = staticKey;
-
-    final recognizerDuration =
-        widget.longPressDuration < const Duration(milliseconds: 200)
-            ? widget.longPressDuration
-            : const Duration(milliseconds: 180);
-    final commitDuration = widget.longPressDuration > recognizerDuration
-        ? widget.longPressDuration - recognizerDuration
-        : Duration.zero;
+    if (pointer != null) {
+      _keepPointerAcrossPush(pointer);
+      if (widget.enableHaptics) HapticFeedback.mediumImpact();
+    }
 
     showGlassContextMenu<void>(
       context: context,
@@ -437,13 +460,9 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
       barrierColor: widget.barrierColor,
       menuWidth: widget.menuWidth,
       enableHaptics: widget.enableHaptics,
-      routeStaticKey: staticKey,
-      isInteractive: isInteractive,
-      commitDuration: commitDuration,
+      openingPointer: pointer,
+      openingPointerOrigin: pointerOrigin,
     ).then((_) {
-      if (_routeStaticKey == staticKey) {
-        _routeStaticKey = null;
-      }
       if (mounted) {
         setState(() {
           _isRouteOpen = false;
@@ -453,15 +472,24 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
     });
   }
 
+  /// A [Navigator] cancels every pointer it tracks when it pushes a route, so
+  /// the finger that opened the menu could never reach an action. Telling the
+  /// navigator's own listener that the pointer ended leaves the pointer alive.
+  void _keepPointerAcrossPush(int pointer) {
+    final listener =
+        Navigator.of(context, rootNavigator: true).context.findRenderObject();
+    if (listener is RenderPointerListener) {
+      listener.onPointerCancel?.call(PointerCancelEvent(pointer: pointer));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!widget.enabled || widget.actions.isEmpty) {
       return widget.child;
     }
 
-    // The menu engages only after the full hold. Pushing the menu route
-    // cancels the pointer, so a release after an early lift could never be
-    // turned back into a tap: anything shorter than the hold stays a tap.
+    // The menu engages only after the full hold: anything shorter stays a tap.
     final recognizerDuration = widget.longPressDuration;
 
     return RawGestureDetector(
@@ -474,21 +502,12 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
             debugOwner: this,
           ),
           (instance) {
-            instance
-              ..onLongPressStart = (_) {
-                _openContextMenu();
-              }
-              ..onLongPressMoveUpdate = (details) {
-                if (_isRouteOpen && _routeStaticKey != null) {
-                  _routeStaticKey!.currentState
-                      ?.updateGlidePosition(details.globalPosition);
-                }
-              }
-              ..onLongPressEnd = (_) {
-                if (_isRouteOpen && _routeStaticKey != null) {
-                  _routeStaticKey!.currentState?.endGlide();
-                }
-              };
+            instance.onLongPressStart = (details) {
+              _openContextMenu(
+                pointer: instance.primaryPointer,
+                pointerOrigin: details.globalPosition,
+              );
+            };
           },
         ),
         TapGestureRecognizer:
@@ -496,7 +515,7 @@ class _GlassContextMenuState extends State<GlassContextMenu> {
           () => TapGestureRecognizer(debugOwner: this),
           (instance) {
             instance.onSecondaryTapUp = (_) {
-              _openContextMenu(isInteractive: false);
+              _openContextMenu();
             };
           },
         ),
@@ -535,6 +554,8 @@ Future<T?> showGlassContextMenu<T>({
   GlobalKey? routeStaticKey,
   bool isInteractive = false,
   Duration commitDuration = const Duration(milliseconds: 520),
+  int? openingPointer,
+  Offset? openingPointerOrigin,
 }) async {
   assert(actions.isNotEmpty, 'Context menu actions must not be empty.');
   final navigator = Navigator.of(context, rootNavigator: true);
@@ -577,6 +598,8 @@ Future<T?> showGlassContextMenu<T>({
     routeStaticKey: routeStaticKey,
     isInteractive: isInteractive,
     commitDuration: commitDuration,
+    openingPointer: openingPointer,
+    openingPointerOrigin: openingPointerOrigin,
     capturedThemes: capturedThemes,
     capturedReduceMotion: capturedReduceMotion,
   );
@@ -586,9 +609,26 @@ Future<T?> showGlassContextMenu<T>({
   return result;
 }
 
-/// Fraction of the non-interactive route timeline occupied by the row "lift"
-/// (~126ms) before the ~450ms iOS 27 spring morph into the preview & platter.
+/// Fraction of the route timeline occupied by the row "lift" before the ~450ms
+/// iOS 27 spring morph into the preview & platter.
 const double _kLiftSplit = 0.22;
+
+/// Time the lift takes when the menu opens. The hold is already over, so a
+/// longer lift reads as lag.
+const Duration _kLiftDuration = Duration(milliseconds: 50);
+
+/// Plays the lift in [_kLiftDuration] and the spring morph at its own pace.
+class _OpenTimeline extends Curve {
+  const _OpenTimeline(this.liftFraction);
+
+  final double liftFraction;
+
+  @override
+  double transformInternal(double t) => t < liftFraction
+      ? _kLiftSplit * t / liftFraction
+      : _kLiftSplit +
+          (1.0 - _kLiftSplit) * (t - liftFraction) / (1.0 - liftFraction);
+}
 
 /// Scale the pressed row reaches at the end of the lift (native iOS ≈ 1.04×).
 const double _kLiftScale = 1.038;
@@ -614,8 +654,11 @@ class _ContextActionHighlight extends InheritedWidget {
 /// Duration of the open spring settle window in milliseconds.
 const double _kOpenSpringDurationMs = 450.0;
 
-/// Duration of the close spring & catch recoil settle window in milliseconds.
+/// Settle window of the close springs & catch recoil in milliseconds.
 const double _kCloseSpringDurationMs = 480.0;
+
+/// Time the close springs play in. They keep their shape and run 1.5x faster.
+const Duration _kCloseDuration = Duration(milliseconds: 320);
 
 /// Native iOS 27 menu open spring (ω0 = 17.0 rad/s, ζ = 0.76).
 const SpringDescription _kOpenPlatterSpring = SpringDescription(
@@ -671,6 +714,8 @@ class _GlassContextMenuRoute<T> extends PopupRoute<T> {
     this.routeStaticKey,
     this.isInteractive = false,
     this.commitDuration = const Duration(milliseconds: 520),
+    this.openingPointer,
+    this.openingPointerOrigin,
     this.capturedThemes = const CapturedModalThemes(),
     this.capturedReduceMotion = false,
   });
@@ -706,16 +751,21 @@ class _GlassContextMenuRoute<T> extends PopupRoute<T> {
   final bool isInteractive;
   final Duration commitDuration;
 
-  // Non-interactive presentations (secondary click) play the lift (~126ms) and
-  // the iOS 27 spring morph (~450ms) back to back; Reduce Motion snaps at 0ms.
-  @override
-  Duration get transitionDuration =>
-      capturedReduceMotion ? Duration.zero : const Duration(milliseconds: 575);
+  /// The held pointer that opened the menu, and where it was at that moment.
+  final int? openingPointer;
+  final Offset? openingPointerOrigin;
 
-  // The return spring morph + parallel ~180ms catch recoil settle (~480ms).
+  // Non-interactive presentations play the lift and the iOS 27 spring morph
+  // (~450ms) back to back; Reduce Motion snaps at 0ms.
+  @override
+  Duration get transitionDuration => capturedReduceMotion
+      ? Duration.zero
+      : _kLiftDuration + Duration(milliseconds: _kOpenSpringDurationMs.round());
+
+  // The return spring morph and the parallel catch recoil.
   @override
   Duration get reverseTransitionDuration =>
-      capturedReduceMotion ? Duration.zero : const Duration(milliseconds: 480);
+      capturedReduceMotion ? Duration.zero : _kCloseDuration;
 
   @override
   bool get barrierDismissible => true;
@@ -766,7 +816,13 @@ class _GlassContextMenuRoute<T> extends PopupRoute<T> {
         controller!.value = 1.0;
         return TickerFuture.complete();
       }
-      return controller!.forward();
+      return controller!.animateTo(
+        1.0,
+        duration: transitionDuration,
+        curve: _OpenTimeline(
+          _kLiftDuration.inMicroseconds / transitionDuration.inMicroseconds,
+        ),
+      );
     }
   }
 
@@ -909,6 +965,7 @@ class _GlassContextMenuRouteStaticState
   Size? _measuredPreviewSize;
   Size? _measuredPlatterSize;
   int? _hoveredIndex;
+  int? _hoveredGroupItem;
 
   @override
   void initState() {
@@ -949,8 +1006,21 @@ class _GlassContextMenuRouteStaticState
     super.dispose();
   }
 
+  bool _openingPointerMoved = false;
+
+  /// Whether [event] is the hold that opened the menu, still resting. Without
+  /// this a release in place could run an action that opened under the finger.
+  bool _isRestingHold(PointerEvent event) {
+    final origin = widget.route?.openingPointerOrigin;
+    if (origin == null || event.pointer != widget.route?.openingPointer) {
+      return false;
+    }
+    _openingPointerMoved |= (event.position - origin).distance > kTouchSlop;
+    return !_openingPointerMoved;
+  }
+
   void _handleGlobalPointer(PointerEvent event) {
-    if (!mounted) return;
+    if (!mounted || _isRestingHold(event)) return;
     if (event is PointerMoveEvent) {
       if (widget.route != null && !widget.route!.isCommitted) {
         final distance = (event.position - widget.targetRect.center).distance;
@@ -981,6 +1051,7 @@ class _GlassContextMenuRouteStaticState
   /// Updates hovered action index when gliding with finger.
   void updateGlidePosition(Offset globalPosition) {
     int? foundIndex;
+    int? foundGroupItem;
 
     for (int i = 0; i < _actionKeys.length; i++) {
       final key = _actionKeys[i];
@@ -990,6 +1061,20 @@ class _GlassContextMenuRouteStaticState
         if (box != null && box.hasSize) {
           final local = box.globalToLocal(globalPosition);
           if (box.paintBounds.contains(local)) {
+            final action = widget.actions[i];
+            if (action is GlassContextMenuActionGroup) {
+              final size =
+                  Size(box.size.width - _kPlatterInset * 2, box.size.height);
+              final fromLeft = local.dx - _kPlatterInset;
+              if (fromLeft >= 0 && fromLeft < size.width) {
+                final rtl = Directionality.of(context) == TextDirection.rtl;
+                foundGroupItem = action.indexAt(
+                  Offset(rtl ? size.width - fromLeft : fromLeft, local.dy),
+                  size,
+                );
+              }
+              if (foundGroupItem == null) break;
+            }
             foundIndex = i;
             break;
           }
@@ -997,9 +1082,10 @@ class _GlassContextMenuRouteStaticState
       }
     }
 
-    if (_hoveredIndex != foundIndex) {
+    if (_hoveredIndex != foundIndex || _hoveredGroupItem != foundGroupItem) {
       setState(() {
         _hoveredIndex = foundIndex;
+        _hoveredGroupItem = foundGroupItem;
       });
       if (foundIndex != null && widget.enableHaptics) {
         HapticFeedback.selectionClick();
@@ -1029,6 +1115,14 @@ class _GlassContextMenuRouteStaticState
           navigator.pop();
         }
         action.onTap();
+      } else if (action is GlassContextMenuActionGroup) {
+        final item = _hoveredGroupItem;
+        if (item == null) return;
+        final navigator = Navigator.maybeOf(context, rootNavigator: true);
+        if (navigator != null && navigator.canPop()) {
+          navigator.pop();
+        }
+        action.select(item);
       }
     } else {
       _hoveredIndex = null;
@@ -1140,22 +1234,34 @@ class _GlassContextMenuRouteStaticState
                           gliding: !isMeasurement && _hoveredIndex == i,
                           child: widget.actions[i],
                         )
-                      : Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: _kPlatterInset),
-                          child: ClipRRect(
-                            borderRadius: highlightRadius,
-                            child: ColoredBox(
-                              color: !isMeasurement && _hoveredIndex == i
-                                  ? (isDark
-                                          ? CupertinoColors.white
-                                          : CupertinoColors.black)
-                                      .withValues(alpha: isDark ? 0.12 : 0.08)
-                                  : const Color(0x00000000),
-                              child: widget.actions[i],
+                      : widget.actions[i] is GlassContextMenuActionGroup
+                          ? _ActionGroupHover(
+                              index: !isMeasurement && _hoveredIndex == i
+                                  ? _hoveredGroupItem
+                                  : null,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: _kPlatterInset),
+                                child: widget.actions[i],
+                              ),
+                            )
+                          : Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: _kPlatterInset),
+                              child: ClipRRect(
+                                borderRadius: highlightRadius,
+                                child: ColoredBox(
+                                  color: !isMeasurement && _hoveredIndex == i
+                                      ? (isDark
+                                              ? CupertinoColors.white
+                                              : CupertinoColors.black)
+                                          .withValues(
+                                              alpha: isDark ? 0.12 : 0.08)
+                                      : const Color(0x00000000),
+                                  child: widget.actions[i],
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
                 ),
             ],
           ),

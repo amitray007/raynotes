@@ -17,6 +17,7 @@ import 'note_actions.dart';
 import 'note_sharing.dart';
 import 'settings/open.dart';
 import 'widgets/action_menu.dart';
+import 'widgets/back_ends_mode.dart';
 import 'widgets/chrome_bar.dart';
 import 'widgets/dialogs.dart';
 import 'widgets/glass.dart';
@@ -259,7 +260,7 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
   @override
   Widget build(BuildContext context) {
     final appScope = AppScope.of(context);
-    return StreamBuilder<NoteSort>(
+    final page = StreamBuilder<NoteSort>(
       stream: _sort,
       builder: (context, sortSnap) => StreamBuilder<SortDirection>(
         stream: _order,
@@ -332,7 +333,6 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
                     if (_hasQuarantinedNotes)
                       SliverToBoxAdapter(
                         child: InsetGroup(
-                          footer: context.l10n.someNotesOrEditsNeedRecoveryBeforeMessage,
                           children: [
                             ListRow(
                               title: context.l10n.recoverLockedNotes,
@@ -380,6 +380,13 @@ class _NotesScreenState extends State<NotesScreen> with RouteShownState<NotesScr
           ),
         ),
       ),
+    );
+    return BackEndsMode(
+      active: _selecting,
+      onEnd: () {
+        if (!_selectionBusy) _stopSelecting();
+      },
+      child: page,
     );
   }
 
@@ -830,7 +837,7 @@ class _TrashExplanation extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(NotesMetrics.gutter, 0, NotesMetrics.gutter, 8),
     child: Text(
-      context.l10n.trashRetentionHelp,
+      context.l10n.trashRetention,
       style: NotesText.caption.copyWith(color: NotesColors.of(context).secondaryLabel),
     ),
   );

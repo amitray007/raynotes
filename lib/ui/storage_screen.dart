@@ -297,9 +297,6 @@ class _StorageScreenState extends State<StorageScreen> {
         SliverToBoxAdapter(
           child: InsetGroup(
             separatorIndent: 16,
-            footer: (usage?.deleted ?? 0) > 0
-                ? context.l10n.deletedFoldersAndNotesAreKeptForMessage
-                : null,
             children: [
               ListRow(
                 title: context.l10n.notes,
