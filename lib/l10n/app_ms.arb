@@ -566,5 +566,8 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Dikunci",
   "showAllTags": "Tunjukkan Semua",
-  "showFewerTags": "Tunjukkan Kurang"
+  "showFewerTags": "Tunjukkan Kurang",
+  "notesFileDamaged": "Sesetengah Nota Mungkin Hilang",
+  "notesFileDamagedMessage": "Fail nota pada peranti ini rosak. Anda boleh memulihkan nota yang hilang daripada sandaran dalam Tetapan.",
+  "storageFullMessage": "Storan peranti ini mungkin penuh. Kosongkan sedikit ruang, dan biarkan Raynotes terbuka sehingga selesai."
 }

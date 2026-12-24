@@ -566,5 +566,8 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Bloccata",
   "showAllTags": "Mostra tutto",
-  "showFewerTags": "Mostra meno"
+  "showFewerTags": "Mostra meno",
+  "notesFileDamaged": "Alcune note potrebbero mancare",
+  "notesFileDamagedMessage": "Il file delle note su questo dispositivo era danneggiato. Puoi ripristinare le note mancanti da un backup in Impostazioni.",
+  "storageFullMessage": "Lo spazio di archiviazione di questo dispositivo potrebbe essere esaurito. Libera spazio e tieni aperto Raynotes fino ad allora."
 }

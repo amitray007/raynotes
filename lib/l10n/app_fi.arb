@@ -566,5 +566,8 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Lukittu",
   "showAllTags": "Näytä kaikki",
-  "showFewerTags": "Näytä vähemmän"
+  "showFewerTags": "Näytä vähemmän",
+  "notesFileDamaged": "Muistiinpanoja saattaa puuttua",
+  "notesFileDamagedMessage": "Tämän laitteen muistiinpanotiedosto oli vioittunut. Voit palauttaa puuttuvat muistiinpanot varmuuskopiosta Asetuksissa.",
+  "storageFullMessage": "Laitteen tallennustila saattaa olla täynnä. Vapauta tilaa ja pidä Raynotes auki siihen asti."
 }

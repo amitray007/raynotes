@@ -1,7 +1,10 @@
 import 'package:path_provider/path_provider.dart';
-import 'package:sembast/sembast_io.dart';
+import 'package:sembast/sembast.dart';
 
-Future<Database> openNotesDatabase() async {
+import 'notes_file.dart';
+import 'storage_health.dart';
+
+Future<Database> openNotesDatabase([StorageHealth? health]) async {
   final dir = await getApplicationSupportDirectory();
-  return databaseFactoryIo.openDatabase('${dir.path}/raynotes.db');
+  return openNotesFile('${dir.path}/raynotes.db', health ?? StorageHealth());
 }

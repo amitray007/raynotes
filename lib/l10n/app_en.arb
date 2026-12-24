@@ -2393,5 +2393,17 @@
   "showFewerTags": "Show Less",
   "@showFewerTags": {
     "description": "Chip at the end of the expanded tag list that hides the tags again."
+  },
+  "notesFileDamaged": "Some Notes May Be Missing",
+  "@notesFileDamaged": {
+    "description": "Title of the notice about a damaged notes file."
+  },
+  "notesFileDamagedMessage": "The notes file on this device was damaged. You can restore missing notes from a backup in Settings.",
+  "@notesFileDamagedMessage": {
+    "description": "Message of the notice about a damaged notes file."
+  },
+  "storageFullMessage": "This device may be out of storage. Free some space, and keep Raynotes open until then.",
+  "@storageFullMessage": {
+    "description": "Message of the notice that changes do not reach the disk."
   }
 }
