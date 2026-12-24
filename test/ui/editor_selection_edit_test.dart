@@ -2,6 +2,7 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart' show MaterialApp, Scaffold, TextEditingValue, TextSelection;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/ui/editor/note_clipboard.dart';
+import 'package:raynotes/ui/editor/table_tools.dart';
 
 Node _line(String text) => paragraphNode(text: text);
 
@@ -185,6 +186,70 @@ void main() {
       ]);
       await editor.deleteSelection(_select([0], 1, [0, 1], 1));
       expect(_outline(editor), ['bulleted_list:B', '  bulleted_list:E']);
+    });
+  });
+
+  group('tables', () {
+    Node table() => TableNode.fromList([
+      ['a', 'b'],
+      ['c', 'd'],
+    ]).node;
+
+    for (final edit in TableEdit.values.where((edit) => edit != TableEdit.deleteTable)) {
+      test('one undo reverts ${edit.name}', () async {
+        final editor = _editor([table(), _line('')]);
+        final before = editor.document.toJson();
+        editor.selection = Selection.collapsed(Position(path: [0, 0, 0]));
+        await editTable(editor, tableCellAt(editor)!, edit);
+        final edited = editor.getNodeAtPath([0])!;
+        expect(edited.children, hasLength(edit.name.startsWith('delete') ? 2 : 6));
+        expect(
+          TableNode(node: edited).colsLen * TableNode(node: edited).rowsLen,
+          edited.children.length,
+        );
+        editor.undoManager.undo();
+        await Future<void>.delayed(Duration.zero);
+        expect(editor.document.toJson(), before);
+      });
+    }
+
+    test('a table saved with the wrong size opens with all its cells', () {
+      final broken = table()..updateAttributes({TableBlockKeys.rowsLen: 1});
+      broken.children[1].updateAttributes({TableCellBlockKeys.rowPosition: 0});
+      final root = pageNode(children: [broken]);
+      repairTables(root);
+      final repaired = TableNode(node: root.children.single);
+      expect(
+        [
+          for (var col = 0; col < 2; col++)
+            for (var row = 0; row < 2; row++)
+              repaired.getCell(col, row).children.single.delta!.toPlainText(),
+        ],
+        ['a', 'b', 'c', 'd'],
+      );
+    });
+
+    test('a table saved with half a row gets the missing cell', () {
+      final broken = table();
+      broken.children[1].insertAfter(
+        Node(
+          type: TableCellBlockKeys.type,
+          attributes: {TableCellBlockKeys.colPosition: 0, TableCellBlockKeys.rowPosition: 2},
+          children: [_line('new')],
+        ),
+      );
+      final root = pageNode(children: [broken]);
+      repairTables(root);
+      final repaired = TableNode(node: root.children.single);
+      expect((repaired.colsLen, repaired.rowsLen), (2, 3));
+      expect(
+        [
+          for (var col = 0; col < 2; col++)
+            for (var row = 0; row < 3; row++)
+              repaired.getCell(col, row).children.single.delta!.toPlainText(),
+        ],
+        ['a', 'b', 'new', 'c', 'd', ''],
+      );
     });
   });
 }

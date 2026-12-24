@@ -123,87 +123,52 @@ void _addCol(Node tableNode, int position, EditorState editorState) {
   editorState.apply(transaction, withUpdateSelection: false);
 }
 
-void _addRow(Node tableNode, int position, EditorState editorState) async {
+void _addRow(Node tableNode, int position, EditorState editorState) {
   assert(position >= 0);
 
   final int rowsLen = tableNode.attributes[TableBlockKeys.rowsLen];
   final int colsLen = tableNode.attributes[TableBlockKeys.colsLen];
 
-  // insert new rows
-  var error = false;
+  // One transaction, so one undo removes the whole row.
+  final transaction = editorState.transaction;
 
   // generate new table cell nodes & update node attributes
   for (var i = 0; i < colsLen; i++) {
-    final firstCellInCol = getCellNode(tableNode, i, 0);
-    final colBgColor =
-        firstCellInCol?.attributes[TableCellBlockKeys.colBackgroundColor];
-    final containsColBgColor = colBgColor != null;
+    final colBgColor = getCellNode(tableNode, i, 0)
+        ?.attributes[TableCellBlockKeys.colBackgroundColor];
 
     final node = Node(
       type: TableCellBlockKeys.type,
       attributes: {
         TableCellBlockKeys.colPosition: i,
         TableCellBlockKeys.rowPosition: position,
-        if (containsColBgColor)
+        if (colBgColor != null)
           TableCellBlockKeys.colBackgroundColor: colBgColor,
       },
       children: [paragraphNode()],
     );
 
-    late Path insertPath;
-    if (position == 0) {
-      final firstCellInCol = getCellNode(tableNode, i, 0);
-      if (firstCellInCol == null) {
-        error = true;
-        break;
-      }
-      insertPath = firstCellInCol.path;
-    } else {
-      final cellInPrevRow = getCellNode(tableNode, i, position - 1);
-      if (cellInPrevRow == null) {
-        error = true;
-        break;
-      }
-      insertPath = cellInPrevRow.path.next;
+    final neighbor =
+        getCellNode(tableNode, i, position == 0 ? 0 : position - 1);
+    if (neighbor == null) {
+      AppFlowyEditorLog.editor.debug('unable to insert row');
+
+      return;
     }
-
-    final transaction = editorState.transaction;
-
-    if (position != rowsLen) {
-      for (var j = position; j < rowsLen; j++) {
-        final cellNode = getCellNode(tableNode, i, j);
-        if (cellNode == null) {
-          error = true;
-          break;
-        }
-        transaction.updateNode(
-          cellNode,
-          {
-            TableCellBlockKeys.rowPosition: j + 1,
-          },
-        );
-      }
-    }
-
-    transaction.insertNode(insertPath, node);
-
-    await editorState.apply(transaction, withUpdateSelection: false);
+    transaction.insertNode(
+      position == 0 ? neighbor.path : neighbor.path.next,
+      node,
+    );
   }
 
-  if (error) {
-    AppFlowyEditorLog.editor.debug('unable to insert row');
-
-    return;
-  }
-
-  final transaction = editorState.transaction;
+  _updateCellPositions(transaction, tableNode, 0, position, 0, 1);
 
   // update the row length
   transaction.updateNode(tableNode, {
     TableBlockKeys.rowsLen: rowsLen + 1,
   });
 
-  await editorState.apply(transaction, withUpdateSelection: false);
+  editorState.apply(transaction, withUpdateSelection: false);
 }
 
 void _deleteCol(Node tableNode, int col, EditorState editorState) {
@@ -225,7 +190,7 @@ void _deleteCol(Node tableNode, int col, EditorState editorState) {
     }
     transaction.deleteNodes(nodes);
 
-    _updateCellPositions(tableNode, editorState, col + 1, 0, -1, 0);
+    _updateCellPositions(transaction, tableNode, col + 1, 0, -1, 0);
 
     transaction.updateNode(tableNode, {TableBlockKeys.colsLen: colsLen - 1});
   }
@@ -252,7 +217,7 @@ void _deleteRow(Node tableNode, int row, EditorState editorState) {
     }
     transaction.deleteNodes(nodes);
 
-    _updateCellPositions(tableNode, editorState, 0, row + 1, 0, -1);
+    _updateCellPositions(transaction, tableNode, 0, row + 1, 0, -1);
 
     transaction.updateNode(tableNode, {TableBlockKeys.rowsLen: rowsLen - 1});
   }
@@ -283,23 +248,20 @@ void _duplicateCol(Node tableNode, int col, EditorState editorState) {
     nodes,
   );
 
-  _updateCellPositions(tableNode, editorState, col + 1, 0, 1, 0);
+  _updateCellPositions(transaction, tableNode, col + 1, 0, 1, 0);
 
   transaction.updateNode(tableNode, {TableBlockKeys.colsLen: colsLen + 1});
 
   editorState.apply(transaction, withUpdateSelection: false);
 }
 
-void _duplicateRow(Node tableNode, int row, EditorState editorState) async {
-  Transaction transaction = editorState.transaction;
-  _updateCellPositions(tableNode, editorState, 0, row + 1, 0, 1);
-  await editorState.apply(transaction, withUpdateSelection: false);
+void _duplicateRow(Node tableNode, int row, EditorState editorState) {
+  final transaction = editorState.transaction;
 
   final int rowsLen = tableNode.attributes[TableBlockKeys.rowsLen],
       colsLen = tableNode.attributes[TableBlockKeys.colsLen];
   for (var i = 0; i < colsLen; i++) {
     final node = getCellNode(tableNode, i, row)!;
-    transaction = editorState.transaction;
     transaction.insertNode(
       node.path.next,
       node.copyWith(
@@ -310,12 +272,12 @@ void _duplicateRow(Node tableNode, int row, EditorState editorState) async {
         },
       ),
     );
-    await editorState.apply(transaction, withUpdateSelection: false);
   }
 
-  transaction = editorState.transaction;
+  _updateCellPositions(transaction, tableNode, 0, row + 1, 0, 1);
+
   transaction.updateNode(tableNode, {TableBlockKeys.rowsLen: rowsLen + 1});
-  await editorState.apply(transaction, withUpdateSelection: false);
+  editorState.apply(transaction, withUpdateSelection: false);
 }
 
 Future<void> _setColBgColor(
@@ -438,15 +400,13 @@ dynamic newCellNode(Node tableNode, n) {
 }
 
 void _updateCellPositions(
+  Transaction transaction,
   Node tableNode,
-  EditorState editorState,
   int fromCol,
   int fromRow,
   int addToCol,
   int addToRow,
 ) {
-  final transaction = editorState.transaction;
-
   final int rowsLen = tableNode.attributes[TableBlockKeys.rowsLen],
       colsLen = tableNode.attributes[TableBlockKeys.colsLen];
 
@@ -458,6 +418,4 @@ void _updateCellPositions(
       });
     }
   }
-
-  editorState.apply(transaction, withUpdateSelection: false);
 }

@@ -380,8 +380,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// [document] is the decrypted text of a locked note.
   void _attach(Note note, {Map<String, Object?>? document}) {
     _detach();
+    final content = Document.fromJson(Map<String, dynamic>.from(document ?? note.document));
+    repairTables(content.root);
     final editor = EditorState(
-      document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
+      document: content,
       minHistoryItemDuration: const Duration(milliseconds: 500),
       encodeImageBytes: _writeEditorBinary,
       acceptImageSize: (size) {
