@@ -2,7 +2,7 @@
  * A reader follows the server while the Worker's clock drifts inside the window that
  * `CLOCK_SKEW_MS` promises to cover, with more records than fit on one page.
  */
-import { assert, choice, host, knownBug, test, type Choice } from '@anomaly/tear/mbt';
+import { assert, choice, host, test, type Choice } from '@anomaly/tear/mbt';
 import { CLOCK_SKEW_MS, PAGE_SIZE } from '../../src/sync';
 import { SimulatedApp, type Reply } from './simulated_app';
 
@@ -88,9 +88,6 @@ export default test<Act, State, { reader: typeof reader }>({
     assert(status === 200, 'request-succeeds', `answered ${status}`);
     if ((sent.action as Act).op !== 'sync') return;
     const unseen = Object.entries(w.state.sent).filter(([id, at]) => (body[`note/${id}`] ?? 0) < at);
-    if (unseen.length && Object.keys(w.state.sent).length > PAGE_SIZE) {
-      knownBug('rewind-window-longer-than-a-page');
-    }
     assert(!unseen.length, 'late-record-delivered', unseen.join('; '));
   },
 });

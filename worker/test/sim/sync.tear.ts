@@ -5,7 +5,7 @@
  *
  *   npm run test:sim
  */
-import { assert, choice, host, knownBug, test, type Choice } from '@anomaly/tear/mbt';
+import { assert, choice, host, test, type Choice } from '@anomaly/tear/mbt';
 import { R2RecordStore } from '../../src/r2_store';
 import { CLOCK_SKEW_MS, pull, type SyncRecord } from '../../src/sync';
 import type { CrashMode } from './platform';
@@ -180,7 +180,7 @@ function restamp(request: Request, from: number, to: number): Request {
   return JSON.parse(JSON.stringify(request), (key, value) => key === 'updatedAt' && value === from ? to : value);
 }
 
-function writes(state: State, snapshot: Snapshot, equalTimes: boolean): Choice<Act>[] {
+function writes(state: State, snapshot: Snapshot): Choice<Act>[] {
   const { n } = state;
   const fresh = freshTime(n);
   const { visible, password } = snapshot;
@@ -194,7 +194,7 @@ function writes(state: State, snapshot: Snapshot, equalTimes: boolean): Choice<A
     choices.push(pick(pushOf(note(key, fresh, n, { purged: true }, current?.mac))));
     if (!current) continue;
     choices.push(pick(pushOf(note(key, current.at - 1, n))));
-    if (equalTimes) choices.push(pick(pushOf(note(key, current.at, n))));
+    choices.push(pick(pushOf(note(key, current.at, n))));
     if (current.mac) choices.push(pick(pushOf(note(key, fresh, n, {}, current.mac)), 2));
     if (password) {
       const lock = envelope(n, `salt-${n}`, { passwordRevision: password.salt });
@@ -241,9 +241,9 @@ const crashes = [1, 2, 4, 5, 7].flatMap((at) =>
 
 const recordsOf = ({ body }: Request): SyncRecord[] => body.records ?? [];
 
-const model = (id: string, equalTimes: boolean) => test<Act, State, { sync: typeof sync }>({
-  id,
-  description: `Sync requests, repeats and crashes${equalTimes ? ', with equal edit times' : ''}`,
+export default test<Act, State, { sync: typeof sync }>({
+  id: 'sync-worker',
+  description: 'Sync requests, repeats and crashes',
   maxSteps: 24,
   concurrency: 2,
   hosts: { sync },
@@ -255,7 +255,7 @@ const model = (id: string, equalTimes: boolean) => test<Act, State, { sync: type
     const snapshot = w.snapshots.sync;
     const cloud = w.apps.sync.cloud;
     return [
-      ...writes(w.state as State, snapshot, equalTimes),
+      ...writes(w.state as State, snapshot),
       ...w.state.requests.slice(-6).map((_, i, recent) =>
         pick({ op: 'repeat', index: w.state.requests.length - recent.length + i })),
       ...READERS.map((reader) => pick({ op: 'read', reader }, 2)),
@@ -352,9 +352,8 @@ const model = (id: string, equalTimes: boolean) => test<Act, State, { sync: type
       assert(visible && visible.at >= newest, 'accepted-edit-kept',
         `${key} was accepted at ${newest} but the server shows ${visible?.at}`);
       const winners = new Set(versions.filter(({ at }) => at === newest).map(({ id }) => id));
-      const replaced = visible.at === newest && !winners.has(visible.id);
-      if (equalTimes && (winners.size > 1 || replaced)) knownBug('equal-time-edit-replaces-accepted-edit');
-      assert(!replaced, 'accepted-content-kept',
+      // A device never takes different content for a version it already has.
+      assert(visible.at > newest || [...winners].every((id) => id === visible.id), 'accepted-content-kept',
         `${key}@${newest} shows ${visible.id}, accepted ${[...winners]}`);
     }
     for (const [key, version] of Object.entries(snapshot.visible)) {
@@ -393,8 +392,3 @@ const model = (id: string, equalTimes: boolean) => test<Act, State, { sync: type
   },
   cover: { 'password set': 20, 'password changed': 5, 'locked note': 10, 'writer crash armed': 5 },
 });
-
-export default model('sync-worker', false);
-
-/** Kept apart because a known bug ends the run that hits it. */
-export const equalTimes = model('sync-worker-equal-times', true);

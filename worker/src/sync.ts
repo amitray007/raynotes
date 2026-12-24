@@ -2,8 +2,10 @@
  * Sync rules, independent of storage so they can be tested without R2.
  *
  * Each record is stored once under its sync key. The newer
- * client `updatedAt` wins. Every stored write gets a server revision, and
- * clients pull everything after the (revision, key) cursor they last saw.
+ * client `updatedAt` wins; at equal times the later push wins and moves one
+ * millisecond ahead, so that every device takes it. Every stored write gets a
+ * server revision, and clients pull everything after the (revision, key)
+ * cursor they last saw.
  */
 
 export interface SyncRecord {
@@ -30,6 +32,8 @@ export interface IndexEntry {
 /** What the sync rules need from storage. */
 export interface RecordStore {
   prepareWrite?(): Promise<void>;
+  /** Returns the first of `count` revisions, at least `from` and above every one given before. */
+  reserveRevisions?(from: number, count: number): Promise<number>;
   verifyRead?(): Promise<void>;
   scrubLegacyPage?(cursor: string): Promise<{ rewritten: number; removedStages: number; cursor: string | null }>;
   get(key: string): Promise<StoredRecord | null>;
@@ -64,9 +68,9 @@ export const PROTOCOL_VERSION = 4;
 /** Revisions are milliseconds times this, plus the record's place in its push. */
 const REV_SCALE = 1000;
 /**
- * Revisions come from the Worker clock, and two isolates can disagree slightly.
- * The first page of each sync re-reads this window; applying a record twice is
- * harmless because the newer updatedAt wins.
+ * A reader can list the bucket while a push writes to it, and miss an earlier
+ * write than the last one it saw. The first page of each sync re-reads this
+ * window; applying a record twice is harmless because the newer updatedAt wins.
  */
 export const CLOCK_SKEW_MS = 10_000;
 
@@ -117,7 +121,8 @@ export async function push(
   const newer: SyncRecord[] = [];
   const rejectedLocks: string[] = [];
   const rejectedPlaintext: string[] = [];
-  const base = now() * REV_SCALE;
+  const clock = now() * REV_SCALE;
+  const base = await store.reserveRevisions?.(clock, records.length) ?? clock;
   // These records cannot change the check or depend on another write in this push.
   const canPrefetch = !legacy && records.length > 1 &&
     records.every(({ key, data, unlockBase }) =>
@@ -199,7 +204,7 @@ export async function push(
       continue;
     }
     const rev = Math.max(base + index, (existing?.rev ?? 0) + 1);
-    const stored = { ...publicRecord(record), rev };
+    const stored = { ...publicRecord(existing?.updatedAt === record.updatedAt ? later(record) : record), rev };
     await put(stored, raw);
     if (isCheck) checkRaw = check = stored;
     accepted.push({ key: record.key, updatedAt: record.updatedAt });
@@ -213,6 +218,12 @@ export async function push(
     ...(rejectedLocks.length ? { rejectedLocks } : {}),
     ...(rejectedPlaintext.length ? { rejectedPlaintext } : {}),
   };
+}
+
+/** Devices ignore a version they already have, so different content needs a later one. */
+function later(record: SyncRecord): SyncRecord {
+  const updatedAt = record.updatedAt + 1;
+  return { ...record, updatedAt, data: { ...record.data, updatedAt } };
 }
 
 export function acceptPasswordCheck(next: SyncRecord, current: SyncRecord): boolean {

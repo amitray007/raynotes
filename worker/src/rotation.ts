@@ -47,8 +47,11 @@ async function stageNote(
   const raw = await store.get(submitted.key);
   const existing = visibleRecord(raw, check);
   const prior = existing?.data.lock;
+  // A base names the envelope that the device resealed. If another device has
+  // unlocked the note since, the resealed text is out of date.
   if (existing && (existing.updatedAt >= submitted.updatedAt ||
-      (isObject(prior) && (prior.mac !== lock.rotationBase || prior.salt === lock.salt)))) {
+      (isObject(prior) ? prior.mac !== lock.rotationBase || prior.salt === lock.salt
+        : lock.rotationBase != null))) {
     throw new RotationConflict();
   }
   const record = publicRecord(submitted);
@@ -81,7 +84,8 @@ async function commit(
   if (expected.size !== 0) throw new RotationConflict();
   // Staged rows stay hidden until this conditional write publishes both the
   // new check and the revision at which every staged note becomes visible.
-  await store.put({ ...next, rev: lastRev + 1, committedRotation: attempt }, currentRaw);
+  const rev = await store.reserveRevisions?.(lastRev + 1, 1) ?? lastRev + 1;
+  await store.put({ ...next, rev, committedRotation: attempt }, currentRaw);
 }
 
 async function isManagedLock(
