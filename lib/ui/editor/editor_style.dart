@@ -8,16 +8,19 @@ import '../../data/note_content.dart';
 import '../../theme/tokens.dart';
 import 'editor_commands.dart';
 import 'find_in_note.dart';
+import 'typo_fixes.dart';
 import 'media_block.dart';
 
 /// Editor text styles matching Notes: Title 28, Heading 22, Subheading 17
 /// semibold, Body 17.
 ///
-/// [scale] is the note's text size, [find] draws the hits of Find in Note.
+/// [scale] is the note's text size, [find] draws the hits of Find in Note, and
+/// [typos] underlines the words it fixed.
 EditorStyle notesEditorStyle(
   NotesColors colors, {
   TextSpanDecoratorForAttribute? links,
   FindController? find,
+  TypoFixes? typos,
   double scale = 1,
   NoteFont font = NoteFont.inter,
   bool dark = false,
@@ -45,7 +48,7 @@ EditorStyle notesEditorStyle(
   // The leading margin comes from each block (see collapsible.dart), so
   // headings can draw their chevron in it.
   final padding = const EdgeInsetsDirectional.only(end: 20).resolve(direction);
-  final decorator = _decorator(dark, links, find);
+  final decorator = _decorator(dark, links, find, typos);
   // The web build behaves like a desktop editor (mouse selection, hover).
   return kIsWeb
       ? EditorStyle.desktop(
@@ -74,19 +77,23 @@ EditorStyle notesEditorStyle(
         );
 }
 
-/// Draws text colors for the theme, then links, then the find hits.
+/// Draws text colors for the theme, then links, then the find hits or fixed words.
 TextSpanDecoratorForAttribute _decorator(
   bool dark,
   TextSpanDecoratorForAttribute? links,
   FindController? find,
+  TypoFixes? typos,
 ) {
   return (context, node, index, text, before, after) {
     final colored = dark ? _recolor(text, before) : before;
     final span = links?.call(context, node, index, text, colored, after) ?? colored;
-    if (find == null || !find.hasMatches(node) || span is! TextSpan) return span;
+    final hits = find != null && find.hasMatches(node) ? find : null;
+    final fixes = typos != null && typos.hasMarks(node) ? typos : null;
+    if ((hits ?? fixes) == null || span is! TextSpan) return span;
     final inserts = node.delta!.whereType<TextInsert>();
     final offset = inserts.take(index).fold(0, (sum, op) => sum + op.length);
-    return find.highlight(node, offset, span, const Color(0x66FFD60A), const Color(0xCCFF9500));
+    return hits?.highlight(node, offset, span, const Color(0x66FFD60A), const Color(0xCCFF9500)) ??
+        fixes!.decorate(context, node, offset, span);
   };
 }
 

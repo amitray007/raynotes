@@ -45,8 +45,22 @@ class NonDeltaTextInputService extends TextInputService with TextInputClient {
   // when using gesture to move cursor on mobile, the floating cursor will be visible
   bool _isFloatingCursorVisible = false;
 
+  int _applying = 0;
+
+  @override
+  bool get isApplying => _applying > 0;
+
   @override
   Future<bool> apply(List<TextEditingDelta> deltas) async {
+    _applying++;
+    try {
+      return await _applyDeltas(deltas);
+    } finally {
+      _applying--;
+    }
+  }
+
+  Future<bool> _applyDeltas(List<TextEditingDelta> deltas) async {
     final formattedDeltas = deltas.map((e) => e.format()).toList();
     bool willApply = true;
     for (final delta in formattedDeltas) {

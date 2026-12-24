@@ -173,6 +173,10 @@ extension Preferences on NotesStore {
       watchMeta<bool>('pref.autoSave').map((value) => value ?? true).distinct();
   Future<void> setAutoSave(bool value) => writeMeta('pref.autoSave', value);
 
+  Stream<bool> watchAutoCorrection() =>
+      watchMeta<bool>('pref.autoCorrection').map((value) => value ?? true).distinct();
+  Future<void> setAutoCorrection(bool value) => writeMeta('pref.autoCorrection', value);
+
   Stream<NoteFont> watchDefaultNoteFont() =>
       watchMeta<String>(defaultNoteFontKey)
           .map((value) => _enumFrom(NoteFont.values, value, NoteFont.inter));

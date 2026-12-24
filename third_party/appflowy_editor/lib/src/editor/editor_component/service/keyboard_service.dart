@@ -42,6 +42,10 @@ abstract class AppFlowyKeyboardService {
   /// Drops the composing range before replaying document history.
   void clearComposing();
 
+  /// Whether typed text is still on its way into the document: an input method
+  /// holds unfinished text, or a key press is being applied.
+  bool get hasPendingInput;
+
   /// Closes the keyboard
   ///
   /// Used in mobile

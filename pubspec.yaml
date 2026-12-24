@@ -57,8 +57,17 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+  licenses:
+    - assets/typo/LICENSE
   assets:
     - assets/icon.png
+    # tinyfix (MIT), for the desktop web editor. See tool/typo_eval/README.md.
+    - path: assets/typo/tinyfix.bin
+      platforms: [web]
+    - path: assets/typo/vocabulary.txt
+      platforms: [web]
+    - path: assets/typo/mixups.txt
+      platforms: [web]
   fonts:
     - family: Inter
       fonts:

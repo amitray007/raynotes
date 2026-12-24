@@ -1,0 +1,183 @@
+# Correct text. Every change here is a wrong change. Written before any model run.
+Groceries
+- milk
+- brown bread
+- eggs (12)
+- curd
+- green chillies
+- dish soap
+- bin bags
+- olive oil
+- coriander
+- 2 lemons
+- paneer
+- basmati rice 5 kg
+To do today
+- call the bank about the card
+- pay rent
+- renew passport
+- book dentist for Tuesday
+- reply to Meera
+- fix the tap
+- return the drill to Suresh
+- pick up dry cleaning
+- water plants
+Packing list
+Charger, adapter, power bank, rain jacket, two pairs of jeans, socks, toothbrush, sunscreen, passport copies
+Things to ask the landlord
+Is the deposit two months or three
+Who pays for the painting
+Can we drill into the walls
+Is there parking for a bike
+When does the lease start
+Standup
+Yesterday: finished the export flow, reviewed two PRs
+Today: sync bug, then the settings screen
+Blocked on design for the empty state
+Retro notes
+What went well: we shipped on time, fewer bugs than last release
+What didn't: too many meetings, unclear owner for the API
+Try next: one owner per feature, no meetings on Wednesday
+1:1 with Rohan
+He wants to move to the platform team
+Talk to Anita about headcount
+Follow up on the promotion case by end of month
+Feels the on call load is unfair
+Ideas for the app
+Swipe to archive
+Pin a note to the home screen
+Let people pick a font per note
+Quick capture from the lock screen
+Dark mode should be true black on OLED
+Search should find text inside photos
+Maybe a widget that shows the last note
+Bug: cursor jumps to the end after paste on Android
+Repro: open a long note, tap in the middle, paste a link
+Expected the caret to stay after the link
+Seen on Pixel 7, not on Samsung
+Fix is to keep the selection from before the paste
+The deploy failed because the env var was missing in prod
+Roll back with kubectl rollout undo
+Redis was fine, Postgres hit the connection limit
+Raise the pool size to 40 and restart the workers
+Check the logs in Grafana before we close this
+We use Postgres for the data and Redis for the queue
+Dart isolates do not share memory, so send bytes
+The build takes nine minutes, most of it is Gradle
+Cache the pub folder in CI
+Tried Bun, went back to Node
+Tailwind config lives in the web folder
+The cron runs at 2 am and writes to R2
+Dal
+Wash the dal and soak it for half an hour
+Pressure cook with turmeric and salt for three whistles
+Heat ghee, add cumin, garlic and dried red chillies
+Pour the tadka over the dal and cover for a minute
+Finish with lemon and coriander
+Sourdough
+Feed the starter the night before
+Mix flour and water, rest for one hour
+Add salt and starter, fold four times over two hours
+Bulk rise till it grows by half
+Shape, chill overnight, bake at 240 with the lid on
+Workout
+Squats 5x5 at 80
+Bench 5x5 at 60
+Rows 3x10
+Plank 3 sets
+Felt weak today, slept badly
+Run 5k easy, hip was sore after
+Books to read
+Project Hail Mary
+The Remains of the Day
+Thinking, Fast and Slow
+A Little Life
+Shoe Dog
+Dear diary, today was long and strange
+I woke up late and missed the first bus
+Work was slow, so I cleaned my inbox and made a plan for the week
+Mom called in the evening and we talked about the wedding
+I should call her more often
+Could not sleep, kept thinking about the interview
+I think it went fine but I talked too fast
+They asked why I left my last job and I gave a vague answer
+Next time, have a short and honest reply ready
+Flight 6E 204 lands at 7:45, terminal 2
+Take the airport bus, it is cheaper than a cab
+Hotel check in is at noon but they said we can leave bags early
+Day one: old town, the fort, dinner by the lake
+Day two: hire a scooter and go to the falls
+Carry cash, the small shops do not take cards
+Gate code is on the lease
+Wifi password is on the back of the router
+Spare key is with the neighbour in 402
+Car service due in March, ask them to check the clutch
+Tyre pressure 32 front, 30 rear
+Colour for the living room: warm white, not cream
+Centre the title and make the grey a bit darker
+The programme starts at half past six
+Quotes for the kitchen: 1.8 lakh, 2.1 lakh, 1.65 lakh
+Third one does not include the chimney
+Ask for a breakup of labour and material
+Mutual fund SIP on the 5th, PPF before March
+Tax: collect Form 16, rent receipts, health insurance proof
+File the form before the last date
+Fill in the form and send it from the office scanner
+Doctor visit
+Blood pressure 124 over 82
+Vitamin D is low, take one sachet a week for eight weeks
+Cut down on salt and walk for thirty minutes a day
+Next check in three months
+Cast for the play: Dev as the king, Tara as the thief
+Rehearsal in the hall on Sunday, bring water
+Lines are due by the 14th
+Name ideas: Kite, Fern, Loom, Slate, Tidy
+Loom is taken, Fern sounds nice
+Domain for Fern is gone but fern.app may be free
+Interview notes: strong on systems, weaker on frontend
+Asked good questions about how we plan work
+Would hire, but not as a lead yet
+Offer range is fine, she can start in May
+Gift for dad: a good torch, or the wool cap he liked
+Class notes, week 3
+A cell is the unit of life
+Plants make food from light, water and air
+Mitosis gives two cells, meiosis gives four
+Read pages 40 to 62 before the test
+Force is mass times acceleration
+The sum of the angles is 180
+Rent split: me 14k, Arjun 12k, Vik 12k
+Power bill was high because of the AC
+Vik owes me 600 for the gas
+Song idea, slow and low, starts with just the bass
+You left your light on, I left mine too
+Second verse needs a new rhyme
+If it rains, we move the party inside
+Ask Joy if she can bring the speaker
+Cake from the place near the metro, order by Thursday
+Do we need chairs or will people stand
+How the sale works: buy two, get one, ends Sunday
+Ring the shop first, they close early
+Bike lock combo is my old house number
+Sold the desk for 3k, buyer picks it up at 6
+Plan B if the vendor quits: do it in house and slip the date
+Set the flag to off, then ship, then turn it on for ten people
+Users who turn it off should never see the card again
+Draft: thanks for the quick call today, here is what we agreed
+We will send the first cut by Friday and you will share notes by Monday
+If the scope grows we will talk about cost before we start
+Please let me know if I missed a point
+Sorry for the late reply, I was out sick
+Not urgent, but can you look at the lease when you are free
+He is off till Monday so ping Ria for now
+Her son has a cold, so she may work from home
+We can go now or wait for the rain to stop
+There is no rush, do it when you can
+It was hot and dry, and the road was empty
+Left the bat and the ball in the boot
+One of us has to be there by nine
+None of the tests cover the case where the file is empty
+The lid does not fit the pot, get a new one
+Rate the hire out of five
+Try not to eat after eight
+Walk the dog, then rest
