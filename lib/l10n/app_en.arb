@@ -2405,5 +2405,15 @@
   "storageFullMessage": "This device may be out of storage. Free some space, and keep Raynotes open until then.",
   "@storageFullMessage": {
     "description": "Message of the notice that changes do not reach the disk."
+  },
+  "backupSkippedMedia": "{count, plural, one{Backup skipped one photo or file that isn’t on this device.} other{Backup skipped {count} photos or files that aren’t on this device.}}",
+  "@backupSkippedMedia": {
+    "description": "Notice about photos and files that a backup does not hold.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
   }
 }

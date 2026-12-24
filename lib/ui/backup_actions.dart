@@ -25,10 +25,12 @@ Future<void> exportBackup(BuildContext context) async {
   try {
     await backup.loadLibrary();
     var omittedDrafts = 0;
+    var missingMedia = 0;
     final data = backup.backupBytes(
       scope.store,
       now: now,
       onOmittedDrafts: (count) => omittedDrafts = count,
+      onMissingMedia: (count) => missingMedia = count,
     );
     final fileName = backup.backupFileName(now);
     if (!kIsWeb && FilePicker.supportsSaveFileFromStream) {
@@ -51,7 +53,12 @@ Future<void> exportBackup(BuildContext context) async {
       if (!kIsWeb && destination == null) return;
     }
     await scope.store.writeMeta('backup.lastExport', now.millisecondsSinceEpoch);
-    if (context.mounted) await announceBackupSaved(context, omittedDrafts);
+    if (context.mounted) {
+      await announceBackupSaved(
+        context,
+        backupGaps(strings, omittedDrafts: omittedDrafts, missingMedia: missingMedia),
+      );
+    }
   } on FormatException catch (e) {
     if (context.mounted) {
       await showNotice(
@@ -65,17 +72,24 @@ Future<void> exportBackup(BuildContext context) async {
   }
 }
 
-String backupDraftNotice(AppLocalizations strings, int count) => strings.backupSkippedDrafts(count);
+/// What a backup does not hold, or null when it holds everything.
+String? backupGaps(
+  AppLocalizations strings, {
+  required int omittedDrafts,
+  required int missingMedia,
+}) {
+  final gaps = [
+    if (omittedDrafts > 0) strings.backupSkippedDrafts(omittedDrafts),
+    if (missingMedia > 0) strings.backupSkippedMedia(missingMedia),
+  ];
+  return gaps.isEmpty ? null : gaps.join(' ');
+}
 
-Future<void> announceBackupSaved(BuildContext context, int omittedDrafts) async {
-  if (omittedDrafts == 0) {
+Future<void> announceBackupSaved(BuildContext context, String? gaps) async {
+  if (gaps == null) {
     showToast(context, context.l10n.backupSaved);
   } else {
-    await showNotice(
-      context,
-      title: context.l10n.backupSaved,
-      message: backupDraftNotice(context.l10n, omittedDrafts),
-    );
+    await showNotice(context, title: context.l10n.backupSaved, message: gaps);
   }
 }
 

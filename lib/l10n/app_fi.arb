@@ -569,5 +569,6 @@
   "showFewerTags": "Näytä vähemmän",
   "notesFileDamaged": "Muistiinpanoja saattaa puuttua",
   "notesFileDamagedMessage": "Tämän laitteen muistiinpanotiedosto oli vioittunut. Voit palauttaa puuttuvat muistiinpanot varmuuskopiosta Asetuksissa.",
-  "storageFullMessage": "Laitteen tallennustila saattaa olla täynnä. Vapauta tilaa ja pidä Raynotes auki siihen asti."
+  "storageFullMessage": "Laitteen tallennustila saattaa olla täynnä. Vapauta tilaa ja pidä Raynotes auki siihen asti.",
+  "backupSkippedMedia": "Varmuuskopiosta ohitetut kuvat ja tiedostot, joita ei ole tässä laitteessa: {count}."
 }

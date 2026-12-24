@@ -16,7 +16,7 @@ const localBackupLimit = 5;
 final _byStore = Expando<LocalBackups>();
 const _folderKey = 'localBackup.folder';
 const _folderChannel = MethodChannel('raynotes/backup-folder');
-final _backupName = RegExp(r'^(\d+)(?:-omitted-(\d+))?\.raynotes$');
+final _backupName = RegExp(r'^(\d+)(?:-omitted-(\d+))?(?:-missing-(\d+))?\.raynotes$');
 
 LocalBackups localBackups(NotesStore store) => _byStore[store] ??= LocalBackups(store);
 
@@ -31,12 +31,16 @@ class LocalBackup {
     this.createdAt, {
     this.shared = false,
     this.omittedDrafts = 0,
+    this.missingMedia = 0,
   });
 
   final String _location;
   final bool shared;
   final DateTime createdAt;
   final int omittedDrafts;
+
+  /// Photos and files that were lost when this backup was made.
+  final int missingMedia;
 }
 
 /// App-private snapshots in the same format as manual .raynotes exports.
@@ -102,6 +106,7 @@ class LocalBackups {
           DateTime.fromMillisecondsSinceEpoch(stamp),
           shared: tree != null,
           omittedDrafts: int.tryParse(match?.group(2) ?? '') ?? 0,
+          missingMedia: int.tryParse(match?.group(3) ?? '') ?? 0,
         ),
       );
     }
@@ -149,6 +154,7 @@ class LocalBackups {
     final directory = await (await _directory()).create(recursive: true);
     final staging = File('${directory.path}/.staging');
     var omittedDrafts = 0;
+    var missingMedia = 0;
     try {
       final file = await staging.open(mode: FileMode.write);
       try {
@@ -156,6 +162,7 @@ class LocalBackups {
           _store,
           now: now,
           onOmittedDrafts: (count) => omittedDrafts = count,
+          onMissingMedia: (count) => missingMedia = count,
         )) {
           await file.writeFrom(chunk);
         }
@@ -164,13 +171,16 @@ class LocalBackups {
         await file.close();
       }
       // Listing can recover each archive's warning without reading its note bodies.
-      final suffix = omittedDrafts == 0 ? '' : '-omitted-$omittedDrafts';
-      final name = '$uniqueStamp$suffix.$backupExtension';
+      final name = [
+        '$uniqueStamp',
+        if (omittedDrafts > 0) 'omitted-$omittedDrafts',
+        if (missingMedia > 0) 'missing-$missingMedia',
+      ].join('-');
       final location = tree == null
-          ? (await staging.rename('${directory.path}/$name')).path
+          ? (await staging.rename('${directory.path}/$name.$backupExtension')).path
           : (await _folderChannel.invokeMethod<String>('write', {
               'tree': tree,
-              'name': name,
+              'name': '$name.$backupExtension',
               'file': staging.path,
             }))!;
       final saved = LocalBackup._(
@@ -178,8 +188,9 @@ class LocalBackups {
         DateTime.fromMillisecondsSinceEpoch(uniqueStamp),
         shared: tree != null,
         omittedDrafts: omittedDrafts,
+        missingMedia: missingMedia,
       );
-      for (final expired in old.skip(localBackupLimit - 1)) {
+      for (final expired in _expired([saved, ...old])) {
         try {
           if (expired.shared) {
             await _folderChannel.invokeMethod<void>('delete', expired._location);
@@ -198,6 +209,23 @@ class LocalBackups {
         if (await staging.exists()) await staging.delete();
       } on FileSystemException {
         // A later backup can replace an incomplete staging file.
+      }
+    }
+  }
+
+  /// The backups after the newest [localBackupLimit]. One that misses less
+  /// media than all newer ones stays, because it can hold the only copy.
+  Iterable<LocalBackup> _expired(List<LocalBackup> newestFirst) sync* {
+    var leastMissing = newestFirst.first.missingMedia;
+    var extra = 0;
+    for (final (index, backup) in newestFirst.indexed) {
+      final holdsMore = backup.missingMedia < leastMissing;
+      if (holdsMore) leastMissing = backup.missingMedia;
+      if (index < localBackupLimit) continue;
+      if (holdsMore && extra < localBackupLimit) {
+        extra++;
+      } else {
+        yield backup;
       }
     }
   }

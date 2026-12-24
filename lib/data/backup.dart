@@ -31,25 +31,41 @@ Future<String> createBackup(
   NotesStore store, {
   required DateTime now,
   void Function(int)? onOmittedDrafts,
-}) => utf8.decoder.bind(backupBytes(store, now: now, onOmittedDrafts: onOmittedDrafts)).join();
+  void Function(int)? onMissingMedia,
+}) => utf8.decoder
+    .bind(
+      backupBytes(
+        store,
+        now: now,
+        onOmittedDrafts: onOmittedDrafts,
+        onMissingMedia: onMissingMedia,
+      ),
+    )
+    .join();
 
 /// Streams one v4 JSON archive with backpressure from the destination.
+///
+/// Media that this device does not hold is left out and listed in the archive,
+/// so that one lost photo does not stop every backup.
 Stream<Uint8List> backupBytes(
   NotesStore store, {
   required DateTime now,
   void Function(int)? onOmittedDrafts,
+  void Function(int)? onMissingMedia,
 }) async* {
   final input = await _backupInput(store);
   if (input.rows.notes.any((row) => isLocalSyncCopy(row['id'] as String) && row['lock'] == null)) {
     throw const FormatException('Lock local sync copies before backing up.');
   }
   final buffer = BytesBuilder(copy: false);
-  await for (final part in _archiveParts(input, now, (id) => _blobBase64(store.binaries, id))) {
+  final media = _BackupMedia(store.binaries);
+  await for (final part in _archiveParts(input, now, media)) {
     buffer.add(part);
     if (buffer.length >= _archiveChunkSize) yield buffer.takeBytes();
   }
   if (buffer.isNotEmpty) yield buffer.takeBytes();
   onOmittedDrafts?.call(input.omittedDrafts);
+  onMissingMedia?.call(media.missing.length);
 }
 
 const _archiveChunkSize = 256 * 1024;
@@ -83,9 +99,54 @@ Future<_BackupInput> _backupInput(NotesStore store) async {
   );
 }
 
-Stream<List<int>> _blobBase64(BinaryResolver binaries, String id) async* {
-  final bytes = await binaries.loadBinary('${BinaryRef.prefix}$id');
-  if (bytes == null) throw const FormatException('Note media is unavailable');
+/// Reads the media for one backup and notes what is [missing].
+class _BackupMedia {
+  _BackupMedia(this._binaries);
+
+  final BinaryResolver _binaries;
+  final missing = <String>{};
+  final _waited = Stopwatch();
+
+  /// Every photo looks missing without a store, and that is not a backup.
+  Future<void> requireStore(Set<String> ids) async {
+    if (ids.isNotEmpty && await _binaries.store == null) {
+      throw const FormatException('Note media is unavailable');
+    }
+  }
+
+  /// The media, or null when it is lost, unreadable or no longer matches its
+  /// [id]. A restore rejects a whole archive for one such file.
+  Future<Uint8List?> read(String id) => _find(id, (binaries, ref) async {
+    final bytes = await binaries.loadBinary(ref);
+    return bytes != null && await hashBlob(bytes) == id ? bytes : null;
+  });
+
+  Future<int?> length(String id) => _find(id, (binaries, ref) => binaries.binaryLength(ref));
+
+  Future<T?> _find<T>(String id, Future<T?> Function(BinaryResolver, String) load) async {
+    final ref = '${BinaryRef.prefix}$id';
+    T? found;
+    try {
+      found = await load(BinaryResolver(store: _binaries.store), ref);
+      // A server that does not answer must not cost its time limit per photo.
+      if (found == null && _waited.elapsed < _downloadPatience) {
+        _waited.start();
+        found = await load(_binaries, ref);
+        _waited.stop();
+        if (found != null) _waited.reset();
+      }
+    } on IOException {
+      _waited.stop();
+    }
+    if (found == null) missing.add(id);
+    return found;
+  }
+}
+
+/// How long a backup waits for downloads that bring nothing.
+const _downloadPatience = Duration(seconds: 30);
+
+Stream<List<int>> _base64Chunks(Uint8List bytes) async* {
   for (var start = 0; start < bytes.length; start += _binaryChunkSize) {
     final end = (start + _binaryChunkSize).clamp(0, bytes.length);
     yield ascii.encode(base64Encode(Uint8List.sublistView(bytes, start, end)));
@@ -95,28 +156,28 @@ Stream<List<int>> _blobBase64(BinaryResolver binaries, String id) async* {
 Future<({int notes, int bytes})> backupSize(NotesStore store) async {
   final input = await _backupInput(store);
   final rows = input.rows;
-  final [mediaBytes, jsonBytes] = await Future.wait([
-    _backupMediaSize(store.binaries, input.blobIds),
-    _backupJsonSize(input),
-  ]);
+  final media = _BackupMedia(store.binaries);
+  final mediaBytes = await _backupMediaSize(media, input.blobIds);
+  final jsonBytes = await _backupJsonSize(input, media.missing);
   return (
     notes: rows.notes.length + rows.recoveries.length,
     bytes: _archiveHeader(DateTime.now()).length + jsonBytes + mediaBytes,
   );
 }
 
-Future<int> _backupMediaSize(BinaryResolver binaries, Set<String> ids) async {
+Future<int> _backupMediaSize(_BackupMedia media, Set<String> ids) async {
+  await media.requireStore(ids);
   var count = 0;
-  for (final (index, id) in ids.indexed) {
-    final length = await binaries.binaryLength('${BinaryRef.prefix}$id');
-    if (length == null) throw const FormatException('Note media is unavailable');
+  for (final id in ids) {
+    final length = await media.length(id);
+    if (length == null) continue;
+    if (count > 0) count++;
     count += _blobHeader(id).length + ((length + 2) ~/ 3) * 4 + 1;
-    if (index > 0) count++;
   }
   return count;
 }
 
-Future<int> _backupJsonSize(_BackupInput input) async {
+Future<int> _backupJsonSize(_BackupInput input, Set<String> missing) async {
   final rows = input.rows;
   var count = 0;
   count += _foldersStart.length + await _jsonArraySize(rows.folders.map(_backupFolder));
@@ -124,7 +185,8 @@ Future<int> _backupJsonSize(_BackupInput input) async {
   count +=
       _recoveriesStart.length + await _jsonArraySize(rows.recoveries.entries.map(_backupRecovery));
   // The tail object's opening brace counts the comma before the first field.
-  count += 1 + _jsonSize(_archiveTail(input)); // Close the recoveries array and count the tail.
+  count +=
+      1 + _jsonSize(_archiveTail(input, missing)); // Close the recoveries array and count the tail.
   return count;
 }
 
@@ -199,6 +261,7 @@ int _jsonSize(Object? value) {
 const _foldersStart = '},"folders":[';
 const _notesStart = '],"notes":[';
 const _recoveriesStart = '],"recoveries":[';
+const _missingBlobsKey = 'missingBlobs';
 
 String _archiveHeader(DateTime now) =>
     '{"format":"$_format","version":$_version,'
@@ -213,7 +276,8 @@ Map<String, Object?> _backupRecovery(MapEntry<String, Map<String, Object?>> row)
   'recoveryId': row.key,
 };
 
-Map<String, Object?> _archiveTail(_BackupInput input) => {
+Map<String, Object?> _archiveTail(_BackupInput input, Set<String> missing) => {
+  if (missing.isNotEmpty) _missingBlobsKey: [...missing],
   if (input.omittedDrafts > 0) 'omittedDrafts': input.omittedDrafts,
   if (input.rows.recoveries.isNotEmpty || input.rows.notes.any((note) => note['lock'] != null))
     'passwordCheck': ?input.rows.passwordCheck,
@@ -224,18 +288,17 @@ Map<String, Object?> _archiveTail(_BackupInput input) => {
   },
 };
 
-Stream<List<int>> _archiveParts(
-  _BackupInput input,
-  DateTime now,
-  Stream<List<int>> Function(String) blob,
-) async* {
+Stream<List<int>> _archiveParts(_BackupInput input, DateTime now, _BackupMedia media) async* {
+  await media.requireStore(input.blobIds);
   yield utf8.encode(_archiveHeader(now));
   var first = true;
   for (final id in input.blobIds) {
+    final bytes = await media.read(id);
+    if (bytes == null) continue;
     if (!first) yield const [0x2c];
     first = false;
     yield utf8.encode(_blobHeader(id));
-    yield* blob(id);
+    yield* _base64Chunks(bytes);
     yield const [0x22];
   }
   yield utf8.encode(_foldersStart);
@@ -245,7 +308,7 @@ Stream<List<int>> _archiveParts(
   yield utf8.encode(_recoveriesStart);
   yield* _jsonArray(input.rows.recoveries.entries.map(_backupRecovery));
   yield const [0x5d];
-  for (final entry in _archiveTail(input).entries) {
+  for (final entry in _archiveTail(input, media.missing).entries) {
     yield utf8.encode(',${jsonEncode(entry.key)}:');
     yield _jsonBytes.convert(entry.value);
   }
@@ -320,6 +383,7 @@ Future<int> _restoreBackup(
   final List<Folder> folders;
   final List<Note> notes;
   final List<({String? key, Note note})> recoveries;
+  final Set<String> missingBlobs;
   final Map<String, Object?>? passwordCheck;
   try {
     folders = [
@@ -332,6 +396,7 @@ Future<int> _restoreBackup(
       for (final n in (json['recoveries'] as List?) ?? const [])
         (key: (n as Map)['recoveryId'] as String?, note: Note.fromJson(n.cast<String, Object?>())),
     ];
+    missingBlobs = {...?(json[_missingBlobsKey] as List?)?.cast<String>()};
     passwordCheck = (json['passwordCheck'] as Map?)?.cast<String, Object?>();
   } on Object {
     throw const FormatException('This backup is damaged.');
@@ -350,6 +415,7 @@ Future<int> _restoreBackup(
     store.binaries,
     media,
     version == _version,
+    missingBlobs,
     [...notes, ...recoveries.map((row) => row.note)],
     readBlob: readBlob,
     isBlob: isBlob,
@@ -384,6 +450,7 @@ Future<void> _restoreBlobs(
   BinaryResolver binaries,
   Object? media,
   bool includesBlobs,
+  Set<String> missing,
   Iterable<Note> notes, {
   required Future<Uint8List> Function(Object?) readBlob,
   required bool Function(Object?) isBlob,
@@ -394,6 +461,10 @@ Future<void> _restoreBlobs(
     for (final note in notes)
       if (!note.locked) ...noteBlobIds(note.document),
   };
+  if (includesBlobs && media is Map) {
+    // The backup named these gaps when it was made. Any other gap is damage.
+    ids.removeWhere((id) => missing.contains(id) && !media.containsKey(id));
+  }
   if (ids.isEmpty) return;
   if (!includesBlobs || media is! Map || !ids.every((id) => isBlob(media[id]))) throw damaged;
   final store = await binaries.store;

@@ -569,5 +569,6 @@
   "showFewerTags": "Weniger anzeigen",
   "notesFileDamaged": "Einige Notizen fehlen möglicherweise",
   "notesFileDamagedMessage": "Die Notizdatei auf diesem Gerät war beschädigt. Fehlende Notizen kannst du in den Einstellungen aus einem Backup wiederherstellen.",
-  "storageFullMessage": "Der Speicher dieses Geräts ist möglicherweise voll. Gib Speicherplatz frei und lass Raynotes bis dahin geöffnet."
+  "storageFullMessage": "Der Speicher dieses Geräts ist möglicherweise voll. Gib Speicherplatz frei und lass Raynotes bis dahin geöffnet.",
+  "backupSkippedMedia": "Übersprungene Fotos und Dateien, die nicht auf diesem Gerät sind: {count}."
 }

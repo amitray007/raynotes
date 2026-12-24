@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path_provider/path_provider.dart';
 
 import 'binary_ref.dart';
@@ -29,7 +29,7 @@ class FileBlobStore implements BlobStore, BackupBlobAccess {
   Future<String> put(Uint8List bytes) async {
     checkBlobSize(bytes.length);
     final content = Uint8List.fromList(bytes);
-    final id = await _hash(content);
+    final id = await hashBlob(content);
     await _write(id, content);
     return '${BinaryRef.prefix}$id';
   }
@@ -37,18 +37,14 @@ class FileBlobStore implements BlobStore, BackupBlobAccess {
   @override
   Future<bool> putBackupBlob(String id, Uint8List bytes) async {
     checkBlobSize(bytes.length);
-    if (await _hash(bytes) != id) return false;
+    if (await hashBlob(bytes) != id) return false;
     await _write(id, bytes);
     return true;
   }
 
-  Future<String> _hash(Uint8List bytes) => bytes.length >= 1024 * 1024
-      ? compute(blobIdFor, bytes, debugLabel: 'Hash note media')
-      : blobIdFor(bytes);
-
   Future<void> _write(String id, Uint8List content) => _writes.run(() async {
     final file = _file(id);
-    if (await file.exists()) {
+    if (await _holds(file, content)) {
       // A writer can reuse an old blob before its note starts referencing it.
       await file.setLastModified(DateTime.now());
     } else {
@@ -61,6 +57,15 @@ class FileBlobStore implements BlobStore, BackupBlobAccess {
       }
     }
   });
+
+  /// False for a damaged file too, so that the good bytes replace it.
+  Future<bool> _holds(File file, Uint8List content) async {
+    try {
+      return await file.length() == content.length && listEquals(await file.readAsBytes(), content);
+    } on FileSystemException {
+      return false;
+    }
+  }
 
   @override
   Future<int?> byteLength(String ref) async {
