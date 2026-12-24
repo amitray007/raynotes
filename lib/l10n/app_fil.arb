@@ -566,5 +566,8 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Naka-lock",
   "showAllTags": "Ipakita Lahat",
-  "showFewerTags": "Ipakita ang Mas Kaunti"
+  "showFewerTags": "Ipakita ang Mas Kaunti",
+  "notesFileDamaged": "Maaaring may Nawawalang Tala",
+  "notesFileDamagedMessage": "Nasira ang file ng mga tala sa device na ito. Maaari mong i-restore ang mga nawawalang tala mula sa backup sa Mga Setting.",
+  "storageFullMessage": "Maaaring puno na ang storage ng device na ito. Magbakante ng espasyo, at panatilihing bukas ang Raynotes hanggang doon."
 }

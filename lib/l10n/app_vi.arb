@@ -566,5 +566,8 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Đã khóa",
   "showAllTags": "Hiển thị tất cả",
-  "showFewerTags": "Ẩn bớt"
+  "showFewerTags": "Ẩn bớt",
+  "notesFileDamaged": "Một số ghi chú có thể bị thiếu",
+  "notesFileDamagedMessage": "Tệp ghi chú trên thiết bị này đã bị hỏng. Bạn có thể khôi phục ghi chú bị thiếu từ bản sao lưu trong Cài đặt.",
+  "storageFullMessage": "Bộ nhớ của thiết bị này có thể đã đầy. Hãy giải phóng dung lượng và giữ Raynotes mở cho đến lúc đó."
 }

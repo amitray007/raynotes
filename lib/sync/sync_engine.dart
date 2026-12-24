@@ -137,11 +137,14 @@ class SyncEngine {
     }
     await _store.writeMetaEntries({_endpointKey: endpoint, _tokenKey: token});
     if (current.endpoint != endpoint) {
-      await _store.writeMeta(_cursorKey, '');
+      await pullEverything();
       await _store.markAllPending();
     }
     await syncNow();
   }
+
+  /// Makes the next sync read every record again.
+  Future<void> pullEverything() => _store.writeMeta(_cursorKey, '');
 
   Future<void> start() async {
     if (_disposed) return;
@@ -378,7 +381,7 @@ class SyncEngine {
   ) async {
     final first = await downloads.backend.pull('', rewind: true);
     for (final remote in first.records.where((record) => record.key == notePasswordSyncKey)) {
-      await _store.writeMeta(_cursorKey, '');
+      await pullEverything();
       if (!await _store.rejectPasswordRotation(submitted, remote)) return;
       await _pull(downloads, affected, readOnly: false, blocked: blocked);
       throw const SyncException(

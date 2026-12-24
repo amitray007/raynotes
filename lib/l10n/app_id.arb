@@ -566,5 +566,8 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Terkunci",
   "showAllTags": "Tampilkan Semua",
-  "showFewerTags": "Tampilkan Lebih Sedikit"
+  "showFewerTags": "Tampilkan Lebih Sedikit",
+  "notesFileDamaged": "Beberapa Catatan Mungkin Hilang",
+  "notesFileDamagedMessage": "File catatan di perangkat ini rusak. Anda dapat memulihkan catatan yang hilang dari cadangan di Pengaturan.",
+  "storageFullMessage": "Penyimpanan perangkat ini mungkin penuh. Kosongkan sebagian ruang, dan biarkan Raynotes tetap terbuka sampai saat itu."
 }

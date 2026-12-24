@@ -566,5 +566,8 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Verrouillée",
   "showAllTags": "Tout afficher",
-  "showFewerTags": "Afficher moins"
+  "showFewerTags": "Afficher moins",
+  "notesFileDamaged": "Des notes sont peut-être manquantes",
+  "notesFileDamagedMessage": "Le fichier de notes de cet appareil était endommagé. Vous pouvez restaurer les notes manquantes à partir d’une sauvegarde dans Réglages.",
+  "storageFullMessage": "L’espace de stockage de cet appareil est peut-être plein. Libérez de l’espace et gardez Raynotes ouvert d’ici là."
 }

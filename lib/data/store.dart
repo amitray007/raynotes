@@ -20,6 +20,7 @@ import 'folder_tree.dart';
 import 'models.dart';
 import 'note_content.dart';
 import 'preferences.dart' show defaultMathResultsKey, defaultNoteFontKey;
+import 'storage_health.dart';
 import 'sync_record.dart';
 
 /// Every device creates the default folder with this id, so sync never
@@ -107,8 +108,7 @@ class NotesStore {
     await store._scrubLegacyLockedRows();
     if (await store.readMeta<List>(_deviceDraftKey) != null) await store.deviceDraftKey();
     if (await store.readMeta<bool>(_draftKeyCompaction) == true) {
-      await db.compact();
-      await store.deleteMeta(_draftKeyCompaction);
+      if (await store._compact()) await store.deleteMeta(_draftKeyCompaction);
     }
     // The append-only file is native. Older web tabs share the IndexedDB schema.
     if (!kIsWeb) await store._migrateNoteText();
@@ -1097,8 +1097,7 @@ class NotesStore {
     });
     if (needsCompaction) {
       // Sembast can still hold an older row in its append-only database file.
-      await _db.compact();
-      await _meta.record(version).put(_db, 'done');
+      if (await _compact()) await _meta.record(version).put(_db, 'done');
     }
   }
 
@@ -1137,8 +1136,7 @@ class NotesStore {
         }
       });
     }
-    await _db.compact();
-    await checkpoint.put(_db, 'done');
+    if (await _compact()) await checkpoint.put(_db, 'done');
   }
 
   /// Stored records for encoding a backup outside the UI isolate.
@@ -1219,7 +1217,14 @@ class NotesStore {
     return deferred;
   });
 
-  Future<void> compactAfterBlobMigration() => _db.compact();
+  Future<bool> compactAfterBlobMigration() => _compact();
+
+  /// Removes old rows from the file. False means that there was no space for
+  /// it, and the caller tries again at the next start.
+  Future<bool> _compact() async {
+    await _db.compact();
+    return StorageHealth.of(_db)?.compacted ?? true;
+  }
 
   /// Take the root snapshot and sweep before another transaction changes any
   /// note or queue. The pending sync store contains keys and versions only.
