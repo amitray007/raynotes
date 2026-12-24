@@ -336,7 +336,7 @@ class World {
     final observer = await _addDevice('new device');
     await observer.syncNow();
     await _record();
-    _checkDeletions();
+    await _checkDeletions();
     await _checkContentKept();
     await _checkSameNotes();
     await _checkPasswords();
@@ -401,15 +401,17 @@ class World {
       (await device.store.allNotes()).where((note) => isLocalSyncCopy(note.id)).length +
       (await device.store.lockRecoveries()).length;
 
+  Future<Set<Object?>> _recoveredMacs() async => {
+    for (final device in devices)
+      for (final recovery in await device.store.lockRecoveries()) recovery.note.lock!['mac'],
+  };
+
   /// The newest version of a note wins, unless a note lock rejected it: a lock refuses a clear edit
   /// or a delete by a device that has not seen it, and a losing password leaves a recovery. A lock
   /// never refuses a change that was made from the version it protects, unless another device used
   /// locks at the same time and its password won.
   Future<void> _checkNewestWon() async {
-    final recovered = {
-      for (final device in devices)
-        for (final recovery in await device.store.lockRecoveries()) recovery.note.lock!['mac'],
-    };
+    final recovered = await _recoveredMacs();
     for (final MapEntry(key: id, value: versions) in _versions.entries) {
       final newest = _newest(versions);
       final current = _held['A']![id];
@@ -432,13 +434,14 @@ class World {
 
   /// Only a user, or the 30-day cleanup of Recently Deleted, deletes a note, and it stays deleted
   /// until a user changes it later on a device that has not seen the delete.
-  void _checkDeletions() {
+  Future<void> _checkDeletions() async {
+    final recovered = await _recoveredMacs();
     for (final MapEntry(key: id, value: versions) in _versions.entries) {
       final current = _held['A']![id];
       if (current == null) continue;
       final deleted = versions.where((v) => v.note.purged && v.byUser).firstOrNull;
       if (current.note.purged) {
-        if (deleted == null) _checkExpiry(id, current, versions);
+        if (deleted == null) _checkExpiry(id, current, versions, recovered);
         continue;
       }
       if (deleted == null) continue;
@@ -456,19 +459,23 @@ class World {
     }
   }
 
-  /// The cleanup must not delete a note that a user has edited since it went to Recently Deleted.
-  void _checkExpiry(String id, _Version current, List<_Version> versions) {
+  /// The cleanup must not delete a note that a user has edited since it went to Recently Deleted,
+  /// unless the edit is in a recovery because a password change lost.
+  void _checkExpiry(String id, _Version current, List<_Version> versions, Set<Object?> recovered) {
     final trashed = versions.where((v) => v.note.inTrash).toList();
     if (trashed.isEmpty) throw RuleBroken('deleted-only-on-request', '$id became $current');
     final expired = _newest(trashed).note.deletedAt!;
-    final edit = versions.where((v) => v.note.visible && v.note.editedAt > expired).firstOrNull;
-    if (edit != null) throw RuleBroken('edited-note-survives-expiry', '$id lost $edit');
+    final edits = versions.where((v) => v.note.visible && v.note.editedAt > expired);
+    if (edits.isEmpty) return;
+    final edit = _newest(edits);
+    if (recovered.contains(edit.note.lock?['mac'])) return;
+    throw RuleBroken('edited-note-survives-expiry', '$id lost $edit');
   }
 
   static final _content = RegExp(r'edit\d+\.|photo \d');
 
   /// Text and photos that a user added are in the note, in a copy, or in a recovery, unless a user
-  /// made a newer version without them.
+  /// made a version without them at the same time or later.
   Future<void> _checkContentKept() async {
     final kept = <String>{};
     Future<Iterable<String>> read(SimulatedDevice device, Note note) async =>
@@ -494,7 +501,7 @@ class World {
         ];
         final last = _newest(holders).note.updatedAt;
         final replaced = versions.any(
-          (v) => v.byUser && !holders.contains(v) && v.note.updatedAt > last,
+          (v) => v.byUser && !holders.contains(v) && v.note.updatedAt >= last,
         );
         if (!replaced) throw RuleBroken('typed-content-kept', '$item of $id is gone');
       }

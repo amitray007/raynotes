@@ -124,6 +124,12 @@ class NotesStore {
   final _lockRecoveries = stringMapStoreFactory.store('lockRecoveries');
   final _syncedNoteMacs = StoreRef<String, String>('syncedNoteMacs');
   final _unlockBases = StoreRef<String, String>('syncUnlockBases');
+
+  /// Lock changes sent to the server whose reply has not arrived. See [recordLockUploads].
+  final _lockUploads = StoreRef<String, List<Object?>>('syncLockUploads');
+
+  /// The newest version at which a server held each note locked, as far as this device knows.
+  final _serverLockVersions = StoreRef<String, int>('syncServerLockVersions');
   final _meta = StoreRef<String, Object?>('meta');
   final _uuid = const Uuid();
   final _blobJobs = BlobJobQueue();
@@ -839,14 +845,9 @@ class NotesStore {
     );
     final now = _now();
     for (final note in notes) {
-      final base = await _syncedNoteMacs.record(note.id).get(txn) ?? note.lock?['mac'] as String?;
       await _putNote(
         note.copyWith(
-          lock: () => {
-            ...envelopes[note.id]!,
-            lockRevisionKey: passwordRevision(state)!,
-            _rotationBaseKey: ?base,
-          },
+          lock: () => {...envelopes[note.id]!, lockRevisionKey: passwordRevision(state)!},
           updatedAt: _nextVersion(now, note.updatedAt),
         ),
         txn,
@@ -966,24 +967,35 @@ class NotesStore {
     return _purgeTrash(txn, Filter.lessThanOrEquals('deletedAt', cutoff), keepEditsAfter: cutoff);
   });
 
+  /// An expiry must lose to any edit that this device has not seen yet, so it takes the
+  /// lowest version that still replaces the deleted item.
+  int _purgeVersion(int current, {required bool expired}) =>
+      expired ? current + 1 : _nextVersion(_now(), current);
+
   Future<void> _purgeTrash(DatabaseClient txn, Filter match, {int? keepEditsAfter}) async {
     final filter = Filter.and([Filter.notNull('deletedAt'), match]);
-    final removed = await _purgeFolders(txn, filter);
-    final now = _now();
+    final expired = keepEditsAfter != null;
+    final removed = await _purgeFolders(txn, filter, expired: expired);
     final notes = await _notes.find(
       txn,
       finder: Finder(filter: Filter.and([filter, Filter.notEquals('purged', true)])),
     );
     await _forTrashRows(notes, (row) async {
       final note = Note.fromStoredJson(row.value);
-      if (keepEditsAfter != null && note.editedAt > keepEditsAfter) return;
-      await _putNote(_purgedNote(note).copyWith(updatedAt: _nextVersion(now, note.updatedAt)), txn);
+      if (expired && note.editedAt > keepEditsAfter) return;
+      await _putNote(
+        _purgedNote(note).copyWith(updatedAt: _purgeVersion(note.updatedAt, expired: expired)),
+        txn,
+      );
     });
     await _separateTrashNotes(txn, removed);
   }
 
-  Future<List<String>> _purgeFolders(DatabaseClient txn, Filter filter) async {
-    final now = _now();
+  Future<List<String>> _purgeFolders(
+    DatabaseClient txn,
+    Filter filter, {
+    bool expired = false,
+  }) async {
     final removed = <String>[];
     final folders = await _folders.find(
       txn,
@@ -997,7 +1009,7 @@ class NotesStore {
           removed: true,
           deletedAt: () => null,
           trashRootId: () => null,
-          updatedAt: _nextVersion(now, folder.updatedAt),
+          updatedAt: _purgeVersion(folder.updatedAt, expired: expired),
         ),
         txn,
       );
@@ -1441,11 +1453,14 @@ class NotesStore {
 
   Future<void> writeMeta(String key, Object? value) => _meta.record(key).put(_db, value);
 
-  Future<void> writeMetaEntries(Map<String, Object?> values) => _db.transaction((txn) async {
+  Future<void> writeMetaEntries(Map<String, Object?> values) =>
+      _db.transaction((txn) => _putMetaEntries(txn, values));
+
+  Future<void> _putMetaEntries(DatabaseClient txn, Map<String, Object?> values) async {
     for (final entry in values.entries) {
       await _meta.record(entry.key).put(txn, entry.value);
     }
-  });
+  }
 
   Future<bool> replaceMetaIfCurrent(String key, Object? previous, Object? next) =>
       _db.transaction((txn) async {
@@ -1625,6 +1640,7 @@ class NotesStore {
     final records = <SyncRecord>[];
     // A new check carries the encrypted history needed before any envelopes arrive.
     final pending = await _pending.find(txn, finder: Finder(sortOrders: [SortOrder(Field.key)]));
+    String? newRevision;
     for (final entry in pending) {
       final key = SyncKey.parse(entry.key);
       final json = switch (key.kind) {
@@ -1634,11 +1650,26 @@ class NotesStore {
           (await _meta.record(notePasswordCheckKey).get(txn) as Map?)?.cast<String, Object?>(),
       };
       if (json != null) {
+        if (key.kind == SyncKind.lock && json[_previousRevisionsKey] != null) {
+          newRevision = (json['check'] as Map)['salt'] as String;
+        }
+        var data = key.kind == SyncKind.note
+            ? _safeNoteSyncData(Note.expandStoredJson(json))
+            : json;
+        if (newRevision != null && (data['lock'] as Map?)?[lockRevisionKey] == newRevision) {
+          // Name the envelope that the new password replaces, if the server has one.
+          final base = await _syncedNoteMacs.record(key.id).get(txn);
+          final lock = _withoutRotationBase(data)['lock'] as Map;
+          data = {
+            ...data,
+            'lock': {...lock.cast<String, Object?>(), _rotationBaseKey: ?base},
+          };
+        }
         records.add(
           SyncRecord(
             key: key,
             updatedAt: json['updatedAt'] as int,
-            data: key.kind == SyncKind.note ? _safeNoteSyncData(Note.expandStoredJson(json)) : json,
+            data: data,
             unlockBase: key.kind == SyncKind.note && json['lock'] == null
                 ? await _unlockBases.record(key.id).get(txn)
                 : null,
@@ -1649,18 +1680,24 @@ class NotesStore {
     return records;
   });
 
-  /// Marks every record pending, for a first sync with a new server.
-  Future<void> markAllPending() async {
+  /// Marks every record pending, for a first sync with a new server. [settings] name that
+  /// server and land in the same commit, so the app cannot close between the two.
+  Future<void> markAllPending({Map<String, Object?> settings = const {}}) async {
     await _db.transaction((txn) async {
+      await _putMetaEntries(txn, settings);
       final check = await _passwordState(txn);
       if (check.updatedAt case final int version) {
         await _pending.record(notePasswordSyncKey.toString()).put(txn, version);
       }
       for (final r in await _notes.find(txn)) {
         if (isLocalSyncCopy(r.key)) continue;
-        await _pending
-            .record(SyncKey(SyncKind.note, r.key).toString())
-            .put(txn, r.value['updatedAt'] as int);
+        final version = r.value['updatedAt'] as int;
+        final pending = _pending.record(SyncKey(SyncKind.note, r.key).toString());
+        // An earlier app version synced this lock without a record of its version.
+        if (r.value['lock'] case final Map lock when !await pending.exists(txn)) {
+          await _rememberServerLock(txn, r.key, lock, version);
+        }
+        await pending.put(txn, version);
       }
       for (final r in await _folders.find(txn)) {
         await _pending
@@ -1668,6 +1705,36 @@ class NotesStore {
             .put(txn, r.value['updatedAt'] as int);
       }
     });
+  }
+
+  /// Remembers the lock changes in [records] before they are sent. If the reply is lost, the
+  /// server can hold one of them, and the device must recognize it as its own change.
+  Future<void> recordLockUploads(Iterable<SyncRecord> records) async {
+    final changes = records.where((record) => _lockChange(record) != null).toList();
+    if (changes.isEmpty) return;
+    await _db.transaction((txn) async {
+      for (final record in changes) {
+        final uploads = _lockUploads.record(record.key.toString());
+        final change = _lockChange(record);
+        final sent = await uploads.get(txn) ?? const [];
+        if (!sent.contains(change)) await uploads.put(txn, [...sent, change]);
+      }
+    });
+  }
+
+  Future<bool> hasUnconfirmedLockUploads() async => await _lockUploads.count(_db) > 0;
+
+  Future<bool> hasSyncedLocks() async => await _serverLockVersions.count(_db) > 0;
+
+  /// What identifies a lock change: the new password, the new envelope, or the unlock's time.
+  Object? _lockChange(SyncRecord record) =>
+      (record.data['check'] as Map?)?['salt'] ??
+      (record.data['lock'] as Map?)?['mac'] ??
+      (record.unlockBase == null ? null : record.updatedAt);
+
+  Future<void> _clearPending(DatabaseClient txn, SyncKey key) async {
+    await _pending.record(key.toString()).delete(txn);
+    await _lockUploads.record(key.toString()).delete(txn);
   }
 
   /// Clears a pending change unless the record changed again after [updatedAt].
@@ -1688,7 +1755,10 @@ class NotesStore {
   /// Acknowledges one or more uploads without marking a later local edit synced.
   Future<void> markSyncedBatch(List<SyncAcknowledgment> accepted) => _db.transaction((txn) async {
     for (final (:key, :updatedAt, :acceptedRevision, :acceptedLock) in accepted) {
-      if (key.kind == SyncKind.note) await _rememberSyncedMac(txn, key.id, acceptedLock);
+      if (key.kind == SyncKind.note) {
+        await _rememberServerLock(txn, key.id, acceptedLock, updatedAt);
+      }
+      await _lockUploads.record(key.toString()).delete(txn);
       final pending = _pending.record(key.toString());
       final pendingAt = await pending.get(txn);
       if (pendingAt == null) continue;
@@ -1697,6 +1767,9 @@ class NotesStore {
       if (currentAt <= updatedAt) {
         await pending.delete(txn);
         if (key.kind == SyncKind.note) await _unlockBases.record(key.id).delete(txn);
+      } else if (acceptedLock?['mac'] case final String mac when note?['lock'] == null) {
+        // The user removed the lock while this envelope was on its way.
+        await _unlockBases.record(key.id).put(txn, mac);
       } else if (acceptedRevision != null && key == notePasswordSyncKey) {
         final local = (await _meta.record(notePasswordCheckKey).get(txn) as Map)
             .cast<String, Object?>();
@@ -1738,8 +1811,7 @@ class NotesStore {
         affected.include(record);
         final store = record.key.kind == SyncKind.note ? _notes : _folders;
         final local = await store.record(record.key.id).get(txn);
-        final pending = _pending.record(record.key.toString());
-        final isPending = await pending.exists(txn);
+        final isPending = await _pending.record(record.key.toString()).exists(txn);
         // A remote lock still takes effect while the local edit waits for a blob.
         if (isPending &&
             (preservePending ||
@@ -1750,6 +1822,27 @@ class NotesStore {
         final incomingLock = record.data['lock'] as Map?;
         final localLock = local?['lock'] as Map?;
         final localRevision = localLock?[lockRevisionKey];
+        final uploads = _lockUploads.record(record.key.toString());
+        final seenLockAt = await _serverLockVersions.record(record.key.id).get(txn);
+        // Either only the reply to this device's own upload was lost, or a server that the device
+        // has just moved to is behind. The local change continues from this version.
+        final alreadyKnown =
+            isPending &&
+            ((await uploads.get(txn) ?? const []).contains(
+                  incomingLock?['mac'] ?? record.updatedAt,
+                ) ||
+                (seenLockAt != null && record.updatedAt <= seenLockAt));
+        if (alreadyKnown) {
+          await _rememberServerLock(txn, record.key.id, incomingLock, record.updatedAt);
+          if (incomingLock?['mac'] case final String mac when localLock == null) {
+            await _unlockBases.record(record.key.id).put(txn, mac);
+          }
+          await uploads.delete(txn);
+          if (localAt != null && localAt >= record.updatedAt) {
+            await _keepUnseenEdit(txn, local!, record);
+            continue;
+          }
+        }
         final supersedesLock =
             revision != null &&
             incomingLock?[lockRevisionKey] == revision &&
@@ -1761,7 +1854,8 @@ class NotesStore {
             localLock == null &&
             (rejectedPlaintext.contains(record.key) ||
                 (isPending &&
-                    await _unlockBases.record(record.key.id).get(txn) != incomingLock['mac']));
+                    (localAt! < record.updatedAt ||
+                        await _unlockBases.record(record.key.id).get(txn) != incomingLock['mac'])));
         if (!lockConflict && !supersedesLock && localAt != null && localAt >= record.updatedAt) {
           continue;
         }
@@ -1773,19 +1867,36 @@ class NotesStore {
           await _quarantine(txn, local!);
         }
         if (record.key.kind == SyncKind.note) {
-          await _rememberSyncedMac(txn, record.key.id, incomingLock);
+          await _rememberServerLock(txn, record.key.id, incomingLock, record.updatedAt);
           await _unlockBases.record(record.key.id).delete(txn);
         }
         final data = record.key.kind == SyncKind.note
-            ? Note.compactJsonForStorage(_safeNoteSyncData(record.data))
+            ? Note.compactJsonForStorage(_withoutRotationBase(_safeNoteSyncData(record.data)))
             : record.data;
         await store.record(record.key.id).put(txn, data);
-        await pending.delete(txn);
+        await _clearPending(txn, record.key);
         applied++;
       }
       if (reconcileAfterPull == null) await _reconcileFolders(affected, txn);
     });
     return applied;
+  }
+
+  /// A new password raises a note's version but not its edit time. So text that this device has
+  /// not seen, on a server it has just moved to, can be newer than the text that replaces it.
+  Future<void> _keepUnseenEdit(
+    DatabaseClient txn,
+    Map<String, Object?> local,
+    SyncRecord record,
+  ) async {
+    if (local['purged'] == true || record.data['purged'] == true) return;
+    final remote = Note.fromJson(record.data);
+    if (remote.editedAt <= Note.fromStoredJson(local).editedAt) return;
+    if (remote.locked) {
+      await _writeLockRecovery(txn, remote);
+    } else {
+      await _putNote(await _newCopy(txn, remote, localOnly: true), txn);
+    }
   }
 
   Future<void> _quarantineRejectedLock(DatabaseClient txn, SyncRecord record) async {
@@ -1802,7 +1913,7 @@ class NotesStore {
     }
     if (local!['updatedAt'] != record.updatedAt) await _quarantine(txn, local);
     await row.delete(txn);
-    await _pending.record(record.key.toString()).delete(txn);
+    await _clearPending(txn, record.key);
   }
 
   /// Keeps rejected local envelopes as recoveries before restoring the server check.
@@ -1816,11 +1927,11 @@ class NotesStore {
     }
     for (final note in await _lockedNotes(txn)) {
       if (note.lock?[lockRevisionKey] != revision) continue;
-      final pending = _pending.record(SyncKey(SyncKind.note, note.id).toString());
-      if (!await pending.exists(txn)) continue;
+      final key = SyncKey(SyncKind.note, note.id);
+      if (!await _pending.record(key.toString()).exists(txn)) continue;
       await _writeLockRecovery(txn, note);
       await _notes.record(note.id).delete(txn);
-      await pending.delete(txn);
+      await _clearPending(txn, key);
     }
     return _applyPasswordCheck(txn, remote, true);
   });
@@ -1832,9 +1943,19 @@ class NotesStore {
     final localSalt = (local?['check'] as Map?)?['salt'];
     if (localSalt == salt) return false;
     final pending = await _pending.record(notePasswordSyncKey.toString()).exists(txn);
-    if (pending && !rejected && local?['previousRevision'] == salt) return false;
+    if (pending && !rejected) {
+      if (local?['previousRevision'] == salt) return false;
+      if ((local?[_previousRevisionsKey] as List?)?.contains(salt) ?? false) {
+        // The server holds an earlier password of this device, whose reply was lost.
+        await _meta.record(notePasswordCheckKey).put(txn, {
+          ...local!.cast<String, Object?>(),
+          'previousRevision': salt,
+        });
+        return false;
+      }
+    }
     await _meta.record(notePasswordCheckKey).put(txn, record.data);
-    await _pending.record(notePasswordSyncKey.toString()).delete(txn);
+    await _clearPending(txn, notePasswordSyncKey);
     return true;
   }
 
@@ -1974,10 +2095,23 @@ class NotesStore {
     return (note.purged ? _purgedNote(note) : _sealedNote(note, note.lock!, note.title)).toJson();
   }
 
-  Future<void> _rememberSyncedMac(DatabaseClient txn, String id, Map? lock) async {
+  /// The base only matters to the server that receives the envelope.
+  Map<String, Object?> _withoutRotationBase(Map<String, Object?> json) {
+    final lock = json['lock'] as Map?;
+    if (lock == null || !lock.containsKey(_rotationBaseKey)) return json;
+    return {
+      ...json,
+      'lock': {...lock.cast<String, Object?>()}..remove(_rotationBaseKey),
+    };
+  }
+
+  /// Records the lock, or its absence, in the version of a note that the server holds.
+  Future<void> _rememberServerLock(DatabaseClient txn, String id, Map? lock, int version) async {
     final record = _syncedNoteMacs.record(id);
     if (lock?['mac'] case final String mac) {
       await record.put(txn, mac);
+      final seen = _serverLockVersions.record(id);
+      await seen.put(txn, max(version, await seen.get(txn) ?? 0));
     } else {
       await record.delete(txn);
     }
@@ -2005,7 +2139,8 @@ class NotesStore {
     // Capture the base of an envelope first synced by an older app.
     if (note.locked && !queued) {
       final previous = await record.get(db);
-      await _rememberSyncedMac(db, note.id, previous?['lock'] as Map?);
+      final lock = previous?['lock'] as Map?;
+      await _rememberServerLock(db, note.id, lock, previous?['updatedAt'] as int? ?? 0);
     }
     await record.put(db, note.toStoredJson());
     // The current note row carries each new revision while the queue entry stays valid.

@@ -130,7 +130,11 @@ class SimulatedDevice {
     for (final name in ['syncedNoteMacs', 'syncUnlockBases']) {
       StoreRef<String, String>(name).addOnChangesListener(db, (txn, _) => onCommit(txn));
     }
-    StoreRef<String, int>('pending').addOnChangesListener(db, (txn, _) => onCommit(txn));
+    StoreRef<String, List<Object?>>('syncLockUploads')
+        .addOnChangesListener(db, (txn, _) => onCommit(txn));
+    for (final name in ['pending', 'syncServerLockVersions']) {
+      StoreRef<String, int>(name).addOnChangesListener(db, (txn, _) => onCommit(txn));
+    }
     StoreRef<String, Object?>('meta').addOnChangesListener(db, (txn, _) => onCommit(txn));
   }
 }
