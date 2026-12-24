@@ -15,6 +15,7 @@ import '../../data/models.dart';
 import '../../data/note_content.dart';
 import '../../data/preferences.dart';
 import '../../theme/tokens.dart';
+import '../../typo/typo_loader.dart';
 import '../../data/note_lock.dart';
 import '../../data/store.dart' show LockRecovery, sameEditBase;
 import '../folder_editor.dart' show showFolderPage;
@@ -40,6 +41,7 @@ import 'note_options.dart';
 import 'links.dart';
 import 'table_tools.dart';
 import 'editor_surface.dart';
+import 'typo_fixes.dart';
 
 const _saveDelay = Duration(milliseconds: 400);
 
@@ -89,6 +91,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   AttachmentCapture _capture = nativeAttachmentCapture;
   StreamSubscription<AttachmentCapture>? _captureChanges;
   final _math = ValueNotifier<MathSuggestion?>(null);
+  TypoFixes? _typos;
+  StreamSubscription<bool>? _autoCorrectionChanges;
+  bool _autoCorrection = false;
   bool _initialized = false;
   ModalRoute<dynamic>? _entrance;
   Completer<void>? _entranceReady;
@@ -165,6 +170,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   int _fontStep = defaultFontStep;
 
   void _load() {
+    if (typoFixesSupported) {
+      _autoCorrectionChanges = _scope.store.watchAutoCorrection().listen((enabled) {
+        _autoCorrection = enabled;
+        _typos?.enabled = enabled;
+      });
+    }
     _autoSaveChanges = _scope.store.watchAutoSave().listen((enabled) {
       _autoSave = enabled;
       if (!enabled) _saveTimer?.cancel();
@@ -369,8 +380,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   /// [document] is the decrypted text of a locked note.
   void _attach(Note note, {Map<String, Object?>? document}) {
     _detach();
+    final content = Document.fromJson(Map<String, dynamic>.from(document ?? note.document));
+    repairTables(content.root);
     final editor = EditorState(
-      document: Document.fromJson(Map<String, dynamic>.from(document ?? note.document)),
+      document: content,
       minHistoryItemDuration: const Duration(milliseconds: 500),
       encodeImageBytes: _writeEditorBinary,
       acceptImageSize: (size) {
@@ -380,6 +393,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
       },
     );
     _folds = CollapsibleBlocks(editor);
+    if (typoFixesSupported) {
+      _typos = TypoFixes(editor, load: loadTypoChecker)..enabled = _autoCorrection;
+    }
     _editorScroll = EditorScrollController(editorState: editor, cacheExtent: 0);
     if (!note.locked) _editorTextCache = EditorNoteTextCache();
     _changes = editor.transactionStream.listen((event) {
@@ -409,6 +425,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
   void _detach() {
     _releaseFind();
     _changes?.cancel();
+    _typos?.dispose();
+    _typos = null;
     _folds?.dispose();
     _folds = null;
     _editorScroll?.dispose();
@@ -720,6 +738,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
     _stored?.cancel();
     _checkedSortChanges?.cancel();
     _autoSaveChanges?.cancel();
+    _autoCorrectionChanges?.cancel();
     _fontChanges?.cancel();
     _captureChanges?.cancel();
     _detach();
@@ -800,6 +819,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> with WidgetsBinding
                             colors,
                             links: notesLinkDecorator(),
                             find: find,
+                            typos: _typos,
                             scale: scale,
                             direction: Directionality.of(context),
                             font: note.font,

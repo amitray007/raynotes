@@ -387,6 +387,9 @@
   "onLabel": "Attivo",
   "off": "Disattivo",
   "saveNotesAsYouType": "Salva le note durante la digitazione.",
+  "autoCorrection": "Correzione automatica",
+  "autoCorrectionMessage": "Corregge una parola reale scritta al posto di un’altra, come “form” per “from”. Solo inglese. Funziona senza inviare il testo altrove.",
+  "wordCorrected": "{word}, corretto da {original}. Tocca per ripristinare.",
   "storage": "Spazio",
   "language": "Lingua",
   "emptyRecentlyDeletedPrompt": "Vuoto Eliminato di recente?",
@@ -563,5 +566,11 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Bloccata",
   "showAllTags": "Mostra tutto",
-  "showFewerTags": "Mostra meno"
+  "showFewerTags": "Mostra meno",
+  "notesFileDamaged": "Alcune note potrebbero mancare",
+  "notesFileDamagedMessage": "Il file delle note su questo dispositivo era danneggiato. Puoi ripristinare le note mancanti da un backup in Impostazioni.",
+  "storageFullMessage": "Lo spazio di archiviazione di questo dispositivo potrebbe essere esaurito. Libera spazio e tieni aperto Raynotes fino ad allora.",
+  "backupSkippedMedia": "Foto e file esclusi dal backup perché non presenti su questo dispositivo: {count}.",
+  "lockedNotesNeedPassword": "Le note bloccate richiedono la password con cui sono state bloccate. Puoi ripristinare le altre note senza.",
+  "skipLockedNotes": "Salta le note bloccate"
 }

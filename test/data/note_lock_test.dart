@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/blobs/binary_resolver.dart';
 import 'package:raynotes/data/blobs/document_binaries.dart';
@@ -207,6 +208,29 @@ void main() {
       await active.open(restored.lock!, (await active.keyFor(restored.lock!))!),
       original.document,
     );
+  });
+
+  test('notes lock after the time in the background, also when the timer slept', () {
+    final binding = TestWidgetsFlutterBinding.instance;
+    void go(List<AppLifecycleState> states) =>
+        states.forEach(binding.handleAppLifecycleStateChanged);
+    addTearDown(binding.resetInternalState);
+    var clock = DateTime(2026, 12, 24, 12);
+    final locker = NoteLocker(iterations: 1, now: () => clock);
+    addTearDown(locker.dispose);
+    go([AppLifecycleState.resumed]);
+
+    for (final (away, unlocked) in [
+      (const Duration(seconds: 59), true),
+      (const Duration(minutes: 1), false),
+      (const Duration(hours: -1), false),
+    ]) {
+      locker.setPassword('notes');
+      go([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+      clock = clock.add(away);
+      go([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      expect(locker.isUnlocked, unlocked, reason: '$away');
+    }
   });
 
   test('changing the password re-seals every locked note', () async {

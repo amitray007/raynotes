@@ -387,6 +387,9 @@
   "onLabel": "Ein",
   "off": "Aus",
   "saveNotesAsYouType": "Speichern Sie Notizen während der Eingabe.",
+  "autoCorrection": "Autokorrektur",
+  "autoCorrectionMessage": "Korrigiert echte Wörter an der falschen Stelle, etwa „form“ statt „from“. Nur Englisch. Ihr Text wird dafür nirgendwohin gesendet.",
+  "wordCorrected": "{word}, korrigiert aus {original}. Zum Zurücksetzen tippen.",
   "storage": "Speicher",
   "language": "Sprache",
   "emptyRecentlyDeletedPrompt": "Leer Zuletzt gelöscht?",
@@ -563,5 +566,11 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Gesperrt",
   "showAllTags": "Alle anzeigen",
-  "showFewerTags": "Weniger anzeigen"
+  "showFewerTags": "Weniger anzeigen",
+  "notesFileDamaged": "Einige Notizen fehlen möglicherweise",
+  "notesFileDamagedMessage": "Die Notizdatei auf diesem Gerät war beschädigt. Fehlende Notizen kannst du in den Einstellungen aus einem Backup wiederherstellen.",
+  "storageFullMessage": "Der Speicher dieses Geräts ist möglicherweise voll. Gib Speicherplatz frei und lass Raynotes bis dahin geöffnet.",
+  "backupSkippedMedia": "Übersprungene Fotos und Dateien, die nicht auf diesem Gerät sind: {count}.",
+  "lockedNotesNeedPassword": "Gesperrte Notizen brauchen das Passwort, mit dem sie gesperrt wurden. Die anderen Notizen kannst du ohne Passwort wiederherstellen.",
+  "skipLockedNotes": "Gesperrte Notizen überspringen"
 }

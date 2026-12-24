@@ -19,6 +19,7 @@ import 'data/demo_seed.dart';
 import 'data/local_backups.dart' deferred as backups;
 import 'data/note_lock.dart';
 import 'data/preferences.dart';
+import 'data/storage_health.dart';
 import 'data/store.dart';
 import 'platform/attachment_open.dart';
 import 'platform/attachment_web_stub.dart'
@@ -26,6 +27,7 @@ import 'platform/attachment_web_stub.dart'
 import 'l10n/strings.dart';
 import 'sync/sync_engine.dart';
 import 'ui/onboarding/welcome.dart' deferred as onboarding;
+import 'ui/storage_notices.dart';
 
 /// Set once sync starts; blobs missing on this device are fetched through it.
 SyncEngine? _sync;
@@ -47,8 +49,9 @@ Future<void> main() async {
   }
   await _initialize();
   if (frameLogEnabled) startFrameLog();
-  final store = await NotesStore.open(await openNotesDatabase(), binaries: binaries);
-  await _launch(store, blobs);
+  final health = StorageHealth();
+  final store = await NotesStore.open(await openNotesDatabase(health), binaries: binaries);
+  await _launch(store, blobs, health: health);
 }
 
 Future<void> _initialize() async {
@@ -60,7 +63,7 @@ Future<void> _initialize() async {
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 }
 
-Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
+Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs, {StorageHealth? health}) async {
   final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final (initial, language) = await (
     store.startupPreferences(readAppLock: true),
@@ -79,6 +82,8 @@ Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
   FlutterCryptography.enable();
   final sync = SyncEngine(store, blobs: blobs.future);
   _sync = sync;
+  // Rows that the damage took are still on the server.
+  if (health != null && health.damaged) await sync.pullEverything();
   runApp(
     RaynotesApp(
       store: store,
@@ -111,6 +116,11 @@ Future<void> _launch(NotesStore store, Completer<BlobStore?> blobs) async {
           _whenIdle('warm shaders', () => LiquidGlassWidgets.initialize(warmUpDrawWhenIdle: true)),
         if (android) _whenIdle('clean attachment cache', attachmentOpens.clearStale),
         if (!benchEnabled && !demoMode) _whenIdle('open Welcome', () => _showWelcome(store, sync)),
+        if (health != null)
+          _whenIdle(
+            'watch the notes file',
+            () async => StorageNotices(health, () => raynotesNavigator),
+          ),
         if (!benchEnabled && !demoMode && android)
           _whenIdle('start local backups', () => _startLocalBackups(store)),
         if (!benchEnabled && blobWritesEnabled)

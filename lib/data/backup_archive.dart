@@ -9,6 +9,7 @@ Future<int> restoreBackupStream(
   Stream<List<int>> source, {
   Directory? temporaryDirectory,
   bool asNew = false,
+  bool skipLocked = false,
   NoteLocker? locker,
   Future<bool> Function()? requestCurrentPassword,
   Future<String?> Function(Note note)? requestBackupPassword,
@@ -44,6 +45,7 @@ Future<int> restoreBackupStream(
         },
         isBlob: (value) => value is _StagedBlob,
         asNew: asNew,
+        skipLocked: skipLocked,
         locker: locker,
         requestCurrentPassword: requestCurrentPassword,
         requestBackupPassword: requestBackupPassword,

@@ -387,6 +387,9 @@
   "onLabel": "Açık",
   "off": "Kapalı",
   "saveNotesAsYouType": "Yazarken notları kaydedin.",
+  "autoCorrection": "Otomatik Düzeltme",
+  "autoCorrectionMessage": "“from” yerine “form” gibi, başka bir sözcüğün yerine yazılan sözcüğü düzeltir. Yalnızca İngilizce. Metninizi hiçbir yere göndermeden çalışır.",
+  "wordCorrected": "{word}, {original} sözcüğünden düzeltildi. Geri almak için dokunun.",
   "storage": "Saklama Alanı",
   "language": "Dil",
   "emptyRecentlyDeletedPrompt": "Boş Yakın Zamanda Silindi mi?",
@@ -563,5 +566,11 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Kilitli",
   "showAllTags": "Tümünü Göster",
-  "showFewerTags": "Daha Az Göster"
+  "showFewerTags": "Daha Az Göster",
+  "notesFileDamaged": "Bazı Notlar Eksik Olabilir",
+  "notesFileDamagedMessage": "Bu cihazdaki not dosyası hasarlıydı. Eksik notları Ayarlar’daki bir yedekten geri yükleyebilirsiniz.",
+  "storageFullMessage": "Bu cihazın depolama alanı dolmuş olabilir. Yer açın ve o zamana kadar Raynotes’u açık tutun.",
+  "backupSkippedMedia": "Bu cihazda olmadığı için yedeklemede atlanan fotoğraf ve dosya sayısı: {count}.",
+  "lockedNotesNeedPassword": "Kilitli notlar için kilitlendikleri şifre gerekir. Diğer notları şifre olmadan geri yükleyebilirsiniz.",
+  "skipLockedNotes": "Kilitli Notları Atla"
 }

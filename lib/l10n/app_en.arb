@@ -1578,6 +1578,22 @@
   "@saveNotesAsYouType": {
     "description": "Message in settings screen."
   },
+  "autoCorrection": "Auto-Correction",
+  "@autoCorrection": {
+    "description": "Label in settings screen."
+  },
+  "autoCorrectionMessage": "Fixes a real word typed in place of another, such as “form” for “from”. English only. Works without sending your text anywhere.",
+  "@autoCorrectionMessage": {
+    "description": "Message in settings screen."
+  },
+  "wordCorrected": "{word}, corrected from {original}. Tap to change back.",
+  "@wordCorrected": {
+    "description": "Read by screen readers on an underlined word in typo fixes.",
+    "placeholders": {
+      "word": {"type": "String"},
+      "original": {"type": "String"}
+    }
+  },
   "storage": "Storage",
   "@storage": {
     "description": "Label in settings screen."
@@ -2377,5 +2393,35 @@
   "showFewerTags": "Show Less",
   "@showFewerTags": {
     "description": "Chip at the end of the expanded tag list that hides the tags again."
+  },
+  "notesFileDamaged": "Some Notes May Be Missing",
+  "@notesFileDamaged": {
+    "description": "Title of the notice about a damaged notes file."
+  },
+  "notesFileDamagedMessage": "The notes file on this device was damaged. You can restore missing notes from a backup in Settings.",
+  "@notesFileDamagedMessage": {
+    "description": "Message of the notice about a damaged notes file."
+  },
+  "storageFullMessage": "This device may be out of storage. Free some space, and keep Raynotes open until then.",
+  "@storageFullMessage": {
+    "description": "Message of the notice that changes do not reach the disk."
+  },
+  "backupSkippedMedia": "{count, plural, one{Backup skipped one photo or file that isn’t on this device.} other{Backup skipped {count} photos or files that aren’t on this device.}}",
+  "@backupSkippedMedia": {
+    "description": "Notice about photos and files that a backup does not hold.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "lockedNotesNeedPassword": "Locked notes need the password they were locked with. You can restore the other notes without it.",
+  "@lockedNotesNeedPassword": {
+    "description": "Message of the restore dialog after a wrong or missing password."
+  },
+  "skipLockedNotes": "Skip Locked Notes",
+  "@skipLockedNotes": {
+    "description": "Restore dialog action that restores the notes that are not locked."
   }
 }

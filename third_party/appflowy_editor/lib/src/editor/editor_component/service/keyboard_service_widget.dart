@@ -124,6 +124,17 @@ class KeyboardServiceWidgetState extends State<KeyboardServiceWidget>
   @override
   void clearComposing() => textInputService.clearComposingTextRange();
 
+  @override
+  bool get hasFocus => focusNode.hasFocus;
+
+  @override
+  bool get hasPendingInput {
+    final range = textInputService.composingTextRange;
+
+    return textInputService.isApplying ||
+        (range != null && range.isValid && !range.isCollapsed);
+  }
+
   // Used in mobile only
   @override
   void closeKeyboard() {
@@ -255,6 +266,12 @@ class KeyboardServiceWidgetState extends State<KeyboardServiceWidget>
   }
 
   void _attachTextInputService(Selection selection) {
+    if (!editorState.editable) {
+      textInputService.close();
+      enableIMEShortcuts = true;
+
+      return;
+    }
     final textEditingValue = _getCurrentTextEditingValue(selection);
     AppFlowyEditorLog.editor.debug(
       'keyboard service - attach text input service: $textEditingValue',

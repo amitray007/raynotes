@@ -28,8 +28,7 @@ class BlobMigration {
       if (!notes || !recoveries) return false;
       await store.writeMeta(blobMigrationKey, 'compact');
     }
-    await store.compactAfterBlobMigration();
-    await store.writeMeta(blobMigrationKey, 'done');
+    if (await store.compactAfterBlobMigration()) await store.writeMeta(blobMigrationKey, 'done');
     return true;
   }
 

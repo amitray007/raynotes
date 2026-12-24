@@ -28,6 +28,11 @@ class BackupRestoreCancelled implements Exception {
   const BackupRestoreCancelled();
 }
 
+/// The password typed for a locked note in a backup does not open it.
+class WrongBackupPassword extends FormatException {
+  const WrongBackupPassword() : super('The backup password is wrong.');
+}
+
 /// Encrypts locked notes with one notes password, as Notes does.
 ///
 /// A locked note keeps an envelope: AES-256-GCM over the note's document,
@@ -40,11 +45,25 @@ class NoteLocker extends ChangeNotifier {
     this.iterations = 310000,
     this.autoLockAfter = const Duration(minutes: 1),
     this.onLock,
+    this._now = DateTime.now,
   }) {
-    _lifecycle = AppLifecycleListener(
-      onPause: () => _autoLock = Timer(autoLockAfter, lockAll),
-      onResume: () => _autoLock?.cancel(),
-    );
+    _lifecycle = AppLifecycleListener(onHide: _startAutoLock, onShow: _endAutoLock);
+  }
+
+  final DateTime Function() _now;
+  DateTime? _hiddenAt;
+
+  void _startAutoLock() {
+    _hiddenAt = _now();
+    _autoLock?.cancel();
+    _autoLock = Timer(autoLockAfter, lockAll);
+  }
+
+  /// The timer stops while the system suspends the app, so the clock decides.
+  void _endAutoLock() {
+    _autoLock?.cancel();
+    final away = _now().difference(_hiddenAt ?? _now());
+    if (away >= autoLockAfter || away.isNegative) lockAll();
   }
 
   /// PBKDF2 rounds for new envelopes. Old envelopes keep their own count.
@@ -475,7 +494,7 @@ class NoteLocker extends ChangeNotifier {
         }
         key = await _findKey(lock, candidate, history);
         if (key == null && foreign()) return note;
-        if (key == null) throw const FormatException('The backup password is wrong.');
+        if (key == null) throw const WrongBackupPassword();
         backupPassword = candidate;
       }
       final document = (await open(lock, key))!;
@@ -497,9 +516,8 @@ class NoteLocker extends ChangeNotifier {
     for (final (:key, :note) in recoveries) {
       restoredRecoveries.add((key: key, note: await verify(note, recovery: true)));
     }
-    if (session != _session) {
-      throw const FormatException('The Notes password changed. Try restoring again.');
-    }
+    // Auto-lock ran while the password prompt was open.
+    if (session != _session) throw const BackupRestoreCancelled();
     return (notes: restored, recoveries: restoredRecoveries, password: state);
   }
 

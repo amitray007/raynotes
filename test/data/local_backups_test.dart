@@ -5,12 +5,27 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:raynotes/data/backup.dart';
+import 'package:raynotes/data/blobs/binary_resolver.dart';
 import 'package:raynotes/data/local_backups.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/preferences.dart';
 import 'package:raynotes/data/store.dart';
 import 'package:sembast/sembast_memory.dart';
+
+import '../support/test_blobs.dart';
+
+Map<String, Object?> _photo(String ref) => {
+  'document': {
+    'type': 'page',
+    'children': [
+      {
+        'type': 'image',
+        'data': {'url': ref},
+      },
+    ],
+  },
+};
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -125,6 +140,54 @@ void main() {
     expect(files, hasLength(localBackupLimit));
     expect(files.first.createdAt.toUtc(), first.add(const Duration(days: 6)));
     expect(files.last.createdAt.toUtc(), first.add(const Duration(days: 2)));
+  });
+
+  test('rotation keeps the last backup that holds every photo', () async {
+    final blobs = await openTestBlobs();
+    final database = await newDatabaseFactoryMemory().openDatabase('photos.db');
+    addTearDown(database.close);
+    final photos = await NotesStore.open(
+      database,
+      binaries: BinaryResolver(store: Future.value(blobs)),
+    );
+    final ref = await blobs.put(Uint8List.fromList([1, 2, 3]));
+    await photos.createNote(document: _photo(ref));
+    final local = LocalBackups(photos, directory: () async => directory);
+    await local.backupNow(first);
+    await local.backupNow(first.add(const Duration(days: 1)));
+    await blobs.delete(ref);
+    for (var day = 2; day <= 8; day++) {
+      final saved = await local.backupNow(first.add(Duration(days: day)));
+      expect(saved.missingMedia, 1);
+    }
+    final files = await local.list();
+    expect(files.map((file) => file.missingMedia), [1, 1, 1, 1, 1, 0]);
+    expect(files.last.createdAt.toUtc(), first.add(const Duration(days: 1)));
+
+    await blobs.put(Uint8List.fromList([1, 2, 3]));
+    await local.backupNow(first.add(const Duration(days: 9)));
+    expect((await local.list()).map((file) => file.missingMedia), [0, 1, 1, 1, 1]);
+  });
+
+  test('rotation keeps the only copy of a photo that was lost later', () async {
+    final blobs = await openTestBlobs();
+    final database = await newDatabaseFactoryMemory().openDatabase('two-photos.db');
+    addTearDown(database.close);
+    final photos = await NotesStore.open(
+      database,
+      binaries: BinaryResolver(store: Future.value(blobs)),
+    );
+    final local = LocalBackups(photos, directory: () async => directory);
+    for (var day = 0; day < 2; day++) {
+      final ref = await blobs.put(Uint8List.fromList([day]));
+      await photos.createNote(document: _photo(ref));
+      await local.backupNow(first.add(Duration(days: day)));
+      await blobs.delete(ref);
+    }
+    for (var day = 2; day <= 9; day++) {
+      await local.backupNow(first.add(Duration(days: day)));
+    }
+    expect((await local.list()).map((file) => file.missingMedia), [2, 2, 2, 2, 2, 1, 0]);
   });
 
   test('chosen folder persists and is used for manual and scheduled backups', () async {

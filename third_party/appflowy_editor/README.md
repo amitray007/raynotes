@@ -33,3 +33,10 @@ translations.
   `table_action.dart` leaves table node disposal to the document.
 - `table_col.dart` removes row-height listeners when their nodes leave the column or when the
   column unmounts.
+- `transaction.dart` keeps text that waits for composing in its own transaction, so an edit that is
+  refused can't reach another document. `keyboard_service_widget.dart` opens no text input for an
+  editor that is not editable.
+- `selection_commands.dart` deletes a selection that starts or ends on a block without text, keeps
+  the unselected lines nested under a removed block, and clears only the selected cells of a table.
+  `delta_input_on_replace_impl.dart` puts typed text at the caret that the deletion left.
+- `table_action.dart` changes a row or a column in one transaction, so one undo reverts it.

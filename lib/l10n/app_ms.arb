@@ -387,6 +387,9 @@
   "onLabel": "Hidup",
   "off": "Mati",
   "saveNotesAsYouType": "Simpan nota semasa anda menaip.",
+  "autoCorrection": "Autobetul",
+  "autoCorrectionMessage": "Membetulkan perkataan yang ditaip di tempat perkataan lain, seperti “form” untuk “from”. Bahasa Inggeris sahaja. Berfungsi tanpa menghantar teks anda ke mana-mana.",
+  "wordCorrected": "{word}, dibetulkan daripada {original}. Ketik untuk mengembalikan.",
   "storage": "Storan",
   "language": "Bahasa",
   "emptyRecentlyDeletedPrompt": "Kosong Baru Dipadamkan?",
@@ -563,5 +566,11 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Dikunci",
   "showAllTags": "Tunjukkan Semua",
-  "showFewerTags": "Tunjukkan Kurang"
+  "showFewerTags": "Tunjukkan Kurang",
+  "notesFileDamaged": "Sesetengah Nota Mungkin Hilang",
+  "notesFileDamagedMessage": "Fail nota pada peranti ini rosak. Anda boleh memulihkan nota yang hilang daripada sandaran dalam Tetapan.",
+  "storageFullMessage": "Storan peranti ini mungkin penuh. Kosongkan sedikit ruang, dan biarkan Raynotes terbuka sehingga selesai.",
+  "backupSkippedMedia": "Foto dan fail yang dilangkau sandaran kerana tiada pada peranti ini: {count}.",
+  "lockedNotesNeedPassword": "Nota berkunci memerlukan kata laluan yang digunakan untuk menguncinya. Anda boleh memulihkan nota lain tanpanya.",
+  "skipLockedNotes": "Langkau Nota Berkunci"
 }

@@ -16,6 +16,7 @@ import 'settings/page.dart';
 import 'settings/math_page.dart';
 import 'settings/sync_page.dart';
 import 'storage_screen.dart';
+import 'editor/typo_fixes.dart' show typoFixesSupported;
 import 'folder_editor.dart';
 import 'note_actions.dart' show showToast;
 import 'widgets/inset_group.dart';
@@ -77,6 +78,17 @@ class SettingsScreen extends StatelessWidget {
                   store.setAutoSave,
                   footer: context.l10n.saveNotesAsYouType,
                 ),
+                if (typoFixesSupported)
+                  _preference(
+                    context.l10n.autoCorrection,
+                    CupertinoIcons.textformat_abc_dottedunderline,
+                    const Color(0xff33b868),
+                    store.watchAutoCorrection,
+                    true,
+                    {true: context.l10n.onLabel, false: context.l10n.off},
+                    store.setAutoCorrection,
+                    footer: context.l10n.autoCorrectionMessage,
+                  ),
                 StreamBuilder(
                   stream: store.watchDefaultMathResults(),
                   initialData: MathResults.suggest,

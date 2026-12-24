@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raynotes/data/backup.dart';
 import 'package:raynotes/data/blobs/binary_resolver.dart';
+import 'package:raynotes/data/blobs/blob_store.dart';
 import 'package:raynotes/data/blobs/blob_store_io.dart';
 import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
@@ -41,6 +42,18 @@ Map<String, Object?> photoDocument(String base64) => {
     ],
   },
 };
+
+/// Returns the wrong bytes for one blob, as a file with a damaged block does.
+class _DamagedBlobs extends Fake implements BlobStore {
+  _DamagedBlobs(this._blobs, this._damaged);
+
+  final BlobStore _blobs;
+  final String _damaged;
+
+  @override
+  Future<Uint8List?> get(String ref) async =>
+      ref == _damaged ? Uint8List.fromList([0]) : await _blobs.get(ref);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -195,9 +208,97 @@ void main() {
     expect((await target.note(note.id))!.document, document);
     expect(await targetBlobs.get(ref), bytes);
     expect(await targetBlobs.get(attachment), [0, 17, 255, 42]);
-    await sourceBlobs.delete(ref);
+  });
+
+  test('a lost or damaged photo leaves a declared gap in the backup', () async {
+    final sourceBlobs = await openTestBlobs();
+    final sourceDb = await newDatabaseFactoryMemory().openDatabase('gap-source');
+    addTearDown(sourceDb.close);
+    final kept = await sourceBlobs.put(Uint8List.fromList([1, 2, 3]));
+    final lost = await sourceBlobs.put(Uint8List.fromList([4, 5, 6]));
+    final damaged = await sourceBlobs.put(Uint8List.fromList([7, 8, 9]));
+    await sourceBlobs.delete(lost);
+    final source = await NotesStore.open(
+      sourceDb,
+      binaries: BinaryResolver(store: Future.value(_DamagedBlobs(sourceBlobs, damaged))),
+    );
+    final notes = [
+      for (final ref in [lost, kept, damaged])
+        await source.createNote(document: photoDocument(ref)),
+    ];
+    var missing = 0;
+    final at = DateTime.utc(2026, 12, 9);
+    final text = await createBackup(source, now: at, onMissingMedia: (count) => missing = count);
+    final json = jsonDecode(text) as Map;
+    expect(missing, 2);
+    expect(json['blobs'], {kept.substring(7): 'AQID'});
+    expect(json['missingBlobs'], unorderedEquals([lost.substring(7), damaged.substring(7)]));
+    expect((await backupSize(source)).notes, 3);
+
+    final directory = await Directory.systemTemp.createTemp('raynotes-gap-test-');
+    addTearDown(() => directory.delete(recursive: true));
+    final undeclared = jsonEncode({...json}..remove('missingBlobs'));
+    for (final streamed in [false, true]) {
+      final targetBlobs = await openTestBlobs();
+      final targetDb = await newDatabaseFactoryMemory().openDatabase('gap-target-$streamed');
+      addTearDown(targetDb.close);
+      final target = await NotesStore.open(
+        targetDb,
+        binaries: BinaryResolver(store: Future.value(targetBlobs)),
+      );
+      Future<int> restore(String archive) => streamed
+          ? restoreBackupStream(
+              target,
+              Stream.value(utf8.encode(archive)),
+              temporaryDirectory: directory,
+            )
+          : restoreBackup(target, archive);
+      await expectLater(restore(undeclared), throwsFormatException);
+      expect(await target.allNotes(), isEmpty);
+      await restore(text);
+      for (final note in notes) {
+        expect((await target.note(note.id))!.document, note.document);
+      }
+      expect(await targetBlobs.list(), [kept]);
+    }
+  });
+
+  test('a restore repairs a photo file that was damaged', () async {
+    final directory = await Directory.systemTemp.createTemp('raynotes-blob-repair-');
+    addTearDown(() => directory.delete(recursive: true));
+    final blobs = await FileBlobStore.open(directory);
+    final database = await newDatabaseFactoryMemory().openDatabase('repair');
+    addTearDown(database.close);
+    final store = await NotesStore.open(
+      database,
+      binaries: BinaryResolver(store: Future.value(blobs)),
+    );
+    final ref = await blobs.put(Uint8List.fromList([1, 2, 3]));
+    await store.createNote(document: photoDocument(ref));
+    final text = await createBackup(store, now: DateTime.utc(2026));
+    final file = File('${directory.path}/blobs/${ref.substring(7)}');
+    Future<int> missing() async {
+      var count = 0;
+      await createBackup(store, now: DateTime.utc(2026), onMissingMedia: (n) => count = n);
+      return count;
+    }
+
+    await file.writeAsBytes([9, 9, 9]);
+    expect(await missing(), 1);
+    await restoreBackup(store, text);
+    expect(await file.readAsBytes(), [1, 2, 3]);
+    expect(await missing(), 0);
+
+    await file.delete();
+    await Directory(file.path).create();
+    expect(await missing(), 1, reason: 'a file that cannot be read');
+  });
+
+  test('a backup without a blob store fails instead of skipping all photos', () async {
+    final source = await open('no-blob-store', clock);
+    await source.createNote(document: photoDocument('rnblob:${'a' * 64}'));
+    await expectLater(createBackup(source, now: DateTime.utc(2026)), throwsFormatException);
     await expectLater(backupSize(source), throwsFormatException);
-    await expectLater(createBackup(source, now: at), throwsFormatException);
   });
 
   test('a version 3 backup still restores an inline photo without a blob store', () async {
@@ -362,6 +463,53 @@ void main() {
     expect(await target.sort(), NoteSort.title);
     expect(await target.appLock(), isFalse);
     expect((await target.pendingChanges()).length, greaterThanOrEqualTo(4));
+  });
+
+  test('a backup with a lost password restores the notes that are not locked', () async {
+    final source = await open('lost-password-source', clock);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    await locker.configurePassword(source, 'forgotten');
+    final folder = await source.createFolder('Work');
+    final plain = await source.createNote(
+      folderId: folder.id,
+      document: noteDocumentFromLines(['Plan']),
+    );
+    final locked = await source.createNote(document: noteDocumentFromLines(['Secret', 'Body']));
+    await locker.lockNote(source, locked);
+    final rejected = (await source.pendingChanges()).singleWhere((r) => r.key.id == locked.id);
+    await source.applyRemote([], rejectedLocks: [rejected]);
+    await locker.lockNote(source, await source.createNote());
+    final text = await createBackup(source, now: DateTime(2026, 12, 7));
+    expect((jsonDecode(text) as Map)['recoveries'], isNotEmpty);
+
+    final target = await open('lost-password-target', clock);
+    final destinationLocker = NoteLocker(iterations: 1);
+    addTearDown(destinationLocker.dispose);
+    await destinationLocker.configurePassword(target, 'current');
+    await expectLater(
+      restoreBackup(
+        target,
+        text,
+        locker: destinationLocker,
+        requestBackupPassword: (_) async => 'guess',
+      ),
+      throwsA(isA<WrongBackupPassword>()),
+    );
+    expect(await target.allNotes(), isEmpty);
+
+    expect(await restoreBackup(target, text, skipLocked: true), greaterThan(0));
+    expect((await target.allNotes()).map((note) => note.id), [plain.id]);
+    expect((await target.note(plain.id))!.folderId, folder.id);
+    expect(await target.lockRecoveries(), isEmpty);
+    // The locked notes stay restorable when the password turns up.
+    await restoreBackup(
+      target,
+      text,
+      locker: destinationLocker,
+      requestBackupPassword: (_) async => 'forgotten',
+    );
+    expect(await target.lockedNotes(), isNotEmpty);
   });
 
   test('importing again changes nothing, and the newer note wins', () async {

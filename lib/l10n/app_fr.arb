@@ -387,6 +387,9 @@
   "onLabel": "Activé",
   "off": "Désactivé",
   "saveNotesAsYouType": "Enregistrez des notes pendant que vous tapez.",
+  "autoCorrection": "Correction automatique",
+  "autoCorrectionMessage": "Corrige un vrai mot tapé à la place d’un autre, comme « form » pour « from ». Anglais uniquement. Fonctionne sans envoyer votre texte.",
+  "wordCorrected": "{word}, corrigé depuis {original}. Touchez pour rétablir.",
   "storage": "Stockage",
   "language": "Langue",
   "emptyRecentlyDeletedPrompt": "Vide Suppressions récentes ?",
@@ -563,5 +566,11 @@
   "thai": "ไทย",
   "lockedNoteStatus": "Verrouillée",
   "showAllTags": "Tout afficher",
-  "showFewerTags": "Afficher moins"
+  "showFewerTags": "Afficher moins",
+  "notesFileDamaged": "Des notes sont peut-être manquantes",
+  "notesFileDamagedMessage": "Le fichier de notes de cet appareil était endommagé. Vous pouvez restaurer les notes manquantes à partir d’une sauvegarde dans Réglages.",
+  "storageFullMessage": "L’espace de stockage de cet appareil est peut-être plein. Libérez de l’espace et gardez Raynotes ouvert d’ici là.",
+  "backupSkippedMedia": "Photos et fichiers ignorés par la sauvegarde car absents de cet appareil : {count}.",
+  "lockedNotesNeedPassword": "Les notes verrouillées nécessitent le mot de passe avec lequel elles ont été verrouillées. Vous pouvez restaurer les autres notes sans lui.",
+  "skipLockedNotes": "Ignorer les notes verrouillées"
 }

@@ -26,6 +26,9 @@ abstract class TextInputService {
 
   bool get attached;
 
+  /// Whether a key press has arrived and is not yet in the document.
+  bool get isApplying => false;
+
   void clearComposingTextRange();
 
   void updateCaretPosition(Size size, Matrix4 transform, Rect rect);
