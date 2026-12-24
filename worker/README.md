@@ -51,3 +51,26 @@ and the token. On web, load the updated app at the same origin and keep its site
 Run **Sync Now**. The updated client uploads the other queued changes and keeps conflicting
 local changes on the device. Check **Note Lock → Recover Locked Notes** for sealed drafts
 and check the notes list for local copies of rejected clear edits.
+
+## Simulation tests
+
+These tests run sync under bad conditions: repeated and lost requests, crashes, wrong clocks, and
+several devices at once. They need [Bun](https://bun.sh) and never contact a deployed Worker.
+
+`npm run test:sim` drives the Worker with [tear](https://github.com/anomalyco/tear). R2 and the
+Durable Object runtime are stand-ins in `test/sim/platform.ts`, because tear does not support R2.
+A failure prints its shortest steps and a replay command. Known bugs are skipped and counted as
+`masked`; add `-- --masks run` to see them fail.
+
+The app's own sync engine runs against the same Worker code:
+
+```bash
+npm run sim:server
+# In another terminal, at the repository root:
+RAYNOTES_SIM_URL=http://127.0.0.1:8788 flutter test test/integration/sync_simulation_test.dart
+```
+
+Set `RAYNOTES_SIM_RUNS` and `RAYNOTES_SIM_SEED` to search further. To replay a failure, pass its
+steps, for example
+`RAYNOTES_SIM_STEPS='A create; A sync; A switchServer !killAtCommit@2'`. The step and fault names
+are in `test/support/sync_simulation/step.dart`.
