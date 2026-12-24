@@ -128,18 +128,22 @@ class SyncEngine {
   /// from the beginning.
   Future<void> saveSettings(SyncSettings next) async {
     await _running;
-    final current = await settings();
     final endpoint = next.endpoint.trim();
     final token = next.token.trim();
-    if (current.endpoint != endpoint || current.token != token) {
-      _downloads?.dispose();
-      _downloads = null;
-    }
-    await _store.writeMetaEntries({_endpointKey: endpoint, _tokenKey: token});
-    if (current.endpoint != endpoint) {
-      await pullEverything();
-      await _store.markAllPending();
-    }
+    // A sync that still runs, here or in another tab, must not confirm changes for the new server.
+    await _store.runBlobJob(() async {
+      final current = await settings();
+      if (current.endpoint != endpoint || current.token != token) {
+        _downloads?.dispose();
+        _downloads = null;
+      }
+      final values = {_endpointKey: endpoint, _tokenKey: token};
+      if (current.endpoint == endpoint) {
+        await _store.writeMetaEntries(values);
+      } else {
+        await _store.markAllPending(settings: {...values, _cursorKey: ''});
+      }
+    });
     await syncNow();
   }
 
@@ -181,15 +185,19 @@ class SyncEngine {
 
   Future<void> _run() async {
     if (_disposed) return;
-    final config = await settings();
+    final configured = (await settings()).complete;
     final last = await _store.readMeta<int>(_lastSyncedKey);
     if (_disposed) return;
-    if (!config.complete) {
+    if (!configured) {
       if (_timer != null) await _purgeExpiredTrash();
       _publish(SyncStatus(SyncPhase.off, lastSyncedAt: last));
       return;
     }
-    await _store.runBlobJob(() => _syncConfigured(config, last));
+    await _store.runBlobJob(() async {
+      // The server can change while this run waits for its turn.
+      final config = await settings();
+      if (config.complete) await _syncConfigured(config, last);
+    });
   }
 
   Future<void> _syncConfigured(SyncSettings config, int? last) async {
@@ -239,10 +247,21 @@ class SyncEngine {
     }
   }
 
-  Future<Set<SyncKey>> _push(BlobDownloads downloads, ChangedFolders affected) async {
+  Future<Set<SyncKey>> _push(
+    BlobDownloads downloads,
+    ChangedFolders affected, {
+    bool retry = true,
+  }) async {
     final backend = downloads.backend;
-    final allPending = await _store.pendingChanges();
-    final blocked = await _uploadBlobs(backend, allPending);
+    var allPending = await _store.pendingChanges();
+    var blocked = await _uploadBlobs(backend, allPending);
+    final newServer = (await _store.readMeta<String>(_cursorKey) ?? '').isEmpty;
+    if (await _store.hasUnconfirmedLockUploads() || (newServer && await _store.hasSyncedLocks())) {
+      // A lock change must name the envelope on the server. Read which one that is.
+      await _pull(downloads, affected, readOnly: false, blocked: blocked);
+      allPending = await _store.pendingChanges();
+      blocked = await _uploadBlobs(backend, allPending);
+    }
     final pending = allPending.where((record) => !blocked.contains(record.key)).toList();
     if (backend is RotationSyncBackend) {
       final index = pending.indexWhere(
@@ -267,11 +286,14 @@ class SyncEngine {
           // Rotating before these unlocks land would leave old envelopes on the server.
           pending.removeWhere(notes.contains);
         } else {
+          await _store.recordLockUploads([check, ...notes]);
           try {
             await backend.rotatePassword(check, notes);
           } on SyncRotationConflict {
-            await _rejectRotation(downloads, check, affected, blocked);
-            rethrow;
+            if (await _rejectRotation(downloads, check, affected, blocked) || !retry) rethrow;
+            // No password is on the server yet, so a note there is newer. Take it and go on.
+            await _pull(downloads, affected, readOnly: false, blocked: blocked);
+            return _push(downloads, affected, retry: false);
           }
           await _store.markSynced(check.key, check.updatedAt, acceptedRevision: revision);
         }
@@ -333,6 +355,7 @@ class SyncEngine {
       for (var i = 0; i < pending.length; i += _pushBatch) {
         final batch = pending.sublist(i, min(i + _pushBatch, pending.length));
         final submitted = {for (final record in batch) record.key: record};
+        await _store.recordLockUploads(batch);
         final result = await downloads.backend.push(batch);
         var hasLockChanges = false;
         for (final accepted in result.accepted) {
@@ -373,7 +396,8 @@ class SyncEngine {
     }
   }
 
-  Future<void> _rejectRotation(
+  /// Restores the password on the server. Returns false when it has none.
+  Future<bool> _rejectRotation(
     BlobDownloads downloads,
     SyncRecord submitted,
     ChangedFolders affected,
@@ -382,13 +406,14 @@ class SyncEngine {
     final first = await downloads.backend.pull('', rewind: true);
     for (final remote in first.records.where((record) => record.key == notePasswordSyncKey)) {
       await pullEverything();
-      if (!await _store.rejectPasswordRotation(submitted, remote)) return;
+      if (!await _store.rejectPasswordRotation(submitted, remote)) return true;
       await _pull(downloads, affected, readOnly: false, blocked: blocked);
       throw const SyncException(
         'The server password is active again. Use Note Lock to recover local changes '
         'with the attempted new password.',
       );
     }
+    return false;
   }
 
   Future<void> _pull(

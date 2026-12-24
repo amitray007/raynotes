@@ -12,6 +12,7 @@ import 'package:raynotes/data/blobs/blob_gc.dart';
 import 'package:raynotes/data/blobs/blob_migration.dart';
 import 'package:raynotes/data/blobs/blob_store.dart';
 import 'package:raynotes/data/blobs/blob_store_io.dart';
+import 'package:raynotes/data/models.dart';
 import 'package:raynotes/data/note_content.dart';
 import 'package:raynotes/data/note_lock.dart';
 import 'package:raynotes/data/store.dart';
@@ -33,6 +34,15 @@ class FakeServer implements SyncBackend {
   Future<Uint8List?> Function(String id)? onDownload;
   Future<void> Function(String id)? onUpload;
   Future<void> Function()? onPush;
+
+  /// Stores the next push or rotation and loses its reply.
+  bool loseReply = false;
+
+  void _reply() {
+    if (!loseReply) return;
+    loseReply = false;
+    throw const SyncException('The reply was lost.');
+  }
 
   @override
   Future<Set<String>> missing(Set<String> ids) async {
@@ -97,9 +107,14 @@ class FakeServer implements SyncBackend {
         newer.add(existing.record);
         continue;
       }
-      records[record.key.toString()] = (record: record, rev: ++_rev);
+      final stored =
+          existing?.record.updatedAt == record.updatedAt && !_same(existing!.record, record)
+          ? _later(record)
+          : record;
+      records[record.key.toString()] = (record: stored, rev: ++_rev);
       accepted.add((key: record.key, updatedAt: record.updatedAt));
     }
+    _reply();
     return PushResult(
       accepted: accepted,
       newer: newer,
@@ -124,11 +139,50 @@ class FakeServer implements SyncBackend {
   }
 }
 
-class Device {
-  Device(this.store, this.sync);
+bool _same(SyncRecord a, SyncRecord b) => jsonEncode(a.data) == jsonEncode(b.data);
 
+SyncRecord _later(SyncRecord record) {
+  final updatedAt = record.updatedAt + 1;
+  return SyncRecord(
+    key: record.key,
+    updatedAt: updatedAt,
+    data: {...record.data, 'updatedAt': updatedAt},
+  );
+}
+
+/// A [FakeServer] that also changes the password and every locked note in one step.
+class RotatingServer extends FakeServer implements RotationSyncBackend {
+  @override
+  Future<void> rotatePassword(SyncRecord check, List<SyncRecord> notes) async {
+    const conflict = SyncRotationConflict('The locked notes changed.');
+    final current = records['$notePasswordSyncKey']?.record.data;
+    final salt = (current?['check'] as Map?)?['salt'];
+    if (salt == (check.data['check'] as Map)['salt']) return;
+    if (salt != null && check.data['previousRevision'] != salt) throw conflict;
+    for (final note in notes) {
+      final existing = records['${note.key}']?.record;
+      final base = (note.data['lock'] as Map)['rotationBase'];
+      if (existing != null &&
+          (existing.updatedAt >= note.updatedAt ||
+              (existing.data['lock'] as Map?)?['mac'] != base)) {
+        throw conflict;
+      }
+    }
+    for (final record in [check, ...notes]) {
+      records['${record.key}'] = (record: record, rev: ++_rev);
+    }
+    _reply();
+  }
+}
+
+class Device {
+  Device(this.store, this.sync, this._db);
+
+  final Database _db;
   final NotesStore store;
   final SyncEngine sync;
+
+  Future<void> forgetLockVersions() => StoreRef<String, int>('syncServerLockVersions').delete(_db);
 }
 
 void main() {
@@ -147,7 +201,7 @@ void main() {
     });
     await store.writeMeta('sync.endpoint', 'https://sync.test');
     await store.writeMeta('sync.token', 'secret');
-    return Device(store, sync);
+    return Device(store, sync, db);
   }
 
   setUp(() {
@@ -790,6 +844,23 @@ void main() {
     expect(await laptop.store.pendingChanges(), isEmpty);
   });
 
+  test('two edits with the same time end up the same on both devices', () async {
+    final phone = await device('phone');
+    final laptop = await device('laptop');
+    final note = await phone.store.createNote(document: noteDocumentFromLines(['Draft']));
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    clock += 100;
+    await phone.store.updateDocument(note.id, noteDocumentFromLines(['Phone']));
+    await laptop.store.updateDocument(note.id, noteDocumentFromLines(['Laptop']));
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    await phone.sync.syncNow();
+    final copy = (await laptop.store.note(note.id))!;
+    expect(copy.title, 'Laptop');
+    expect((await phone.store.note(note.id))!.toJson(), copy.toJson());
+  });
+
   test('pulls page through every remote change', () async {
     final phone = await device('phone');
     final laptop = await device('laptop');
@@ -953,6 +1024,190 @@ void main() {
     expect(await remote.open(copy.lock!, key), edited);
   });
 
+  group('a locked note', () {
+    late Device phone;
+    late NoteLocker locker;
+    late ({Note note, NoteKey key}) locked;
+
+    Future<Note> current() async => (await phone.store.note(locked.note.id))!;
+
+    /// The server has the edit, and the phone does not know it.
+    Future<void> editAndLoseReply() async {
+      clock += 100;
+      final edited = noteDocumentFromLines(['Note', 'Edited']);
+      expect(await locker.saveEditedNote(phone.store, locked.note, edited, locked.key), isNotNull);
+      server.loseReply = true;
+      await phone.sync.syncNow();
+      expect(phone.sync.status.value.phase, SyncPhase.failed);
+      clock += 100;
+    }
+
+    setUp(() async {
+      server = RotatingServer();
+      phone = await device('phone');
+      locker = NoteLocker(iterations: 1);
+      addTearDown(locker.dispose);
+      await locker.configurePassword(phone.store, 'old');
+      final note = await phone.store.createNote(document: noteDocumentFromLines(['Note', 'Text']));
+      locked = (await locker.lockNote(phone.store, note))!;
+      await phone.sync.syncNow();
+    });
+
+    test('stays deleted when the reply to its last edit was lost', () async {
+      await editAndLoseReply();
+      await phone.store.purgeNote(locked.note.id);
+      await phone.sync.syncNow();
+      expect((await current()).purged, isTrue);
+      expect(server.records['note/${locked.note.id}']!.record.data['purged'], isTrue);
+    });
+
+    test('stays unlocked when the reply to its last edit was lost', () async {
+      await editAndLoseReply();
+      final clear = noteDocumentFromLines(['Note', 'Unlocked']);
+      await phone.store.removeLock(locked.note.id, clear, expected: await current());
+      await phone.sync.syncNow();
+      expect((await current()).document, clear);
+      expect(server.records['note/${locked.note.id}']!.record.data['document'], clear);
+      expect(await phone.store.hasLocalSyncCopies(), isFalse);
+    });
+
+    test('takes two new passwords when the reply to the first was lost', () async {
+      expect(await locker.changePassword(phone.store, 'old', 'second'), PasswordChange.changed);
+      server.loseReply = true;
+      await phone.sync.syncNow();
+      expect(phone.sync.status.value.phase, SyncPhase.failed);
+      expect(await locker.changePassword(phone.store, 'second', 'third'), PasswordChange.changed);
+      await phone.sync.syncNow();
+      expect(phone.sync.status.value.error, isNull);
+      expect(await phone.store.hasLockRecoveries(), isFalse);
+      final stored = server.records['note/${locked.note.id}']!.record.data['lock'] as Map;
+      expect(stored['mac'], (await current()).lock!['mac']);
+      expect(await locker.unlock((await current()).lock!, 'third'), isNotNull);
+    });
+
+    test('keeps a new password after it is unlocked and locked again', () async {
+      await locker.changePassword(phone.store, 'old', 'next');
+      final clear = noteDocumentFromLines(['Note', 'Again']);
+      final unlocked = await phone.store.removeLock(
+        locked.note.id,
+        clear,
+        expected: await current(),
+      );
+      await locker.lockNote(phone.store, unlocked!);
+      await phone.sync.syncNow();
+      expect(phone.sync.status.value.error, isNull);
+      expect(await phone.store.hasLockRecoveries(), isFalse);
+      expect(await locker.unlock((await current()).lock!, 'next'), isNotNull);
+    });
+
+    test('stays deleted when the user deletes it while an edit uploads', () async {
+      clock += 100;
+      final edited = noteDocumentFromLines(['Note', 'Edited']);
+      await locker.saveEditedNote(phone.store, locked.note, edited, locked.key);
+      server.onPush = () async {
+        server.onPush = null;
+        clock += 100;
+        await phone.store.purgeNote(locked.note.id);
+      };
+      await phone.sync.syncNow();
+      await phone.sync.syncNow();
+      expect((await current()).purged, isTrue);
+      expect(server.records['note/${locked.note.id}']!.record.data['purged'], isTrue);
+    });
+
+    test('keeps unlocked text in a copy when a newer locked version replaces it', () async {
+      final laptop = await device('laptop');
+      await laptop.sync.syncNow();
+      await editAndLoseReply();
+      server.records.remove('note/${locked.note.id}');
+      final clear = noteDocumentFromLines(['Note', 'Typed after the unlock']);
+      await phone.store.removeLock(locked.note.id, clear, expected: await current());
+      clock += 100;
+      await laptop.store.setPinned(locked.note.id, true);
+      await laptop.sync.syncNow();
+      await phone.sync.syncNow();
+      expect((await current()).lock!['mac'], locked.note.lock!['mac']);
+      final copy = (await phone.store.allNotes()).singleWhere((note) => note.id != locked.note.id);
+      expect(copy.document, clear);
+    });
+
+    test('keeps text that another device typed on the server it moves to', () async {
+      final laptop = await device('laptop');
+      final first = server;
+      final other = RotatingServer()..records.addAll(server.records);
+      server = other;
+      await laptop.sync.syncNow();
+      clock += 100;
+      final typed = noteDocumentFromLines(['Note', 'Typed on the other server']);
+      final seen = await laptop.store.note(locked.note.id);
+      await laptop.store.removeLock(locked.note.id, typed, expected: seen);
+      await laptop.sync.syncNow();
+      server = first;
+      clock += 100;
+      await locker.changePassword(phone.store, 'old', 'next');
+      await phone.sync.syncNow();
+      server = other;
+      await phone.sync.saveSettings(
+        const SyncSettings(endpoint: 'https://other.test', token: 'secret'),
+      );
+      expect(phone.sync.status.value.error, isNull);
+      expect(
+        (await phone.store.allNotes()).map((note) => note.plainText),
+        contains(contains('Typed on the other server')),
+      );
+    });
+
+    test('takes a new password to a server that has the old one', () async {
+      final other = RotatingServer()..records.addAll(server.records);
+      await locker.changePassword(phone.store, 'old', 'next');
+      await phone.sync.syncNow();
+      // The earlier app version did not keep these.
+      await phone.forgetLockVersions();
+      server = other;
+      await phone.sync.saveSettings(
+        const SyncSettings(endpoint: 'https://other.test', token: 'secret'),
+      );
+      expect(phone.sync.status.value.error, isNull);
+      expect(await phone.store.hasLockRecoveries(), isFalse);
+      final stored = other.records['note/${locked.note.id}']!.record.data['lock'] as Map;
+      expect(await locker.unlock(stored.cast(), 'next'), isNotNull);
+    });
+
+    test('stays deleted when its device moves to a server that has it', () async {
+      final other = RotatingServer()..records.addAll(server.records);
+      await phone.store.purgeNote(locked.note.id);
+      await phone.sync.syncNow();
+      server = other;
+      await phone.sync.saveSettings(
+        const SyncSettings(endpoint: 'https://other.test', token: 'secret'),
+      );
+      expect((await current()).purged, isTrue);
+      expect(other.records['note/${locked.note.id}']!.record.data['purged'], isTrue);
+    });
+  });
+
+  test('a password changed before its first sync takes a newer edit and goes on', () async {
+    server = RotatingServer();
+    final phone = await device('phone');
+    final laptop = await device('laptop');
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    final note = await phone.store.createNote(document: noteDocumentFromLines(['Note']));
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    await locker.configurePassword(phone.store, 'first');
+    await locker.lockNote(phone.store, note);
+    await locker.changePassword(phone.store, 'first', 'second');
+    clock += 100;
+    await laptop.store.updateDocument(note.id, noteDocumentFromLines(['Newer']));
+    await laptop.sync.syncNow();
+    await phone.sync.syncNow();
+    expect(phone.sync.status.value.error, isNull);
+    expect(await phone.store.pendingChanges(), isEmpty);
+    expect((await phone.store.note(note.id))!.title, 'Newer');
+    expect(server.records, contains('$notePasswordSyncKey'));
+  });
+
   test('retention pulls a remote recovery before expiry, including after startup', () async {
     final phone = await device('phone');
     final laptop = await device('laptop');
@@ -970,6 +1225,33 @@ void main() {
     clock += trashRetention.inMilliseconds;
     await phone.sync.syncNow();
     expect((await phone.store.folder(folder.id))!.removed, isTrue);
+  });
+
+  test('expiry loses to an edit that this device has not seen', () async {
+    final phone = await device('phone');
+    final laptop = await device('laptop');
+    final note = await phone.store.createNote(document: noteDocumentFromLines(['Draft']));
+    final folder = await phone.store.createFolder('Saved');
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    clock += 1000;
+    await phone.store.trashNote(note.id);
+    await phone.store.removeFolder(folder.id);
+    await phone.sync.syncNow();
+    clock += 1000;
+    await laptop.store.updateDocument(note.id, noteDocumentFromLines(['Edited offline']));
+    await laptop.store.renameFolder(folder.id, 'Renamed offline');
+
+    clock += trashRetention.inMilliseconds;
+    await phone.sync.syncNow();
+    expect((await phone.store.note(note.id))!.purged, isTrue);
+    await phone.sync.syncNow();
+    await laptop.sync.syncNow();
+    await phone.sync.syncNow();
+    for (final store in [phone.store, laptop.store]) {
+      expect((await store.note(note.id))!.title, 'Edited offline');
+      expect((await store.folder(folder.id))!.name, 'Renamed offline');
+    }
   });
 
   test('periodic expiry continues without a sync backend', () async {
@@ -1017,6 +1299,28 @@ void main() {
       const SyncSettings(endpoint: 'https://other.test', token: 'secret'),
     );
     expect(server.records.keys, containsAll(first.records.keys));
+  });
+
+  test('a sync that is running in another tab does not empty the queue for a new server', () async {
+    final phone = await device('phone');
+    await phone.store.createNote(document: noteDocumentFromLines(['Kept']));
+    final first = server;
+    final second = FakeServer();
+    final otherTab = SyncEngine(phone.store, backendFactory: (_) => first);
+    addTearDown(otherTab.dispose);
+    late Future<void> switching;
+    first.onPush = () async {
+      first.onPush = null;
+      server = second;
+      switching = phone.sync.saveSettings(
+        const SyncSettings(endpoint: 'https://other.test', token: 'secret'),
+      );
+      await pumpEventQueue();
+    };
+    await otherTab.syncNow();
+    await switching;
+    expect(second.records.keys, containsAll(first.records.keys));
+    expect(await phone.store.pendingChanges(), isEmpty);
   });
 
   test('an unexpected error marks sync failed instead of escaping', () async {
