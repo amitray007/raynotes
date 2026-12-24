@@ -63,7 +63,11 @@ Future<void> onReplace(
   } else {
     await editorState.deleteSelection(selection);
     // insert the replacement
-    final insertion = replacement.toInsertion();
+    // The keyboard counts from the start of the selection. The deletion can
+    // move the caret, because a photo gives way to the start of a line.
+    final start = selection.normalized.startIndex;
+    final moved = (editorState.selection?.startIndex ?? start) - start;
+    final insertion = replacement.toInsertion(moved);
     await onInsert(
       insertion,
       editorState,
@@ -73,7 +77,7 @@ Future<void> onReplace(
 }
 
 extension on TextEditingDeltaReplacement {
-  TextEditingDeltaInsertion toInsertion() {
+  TextEditingDeltaInsertion toInsertion(int moved) {
     final text = oldText.replaceRange(
       replacedRange.start,
       replacedRange.end,
@@ -84,7 +88,10 @@ extension on TextEditingDeltaReplacement {
       oldText: text,
       textInserted: replacementText,
       insertionOffset: replacedRange.start,
-      selection: selection,
+      selection: selection.copyWith(
+        baseOffset: selection.baseOffset + moved,
+        extentOffset: selection.extentOffset + moved,
+      ),
       composing: composing,
     );
   }
