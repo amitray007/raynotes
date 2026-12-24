@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/cupertino.dart';
 
@@ -47,6 +49,73 @@ Future<void> editTable(EditorState state, TableSpot cell, TableEdit edit) async 
   }
   await Future<void>.delayed(Duration.zero);
   _placeCaret(state, path);
+}
+
+/// Rebuilds the size and cell positions of tables that do not add up, which the
+/// editor cannot draw. Undo could save such a table up to version 0.6.5. Cells
+/// are stored column by column, so their order gives the positions back. When
+/// a row is only half there, each cell still knows its column.
+void repairTables(Node root) {
+  for (final node in root.children) {
+    if (node.type == TableBlockKeys.type) {
+      _repairTable(node);
+    } else {
+      repairTables(node);
+    }
+  }
+}
+
+void _repairTable(Node table) {
+  final cells = table.children;
+  final columns = table.attributes[TableBlockKeys.colsLen];
+  if (columns is! int || columns < 1 || cells.isEmpty) return;
+  if (cells.length % columns != 0) return _fillColumns(table);
+  final rows = cells.length ~/ columns;
+  final positions = {
+    for (final cell in cells)
+      (
+        cell.attributes[TableCellBlockKeys.colPosition],
+        cell.attributes[TableCellBlockKeys.rowPosition],
+      ),
+  };
+  final complete = [
+    for (var col = 0; col < columns; col++)
+      for (var row = 0; row < rows; row++) positions.contains((col, row)),
+  ].every((found) => found);
+  if (complete && table.attributes[TableBlockKeys.rowsLen] == rows) return;
+  table.updateAttributes({TableBlockKeys.rowsLen: rows});
+  for (final (index, cell) in cells.indexed) {
+    cell.updateAttributes({
+      TableCellBlockKeys.colPosition: index ~/ rows,
+      TableCellBlockKeys.rowPosition: index % rows,
+    });
+  }
+}
+
+void _fillColumns(Node table) {
+  final columns = <int, List<Node>>{};
+  for (final cell in table.children) {
+    final column = cell.attributes[TableCellBlockKeys.colPosition];
+    if (column is! int) return;
+    (columns[column] ??= []).add(cell);
+  }
+  final rows = columns.values.map((cells) => cells.length).reduce(math.max);
+  for (final column in columns.values) {
+    for (var row = column.length; row < rows; row++) {
+      final cell = Node(type: TableCellBlockKeys.type, children: [paragraphNode()]);
+      column.last.insertAfter(cell);
+      column.add(cell);
+    }
+  }
+  table.updateAttributes({TableBlockKeys.colsLen: columns.length, TableBlockKeys.rowsLen: rows});
+  for (final (col, column) in columns.keys.toList().indexed) {
+    for (final (row, cell) in columns[column]!.indexed) {
+      cell.updateAttributes({
+        TableCellBlockKeys.colPosition: col,
+        TableCellBlockKeys.rowPosition: row,
+      });
+    }
+  }
 }
 
 /// Deletes the table; a note never ends up without a line to type in.
