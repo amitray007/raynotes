@@ -2415,5 +2415,13 @@
         "format": "decimalPattern"
       }
     }
+  },
+  "lockedNotesNeedPassword": "Locked notes need the password they were locked with. You can restore the other notes without it.",
+  "@lockedNotesNeedPassword": {
+    "description": "Message of the restore dialog after a wrong or missing password."
+  },
+  "skipLockedNotes": "Skip Locked Notes",
+  "@skipLockedNotes": {
+    "description": "Restore dialog action that restores the notes that are not locked."
   }
 }

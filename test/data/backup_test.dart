@@ -465,6 +465,53 @@ void main() {
     expect((await target.pendingChanges()).length, greaterThanOrEqualTo(4));
   });
 
+  test('a backup with a lost password restores the notes that are not locked', () async {
+    final source = await open('lost-password-source', clock);
+    final locker = NoteLocker(iterations: 1);
+    addTearDown(locker.dispose);
+    await locker.configurePassword(source, 'forgotten');
+    final folder = await source.createFolder('Work');
+    final plain = await source.createNote(
+      folderId: folder.id,
+      document: noteDocumentFromLines(['Plan']),
+    );
+    final locked = await source.createNote(document: noteDocumentFromLines(['Secret', 'Body']));
+    await locker.lockNote(source, locked);
+    final rejected = (await source.pendingChanges()).singleWhere((r) => r.key.id == locked.id);
+    await source.applyRemote([], rejectedLocks: [rejected]);
+    await locker.lockNote(source, await source.createNote());
+    final text = await createBackup(source, now: DateTime(2026, 12, 7));
+    expect((jsonDecode(text) as Map)['recoveries'], isNotEmpty);
+
+    final target = await open('lost-password-target', clock);
+    final destinationLocker = NoteLocker(iterations: 1);
+    addTearDown(destinationLocker.dispose);
+    await destinationLocker.configurePassword(target, 'current');
+    await expectLater(
+      restoreBackup(
+        target,
+        text,
+        locker: destinationLocker,
+        requestBackupPassword: (_) async => 'guess',
+      ),
+      throwsA(isA<WrongBackupPassword>()),
+    );
+    expect(await target.allNotes(), isEmpty);
+
+    expect(await restoreBackup(target, text, skipLocked: true), greaterThan(0));
+    expect((await target.allNotes()).map((note) => note.id), [plain.id]);
+    expect((await target.note(plain.id))!.folderId, folder.id);
+    expect(await target.lockRecoveries(), isEmpty);
+    // The locked notes stay restorable when the password turns up.
+    await restoreBackup(
+      target,
+      text,
+      locker: destinationLocker,
+      requestBackupPassword: (_) async => 'forgotten',
+    );
+    expect(await target.lockedNotes(), isNotEmpty);
+  });
+
   test('importing again changes nothing, and the newer note wins', () async {
     final store = await open('merge.db', clock);
     final note = await store.createNote(document: noteDocumentFromLines(['Draft']));

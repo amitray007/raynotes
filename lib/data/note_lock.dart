@@ -28,6 +28,11 @@ class BackupRestoreCancelled implements Exception {
   const BackupRestoreCancelled();
 }
 
+/// The password typed for a locked note in a backup does not open it.
+class WrongBackupPassword extends FormatException {
+  const WrongBackupPassword() : super('The backup password is wrong.');
+}
+
 /// Encrypts locked notes with one notes password, as Notes does.
 ///
 /// A locked note keeps an envelope: AES-256-GCM over the note's document,
@@ -489,7 +494,7 @@ class NoteLocker extends ChangeNotifier {
         }
         key = await _findKey(lock, candidate, history);
         if (key == null && foreign()) return note;
-        if (key == null) throw const FormatException('The backup password is wrong.');
+        if (key == null) throw const WrongBackupPassword();
         backupPassword = candidate;
       }
       final document = (await open(lock, key))!;
@@ -511,9 +516,8 @@ class NoteLocker extends ChangeNotifier {
     for (final (:key, :note) in recoveries) {
       restoredRecoveries.add((key: key, note: await verify(note, recovery: true)));
     }
-    if (session != _session) {
-      throw const FormatException('The Notes password changed. Try restoring again.');
-    }
+    // Auto-lock ran while the password prompt was open.
+    if (session != _session) throw const BackupRestoreCancelled();
     return (notes: restored, recoveries: restoredRecoveries, password: state);
   }
 

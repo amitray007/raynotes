@@ -570,5 +570,7 @@
   "notesFileDamaged": "Maaaring may Nawawalang Tala",
   "notesFileDamagedMessage": "Nasira ang file ng mga tala sa device na ito. Maaari mong i-restore ang mga nawawalang tala mula sa backup sa Mga Setting.",
   "storageFullMessage": "Maaaring puno na ang storage ng device na ito. Magbakante ng espasyo, at panatilihing bukas ang Raynotes hanggang doon.",
-  "backupSkippedMedia": "Mga larawan at file na nilaktawan ng backup dahil wala sa device na ito: {count}."
+  "backupSkippedMedia": "Mga larawan at file na nilaktawan ng backup dahil wala sa device na ito: {count}.",
+  "lockedNotesNeedPassword": "Kailangan ng mga naka-lock na tala ang password na ginamit sa pag-lock sa mga ito. Maaari mong i-restore ang ibang tala nang wala ito.",
+  "skipLockedNotes": "Laktawan ang mga Naka-lock na Tala"
 }

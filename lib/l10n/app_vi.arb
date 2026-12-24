@@ -570,5 +570,7 @@
   "notesFileDamaged": "Một số ghi chú có thể bị thiếu",
   "notesFileDamagedMessage": "Tệp ghi chú trên thiết bị này đã bị hỏng. Bạn có thể khôi phục ghi chú bị thiếu từ bản sao lưu trong Cài đặt.",
   "storageFullMessage": "Bộ nhớ của thiết bị này có thể đã đầy. Hãy giải phóng dung lượng và giữ Raynotes mở cho đến lúc đó.",
-  "backupSkippedMedia": "Số ảnh và tệp bị bỏ qua khi sao lưu vì không có trên thiết bị này: {count}."
+  "backupSkippedMedia": "Số ảnh và tệp bị bỏ qua khi sao lưu vì không có trên thiết bị này: {count}.",
+  "lockedNotesNeedPassword": "Ghi chú đã khóa cần mật khẩu đã dùng để khóa chúng. Bạn có thể khôi phục các ghi chú khác mà không cần mật khẩu đó.",
+  "skipLockedNotes": "Bỏ qua ghi chú đã khóa"
 }
