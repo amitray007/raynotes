@@ -388,7 +388,7 @@
   "off": "Aus",
   "saveNotesAsYouType": "Speichern Sie Notizen während der Eingabe.",
   "autoCorrection": "Autokorrektur",
-  "autoCorrectionMessage": "Korrigiert echte Wörter an der falschen Stelle, etwa „form“ statt „from“. Nur Englisch. Ihre Notizen bleiben auf diesem Gerät.",
+  "autoCorrectionMessage": "Korrigiert echte Wörter an der falschen Stelle, etwa „form“ statt „from“. Nur Englisch. Ihr Text wird dafür nirgendwohin gesendet.",
   "wordCorrected": "{word}, korrigiert aus {original}. Zum Zurücksetzen tippen.",
   "storage": "Speicher",
   "language": "Sprache",

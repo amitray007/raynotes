@@ -388,7 +388,7 @@
   "off": "Désactivé",
   "saveNotesAsYouType": "Enregistrez des notes pendant que vous tapez.",
   "autoCorrection": "Correction automatique",
-  "autoCorrectionMessage": "Corrige un vrai mot tapé à la place d’un autre, comme « form » pour « from ». Anglais uniquement. Vos notes restent sur cet appareil.",
+  "autoCorrectionMessage": "Corrige un vrai mot tapé à la place d’un autre, comme « form » pour « from ». Anglais uniquement. Fonctionne sans envoyer votre texte.",
   "wordCorrected": "{word}, corrigé depuis {original}. Touchez pour rétablir.",
   "storage": "Stockage",
   "language": "Langue",

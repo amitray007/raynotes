@@ -388,7 +388,7 @@
   "off": "Naka-off",
   "saveNotesAsYouType": "I-save ang mga tala habang nagta-type ka.",
   "autoCorrection": "Auto-Correction",
-  "autoCorrectionMessage": "Inaayos ang tunay na salitang na-type kapalit ng iba, tulad ng “form” para sa “from”. Ingles lang. Nananatili sa device na ito ang mga tala mo.",
+  "autoCorrectionMessage": "Inaayos ang tunay na salitang na-type kapalit ng iba, tulad ng “form” para sa “from”. Ingles lang. Gumagana nang hindi ipinapadala ang teksto mo saanman.",
   "wordCorrected": "{word}, itinama mula sa {original}. I-tap para ibalik.",
   "storage": "Storage",
   "language": "Wika",

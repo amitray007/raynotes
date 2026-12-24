@@ -189,6 +189,48 @@ void main() {
     expect(line(editor), 'I got a letter form the bank ');
   });
 
+  /// Types a line whose check waits for [ready], so edits can come first.
+  Future<(EditorState, Completer<TypoChecker>)> typeBeforeLoad(String text) async {
+    final ready = Completer<TypoChecker>();
+    final (editor, _) = open([paragraphNode(text: '')], load: () => ready.future);
+    await type(editor, text);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    return (editor, ready);
+  }
+
+  test('an undo on the next line stops a waiting check and keeps redo', () async {
+    final (editor, ready) = await typeBeforeLoad('I got a letter form the bank ');
+    await editor.insertNewLine();
+    editor.undoManager.undoStack.last.seal();
+    await type(editor, 'x');
+    editor.undoManager.undo();
+    ready.complete(checker);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(line(editor), 'I got a letter form the bank ');
+    editor.undoManager.redo();
+    expect(line(editor, 1), 'x');
+  });
+
+  test('a line made Monostyled during the check is left alone', () async {
+    final (editor, ready) = await typeBeforeLoad('I got a letter form the bank ');
+    editor.getNodeAtPath([0])!.updateAttributes({monostyledKey: true});
+    ready.complete(checker);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(line(editor), 'I got a letter form the bank ');
+  });
+
+  test('a block inserted below does not count as Return', () async {
+    final (editor, _) = open([paragraphNode(text: '')]);
+    await type(editor, 'I know it seems easy but its not');
+    await editor.apply(
+      editor.transaction
+        ..insertNode([1], paragraphNode(text: 'a photo'))
+        ..afterSelection = editor.selection,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(line(editor), 'I know it seems easy but its not');
+  });
+
   test('turned off, it neither loads nor changes anything', () async {
     var loads = 0;
     final (editor, typos) = open(
@@ -223,9 +265,9 @@ void main() {
     late TypoFixes typos;
     await tester.runAsync(() async {
       (editor, typos) = open([paragraphNode(text: '')]);
-      await type(editor, 'I got a letter form the bank ');
-      await until(() => line(editor), 'I got a letter from the bank ');
-      await type(editor, 'and ');
+      await type(editor, 'I think your right about ');
+      await until(() => line(editor), "I think you're right about ");
+      await type(editor, 'that ');
     });
     final node = editor.getNodeAtPath([0])!;
     late InlineSpan drawn;
@@ -248,15 +290,17 @@ void main() {
       if (span is TextSpan && span.recognizer != null) marked = span;
       return true;
     });
-    expect(marked?.text, 'from');
+    expect(marked?.text, "you're");
     expect(marked?.style?.decoration, TextDecoration.underline);
-    expect(marked?.semanticsLabel, 'from, corrected from form. Tap to change back.');
+    expect(marked?.semanticsLabel, "you're, corrected from your. Tap to change back.");
 
+    // Inside the longer fixed word, past the end of the word it goes back to.
+    editor.selection = Selection.collapsed(Position(path: [0], offset: 13));
     (marked!.recognizer! as TapGestureRecognizer).onTap!();
-    expect(line(editor), 'I got a letter form the bank and ');
-    expect(editor.selection!.end.offset, line(editor).length);
+    expect(line(editor), 'I think your right about that ');
+    expect(editor.selection!.end.offset, 12);
     editor.undoManager.undo();
-    expect(line(editor), 'I got a letter from the bank and ');
+    expect(line(editor), "I think you're right about that ");
     typos.dispose();
   });
 }

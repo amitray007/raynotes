@@ -125,6 +125,9 @@ class KeyboardServiceWidgetState extends State<KeyboardServiceWidget>
   void clearComposing() => textInputService.clearComposingTextRange();
 
   @override
+  bool get hasFocus => focusNode.hasFocus;
+
+  @override
   bool get hasPendingInput {
     final range = textInputService.composingTextRange;
 

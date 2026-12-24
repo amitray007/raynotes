@@ -388,7 +388,7 @@
   "off": "Pois",
   "saveNotesAsYouType": "Tallenna muistiinpanoja kirjoittaessasi.",
   "autoCorrection": "Automaattinen korjaus",
-  "autoCorrectionMessage": "Korjaa oikean sanan väärässä paikassa, kuten “form” sanan “from” tilalla. Vain englanniksi. Muistiinpanosi pysyvät tällä laitteella.",
+  "autoCorrectionMessage": "Korjaa oikean sanan väärässä paikassa, kuten “form” sanan “from” tilalla. Vain englanniksi. Toimii lähettämättä tekstiäsi minnekään.",
   "wordCorrected": "{word}, korjattu sanasta {original}. Palauta napauttamalla.",
   "storage": "Tallennustila",
   "language": "Kieli",

@@ -388,7 +388,7 @@
   "off": "Nonaktif",
   "saveNotesAsYouType": "Simpan catatan saat Anda mengetik.",
   "autoCorrection": "Koreksi Otomatis",
-  "autoCorrectionMessage": "Memperbaiki kata yang diketik di tempat kata lain, seperti “form” untuk “from”. Hanya bahasa Inggris. Catatan Anda tetap di perangkat ini.",
+  "autoCorrectionMessage": "Memperbaiki kata yang diketik di tempat kata lain, seperti “form” untuk “from”. Hanya bahasa Inggris. Bekerja tanpa mengirim teks Anda ke mana pun.",
   "wordCorrected": "{word}, dikoreksi dari {original}. Ketuk untuk mengembalikan.",
   "storage": "Penyimpanan",
   "language": "Bahasa",

@@ -388,7 +388,7 @@
   "off": "Desactivado",
   "saveNotesAsYouType": "Guarde notas mientras escribe.",
   "autoCorrection": "Autocorrección",
-  "autoCorrectionMessage": "Corrige palabras reales escritas en lugar de otras, como “form” por “from”. Solo en inglés. Sus notas no salen de este dispositivo.",
+  "autoCorrectionMessage": "Corrige palabras reales escritas en lugar de otras, como “form” por “from”. Solo en inglés. Funciona sin enviar su texto a ningún sitio.",
   "wordCorrected": "{word}, corregido de {original}. Toque para deshacer.",
   "storage": "Almacenamiento",
   "language": "Idioma",

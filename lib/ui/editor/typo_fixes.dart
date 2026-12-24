@@ -52,6 +52,7 @@ class TypoFixes {
   static const _markTime = Duration(seconds: 20);
   static final _word = RegExp(r"[A-Za-z]+(?:['’][A-Za-z]+)*");
   static final _wordEnd = RegExp(r"[A-Za-z'’]$");
+  static final _wordStart = RegExp(r'^[A-Za-z]');
   static const _proseBlocks = {
     ParagraphBlockKeys.type,
     HeadingBlockKeys.type,
@@ -137,22 +138,31 @@ class TypoFixes {
   }
 
   /// Return ends the line, so its last words can be checked too. Any other
-  /// edit ends the run.
+  /// edit, undo and redo included, ends every check.
   void _leaveLine(Transaction transaction) {
     final run = _typing;
     _typing = null;
-    if (run == null) return;
-    final kept = run.node.delta;
-    final newLine = transaction.operations.any((operation) => operation is InsertOperation);
-    if (!newLine || kept == null || kept.length != run.end) return run.stop();
     _finished?.stop();
+    _finished = null;
+    if (run == null) return;
+    if (!_isReturn(transaction, run)) return run.stop();
     _finished = run..lineEnded = true;
     _schedule(run);
   }
 
+  bool _isReturn(Transaction transaction, _TypedRun run) {
+    final caret = transaction.afterSelection;
+    return transaction.operations.any((operation) => operation is InsertOperation) &&
+        run.node.delta?.length == run.end &&
+        caret != null &&
+        caret == Selection.collapsed(Position(path: run.node.path.next));
+  }
+
+  static bool _isProse(Node node) =>
+      _proseBlocks.contains(node.type) && node.attributes[monostyledKey] != true;
+
   void _schedule(_TypedRun run) {
-    if (!enabled || !_proseBlocks.contains(run.node.type)) return;
-    if (run.node.attributes[monostyledKey] == true) return;
+    if (!enabled || !_isProse(run.node)) return;
     run.timer ??= Timer(_checkDelay, () async {
       try {
         await _check(run);
@@ -259,6 +269,9 @@ class TypoFixes {
     if (!enabled || !run.live || editor.isDisposed || !editor.editable) return false;
     if (word.end > run.end || !editor.document.isNodeAttached(run.node)) return false;
     if (run.node.delta!.slice(word.start, word.end).toPlainText() != word.text) return false;
+    if (!_isProse(run.node) || _isCodeOrLink(run.node, word)) return false;
+    // Setting the selection takes the keyboard back from Find or a dialog.
+    if (editor.service.keyboardService?.hasFocus == false) return false;
     final caret = editor.selection;
     if (caret == null || !caret.isCollapsed) return false;
     if (caret.end.path.equals(run.node.path) && caret.end.offset < word.end) return false;
@@ -301,9 +314,12 @@ class TypoFixes {
   Future<void> _swap(Node node, int start, String from, String to) async {
     final path = node.path;
     final end = start + from.length;
-    Position keep(Position at) => at.path.equals(path) && at.offset >= end
-        ? at.copyWith(offset: at.offset + to.length - from.length)
-        : at;
+    Position keep(Position at) {
+      if (!at.path.equals(path) || at.offset <= start) return at;
+      if (at.offset >= end) return at.copyWith(offset: at.offset + to.length - from.length);
+      return at.copyWith(offset: at.offset.clamp(start, start + to.length));
+    }
+
     final caret = editor.selection;
     final history = editor.undoManager.undoStack;
     if (history.isNonEmpty) history.last.seal();
@@ -333,7 +349,7 @@ class TypoFixes {
     final old = _textOf(operation.oldAttributes);
     if (old == null || old == text) return;
     for (final mark in marks) {
-      if (mark.follow(old, text)) continue;
+      if (mark.follow(old, text) && mark.standsAlone(text)) continue;
       if (undoing && text.startsWith(mark.original, mark.start)) {
         _keptWords.add(mark.original.toLowerCase());
       }
@@ -438,6 +454,11 @@ class _Mark {
     start += text.length - old.length;
     return true;
   }
+
+  /// False when letters were typed onto the word, as in "froms".
+  bool standsAlone(String text) =>
+      !TypoFixes._wordEnd.hasMatch(text.substring(0, start)) &&
+      !TypoFixes._wordStart.hasMatch(text.substring(start + replacement.length));
 
   void dispose() {
     timer?.cancel();

@@ -1582,7 +1582,7 @@
   "@autoCorrection": {
     "description": "Label in settings screen."
   },
-  "autoCorrectionMessage": "Fixes a real word typed in place of another, such as “form” for “from”. English only. Your notes stay on this device.",
+  "autoCorrectionMessage": "Fixes a real word typed in place of another, such as “form” for “from”. English only. Works without sending your text anywhere.",
   "@autoCorrectionMessage": {
     "description": "Message in settings screen."
   },

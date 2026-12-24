@@ -46,6 +46,9 @@ abstract class AppFlowyKeyboardService {
   /// holds unfinished text, or a key press is being applied.
   bool get hasPendingInput;
 
+  /// Whether the editor holds the keyboard focus.
+  bool get hasFocus;
+
   /// Closes the keyboard
   ///
   /// Used in mobile
