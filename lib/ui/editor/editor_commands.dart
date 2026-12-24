@@ -81,7 +81,7 @@ ListStyle? listStyleOf(Node? node) {
 /// turns them back into text. A divider is inserted below the line.
 Future<void> applyListStyle(EditorState state, ListStyle style) {
   if (style == ListStyle.divider) return insertDivider(state);
-  final nodes = _selectedNodes(state);
+  final nodes = _styledLines(state);
   final same = nodes.isNotEmpty && nodes.every((n) => listStyleOf(n) == style);
   return _convert(
     state,
@@ -466,8 +466,8 @@ Future<void> insertTable(EditorState state) async {
 }
 
 Future<void> _toggleType(EditorState state, String type, {Map<String, Object?> extra = const {}}) {
-  final nodes = _selectedNodes(state);
-  final allOfType = nodes.isNotEmpty && nodes.every((n) => n.type == type);
+  final lines = _styledLines(state);
+  final allOfType = lines.isNotEmpty && lines.every((n) => n.type == type);
   return _convert(state, (_) => allOfType ? (ParagraphBlockKeys.type, const {}) : (type, extra));
 }
 
@@ -475,15 +475,27 @@ Future<void> _convert(
   EditorState state,
   (String, Map<String, Object?>) Function(Node node) target,
 ) async {
-  final selection = state.selection;
-  if (selection == null) return;
-  await state.formatNode(selection, (node) {
-    final (type, attributes) = target(node);
-    return node.copyWith(
-      type: type,
-      attributes: {...attributes, ParagraphBlockKeys.delta: (node.delta ?? Delta()).toJson()},
-    );
-  });
+  final lines = _styledLines(state);
+  if (lines.isEmpty) return;
+  final transaction = state.transaction;
+  for (final line in lines) {
+    final (type, attributes) = target(line);
+    transaction.updateNodeType(line, type, {
+      ...attributes,
+      ParagraphBlockKeys.delta: line.delta!.toJson(),
+    });
+  }
+  transaction.afterSelection = transaction.beforeSelection;
+  await state.apply(transaction);
+}
+
+/// The selected lines that can take a line style. Photos, files and dividers
+/// have no text, and a table in a longer selection keeps its cells as they are.
+List<Node> _styledLines(EditorState state) {
+  final lines = _selectedNodes(state).where((node) => node.delta != null).toList();
+  final sameParent = lines.map((line) => line.parent).toSet().length < 2;
+  if (sameParent) return lines;
+  return lines.where((line) => line.parent?.type != TableCellBlockKeys.type).toList();
 }
 
 List<Node> _selectedNodes(EditorState state) {

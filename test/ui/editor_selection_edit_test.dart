@@ -1,6 +1,7 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/material.dart' show MaterialApp, Scaffold, TextEditingValue, TextSelection;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raynotes/ui/editor/editor_commands.dart';
 import 'package:raynotes/ui/editor/note_clipboard.dart';
 import 'package:raynotes/ui/editor/table_tools.dart';
 
@@ -186,6 +187,47 @@ void main() {
       ]);
       await editor.deleteSelection(_select([0], 1, [0, 1], 1));
       expect(_outline(editor), ['bulleted_list:B', '  bulleted_list:E']);
+    });
+  });
+
+  group('a line style over a selection', () {
+    test('keeps photos and tables', () async {
+      final editor = _editor([
+        _line('a'),
+        _photo(),
+        TableNode.fromList([
+          ['x', 'y'],
+        ]).node,
+        _line('b'),
+      ]);
+      final before = _outline(editor);
+      editor.selection = _select([0], 0, [3], 1);
+      await toggleChecklist(editor);
+      expect(_outline(editor), [
+        'todo_list:a',
+        ...before.sublist(1, before.length - 1),
+        'todo_list:b',
+      ]);
+      await toggleChecklist(editor);
+      expect(_outline(editor), before);
+    });
+
+    test('changes nested lines once', () async {
+      final editor = _editor([
+        _item('parent', [
+          _item('child', [_item('grandchild')]),
+        ]),
+      ]);
+      final before = _outline(editor);
+      editor.selection = _select([0], 0, [0, 0, 0], 5);
+      await toggleChecklist(editor);
+      expect(_outline(editor), [
+        'todo_list:parent',
+        '  todo_list:child',
+        '    todo_list:grandchild',
+      ]);
+      await _undoAll(editor);
+      expect(_outline(editor), before);
     });
   });
 
