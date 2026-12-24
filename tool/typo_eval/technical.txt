@@ -1,0 +1,31 @@
+# Code, links, identifiers and product words. Every change here is a wrong change.
+git push origin main
+npm run dev and open localhost:3000
+run flutter pub get then flutter run
+set the env var API_KEY in .env
+see https://example.com/form/from/their
+mail form@their.com about it
+const form = new FormData()
+call setState in initState
+rename foo_bar to fooBar
+the md file is in the lib dir
+use sudo apt install jq
+cd into src and run tsc
+ssh into the vm and tail the log
+the args are url, id and ref
+pass the ctx and the req
+sem tag v0.6.5 on main
+dart2js and wasm both work
+ask GPT or Claude for a draft
+Notion, Bear, Craft and Obsidian all do this
+the SDK min is 24
+cp the apk to the box
+diff the two json files
+ffmpeg then crf 23
+use fd and rg, not find and grep
+the ws drops after 30 s
+add a db index on user_id
+tmux, vim, zsh
+the PR has two LGTMs
+rm the old img and vid files
+hex is #1C1C1E

@@ -9,6 +9,7 @@ import '../widgets/action_menu.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
 import 'editor_surface.dart';
+import 'span_parts.dart';
 
 /// One hit of Find in Note: [length] characters at [start] of [node].
 typedef FindMatch = ({Node node, int start, int length});
@@ -224,29 +225,17 @@ class FindController extends ChangeNotifier {
 
   /// Splits [span] so the hits in the run at [offset] get a background.
   InlineSpan highlight(Node node, int offset, TextSpan span, Color all, Color active) {
-    final text = span.text;
-    final nodeMatches = _matchesByNode[node];
-    if (text == null || nodeMatches == null) return span;
-    final end = offset + text.length;
-    final parts = <TextSpan>[];
-    var at = 0;
-    for (final hit in nodeMatches) {
-      if (hit.start >= end) break;
-      if (hit.start + hit.length <= offset) continue;
-      final from = (hit.start - offset).clamp(0, text.length);
-      final to = (hit.start + hit.length - offset).clamp(0, text.length);
-      if (from > at) parts.add(TextSpan(text: text.substring(at, from)));
-      parts.add(
-        TextSpan(
-          text: text.substring(from, to),
-          style: TextStyle(backgroundColor: hit == matches[current] ? active : all),
+    return splitSpan(span, offset, [
+      for (final hit in _matchesByNode[node] ?? const <FindMatch>[])
+        (
+          start: hit.start,
+          end: hit.start + hit.length,
+          build: (text) => TextSpan(
+            text: text,
+            style: TextStyle(backgroundColor: hit == matches[current] ? active : all),
+          ),
         ),
-      );
-      at = to;
-    }
-    if (parts.isEmpty) return span;
-    if (at < text.length) parts.add(TextSpan(text: text.substring(at)));
-    return TextSpan(style: span.style, recognizer: span.recognizer, children: parts);
+    ]);
   }
 }
 

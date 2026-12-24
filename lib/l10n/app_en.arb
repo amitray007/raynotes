@@ -1578,6 +1578,22 @@
   "@saveNotesAsYouType": {
     "description": "Message in settings screen."
   },
+  "autoCorrection": "Auto-Correction",
+  "@autoCorrection": {
+    "description": "Label in settings screen."
+  },
+  "autoCorrectionMessage": "Fixes a real word typed in place of another, such as “form” for “from”. English only. Works without sending your text anywhere.",
+  "@autoCorrectionMessage": {
+    "description": "Message in settings screen."
+  },
+  "wordCorrected": "{word}, corrected from {original}. Tap to change back.",
+  "@wordCorrected": {
+    "description": "Read by screen readers on an underlined word in typo fixes.",
+    "placeholders": {
+      "word": {"type": "String"},
+      "original": {"type": "String"}
+    }
+  },
   "storage": "Storage",
   "@storage": {
     "description": "Label in settings screen."
