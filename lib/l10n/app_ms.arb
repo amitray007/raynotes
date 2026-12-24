@@ -570,5 +570,7 @@
   "notesFileDamaged": "Sesetengah Nota Mungkin Hilang",
   "notesFileDamagedMessage": "Fail nota pada peranti ini rosak. Anda boleh memulihkan nota yang hilang daripada sandaran dalam Tetapan.",
   "storageFullMessage": "Storan peranti ini mungkin penuh. Kosongkan sedikit ruang, dan biarkan Raynotes terbuka sehingga selesai.",
-  "backupSkippedMedia": "Foto dan fail yang dilangkau sandaran kerana tiada pada peranti ini: {count}."
+  "backupSkippedMedia": "Foto dan fail yang dilangkau sandaran kerana tiada pada peranti ini: {count}.",
+  "lockedNotesNeedPassword": "Nota berkunci memerlukan kata laluan yang digunakan untuk menguncinya. Anda boleh memulihkan nota lain tanpanya.",
+  "skipLockedNotes": "Langkau Nota Berkunci"
 }

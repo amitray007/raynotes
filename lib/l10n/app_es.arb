@@ -570,5 +570,7 @@
   "notesFileDamaged": "Es posible que falten notas",
   "notesFileDamagedMessage": "El archivo de notas de este dispositivo estaba dañado. Puedes restaurar las notas que falten desde una copia de seguridad en Ajustes.",
   "storageFullMessage": "Es posible que este dispositivo no tenga espacio. Libera espacio y mantén Raynotes abierto hasta entonces.",
-  "backupSkippedMedia": "Fotos y archivos omitidos en la copia porque no están en este dispositivo: {count}."
+  "backupSkippedMedia": "Fotos y archivos omitidos en la copia porque no están en este dispositivo: {count}.",
+  "lockedNotesNeedPassword": "Las notas bloqueadas necesitan la contraseña con la que se bloquearon. Puedes restaurar las demás notas sin ella.",
+  "skipLockedNotes": "Omitir notas bloqueadas"
 }

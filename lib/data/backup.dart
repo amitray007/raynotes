@@ -334,10 +334,12 @@ Map<String, Object?> _backupNote(Map<String, Object?> json) {
 
 /// Reads a backup and merges it into [store]: by id, the newer version wins.
 /// Returns how many records changed. Throws a [FormatException] when [text] is not a Raynotes backup.
+/// [skipLocked] restores the rest of a backup whose password is lost.
 Future<int> restoreBackup(
   NotesStore store,
   String text, {
   bool asNew = false,
+  bool skipLocked = false,
   NoteLocker? locker,
   Future<bool> Function()? requestCurrentPassword,
   Future<String?> Function(Note note)? requestBackupPassword,
@@ -354,6 +356,7 @@ Future<int> restoreBackup(
     readBlob: (value) async => base64Decode(value as String),
     isBlob: (value) => value is String,
     asNew: asNew,
+    skipLocked: skipLocked,
     locker: locker,
     requestCurrentPassword: requestCurrentPassword,
     requestBackupPassword: requestBackupPassword,
@@ -366,6 +369,7 @@ Future<int> _restoreBackup(
   required Future<Uint8List> Function(Object?) readBlob,
   required bool Function(Object?) isBlob,
   required bool asNew,
+  required bool skipLocked,
   required NoteLocker? locker,
   required Future<bool> Function()? requestCurrentPassword,
   required Future<String?> Function(Note note)? requestBackupPassword,
@@ -392,9 +396,14 @@ Future<int> _restoreBackup(
     notes = [
       for (final n in json['notes'] as List) Note.fromJson((n as Map).cast<String, Object?>()),
     ];
+    if (skipLocked) notes.removeWhere((note) => note.locked);
     recoveries = [
-      for (final n in (json['recoveries'] as List?) ?? const [])
-        (key: (n as Map)['recoveryId'] as String?, note: Note.fromJson(n.cast<String, Object?>())),
+      if (!skipLocked)
+        for (final n in (json['recoveries'] as List?) ?? const [])
+          (
+            key: (n as Map)['recoveryId'] as String?,
+            note: Note.fromJson(n.cast<String, Object?>()),
+          ),
     ];
     missingBlobs = {...?(json[_missingBlobsKey] as List?)?.cast<String>()};
     passwordCheck = (json['passwordCheck'] as Map?)?.cast<String, Object?>();

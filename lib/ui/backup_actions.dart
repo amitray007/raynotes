@@ -141,56 +141,112 @@ Future<void> restoreBackupFrom(
       ),
     ],
   );
-  if (mode == null || !context.mounted) return;
-  try {
-    await backup.loadLibrary();
-    Future<bool> currentPassword() async => context.mounted && await ensureNotesPassword(context);
-    Future<String?> backupPassword(Note _) async => context.mounted
-        ? promptForText(
-            context,
-            title: context.l10n.backupPassword,
-            message: context.l10n.enterTheNotesPasswordFromTheBackupMessage,
-            placeholder: context.l10n.password,
-            confirmLabel: context.l10n.restore,
-            secure: true,
-          )
-        : null;
-    final changed = kIsWeb
-        ? await backup.restoreBackup(
-            scope.store,
-            await utf8.decoder.bind(open()).join(),
-            asNew: mode == _RestoreMode.copies,
-            locker: scope.locker,
-            requestCurrentPassword: currentPassword,
-            requestBackupPassword: backupPassword,
-          )
-        : await backup.restoreBackupStream(
-            scope.store,
-            open(),
-            asNew: mode == _RestoreMode.copies,
-            locker: scope.locker,
-            requestCurrentPassword: currentPassword,
-            requestBackupPassword: backupPassword,
-          );
-    scope.sync.noteLocalChange();
-    if (context.mounted) {
-      showToast(context, changed == 0 ? context.l10n.alreadyUpToDate : context.l10n.backupRestored);
-    }
-  } on BackupRestoreCancelled {
-    return;
-  } on DeferredLoadException {
-    if (context.mounted) showToast(context, context.l10n.couldntLoadBackup);
-  } on FormatException catch (e) {
-    if (context.mounted) {
-      await showNotice(
+  if (mode == null) return;
+  var skipLocked = false;
+  while (true) {
+    if (!context.mounted) return;
+    final bool wrongPassword;
+    try {
+      final changed = await _restore(
         context,
-        title: context.l10n.couldntRestore,
-        message: backupErrorText(context.l10n, e.message),
+        open,
+        asNew: mode == _RestoreMode.copies,
+        skipLocked: skipLocked,
       );
+      scope.sync.noteLocalChange();
+      if (context.mounted) {
+        showToast(
+          context,
+          changed == 0 ? context.l10n.alreadyUpToDate : context.l10n.backupRestored,
+        );
+      }
+      return;
+    } on BackupRestoreCancelled {
+      wrongPassword = false;
+    } on WrongBackupPassword {
+      wrongPassword = true;
+    } on DeferredLoadException {
+      if (context.mounted) showToast(context, context.l10n.couldntLoadBackup);
+      return;
+    } on FormatException catch (e) {
+      if (context.mounted) {
+        await showNotice(
+          context,
+          title: context.l10n.couldntRestore,
+          message: backupErrorText(context.l10n, e.message),
+        );
+      }
+      return;
+    } catch (_) {
+      if (context.mounted) await showNotice(context, title: context.l10n.couldntRestoreBackup);
+      return;
     }
-  } catch (_) {
-    if (context.mounted) await showNotice(context, title: context.l10n.couldntRestoreBackup);
+    if (!context.mounted) return;
+    final skip = await _askToSkipLockedNotes(context, wrongPassword: wrongPassword);
+    if (skip == null) return;
+    skipLocked = skip;
   }
+}
+
+Future<int> _restore(
+  BuildContext context,
+  Stream<List<int>> Function() open, {
+  required bool asNew,
+  required bool skipLocked,
+}) async {
+  final scope = AppScope.of(context);
+  await backup.loadLibrary();
+  Future<bool> currentPassword() async => context.mounted && await ensureNotesPassword(context);
+  Future<String?> backupPassword(Note _) async => context.mounted
+      ? promptForText(
+          context,
+          title: context.l10n.backupPassword,
+          message: context.l10n.enterTheNotesPasswordFromTheBackupMessage,
+          placeholder: context.l10n.password,
+          confirmLabel: context.l10n.restore,
+          secure: true,
+        )
+      : null;
+  return kIsWeb
+      ? backup.restoreBackup(
+          scope.store,
+          await utf8.decoder.bind(open()).join(),
+          asNew: asNew,
+          skipLocked: skipLocked,
+          locker: scope.locker,
+          requestCurrentPassword: currentPassword,
+          requestBackupPassword: backupPassword,
+        )
+      : backup.restoreBackupStream(
+          scope.store,
+          open(),
+          asNew: asNew,
+          skipLocked: skipLocked,
+          locker: scope.locker,
+          requestCurrentPassword: currentPassword,
+          requestBackupPassword: backupPassword,
+        );
+}
+
+/// True restores the notes that are not locked, false asks for the password
+/// again, and null ends the restore.
+Future<bool?> _askToSkipLockedNotes(BuildContext context, {required bool wrongPassword}) {
+  void close([bool? skip]) => Navigator.of(context, rootNavigator: true).pop(skip);
+  return lg.GlassDialog.show<bool>(
+    context: context,
+    title: wrongPassword ? context.l10n.wrongPassword : context.l10n.backupPassword,
+    message: context.l10n.lockedNotesNeedPassword,
+    barrierDismissible: true,
+    actions: [
+      lg.GlassDialogAction(label: context.l10n.cancel, onPressed: close),
+      lg.GlassDialogAction(label: context.l10n.skipLockedNotes, onPressed: () => close(true)),
+      lg.GlassDialogAction(
+        label: context.l10n.tryAgainAction,
+        isPrimary: true,
+        onPressed: () => close(false),
+      ),
+    ],
+  );
 }
 
 String? backupErrorText(AppLocalizations strings, String message) => switch (message) {
