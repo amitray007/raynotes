@@ -266,6 +266,12 @@ class KeyboardServiceWidgetState extends State<KeyboardServiceWidget>
   }
 
   void _attachTextInputService(Selection selection) {
+    if (!editorState.editable) {
+      textInputService.close();
+      enableIMEShortcuts = true;
+
+      return;
+    }
     final textEditingValue = _getCurrentTextEditingValue(selection);
     AppFlowyEditorLog.editor.debug(
       'keyboard service - attach text input service: $textEditingValue',
