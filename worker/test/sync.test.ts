@@ -258,6 +258,19 @@ describe('locked writes', () => {
     expect((await store.get('note/a'))?.data).toEqual(edited.data);
   });
 
+  it('does not lock newer text again after another device unlocked the note', async () => {
+    const store = new MemoryStore();
+    await push(store, [check('old', 1, null), sealed('a', 2, 'old', 'first')], () => 1);
+    const unlocked = note('a', 4, 'typed after the unlock');
+    await push(store, [{ ...unlocked, unlockBase: 'first' }], () => 2);
+    const request = { attempt: '4'.repeat(32), check: check('next', 8, 'old') };
+    await expect(rotate(store, { ...request, records: [sealed('a', 9, 'next', 'rotated', 'first')] }, () => 3))
+      .rejects.toThrow(RotationConflict);
+    expect((await store.get('note/a'))?.data).toEqual(unlocked.data);
+    // Without a base, the device itself locked the note that the server holds.
+    await rotate(store, { ...request, records: [sealed('a', 9, 'next', 'rotated')] }, () => 4);
+  });
+
   it('lets legacy clients update an existing key and plain notes after a revision is enabled', async () => {
     const store = new MemoryStore();
     await push(store, [check('current', 1, null), sealed('a', 2, 'current', 'initial')], () => 1);
@@ -309,6 +322,20 @@ describe('pull', () => {
     const second = await pull(store, first.cursor, false);
     expect(second.records).toEqual([]);
     expect(second.cursor).toBe(first.cursor);
+  });
+
+  it('moves the later of two edits with the same time ahead of the first', async () => {
+    const store = new MemoryStore();
+    await push(store, [note('a', 5, 'phone')], () => 1);
+    const { cursor } = await pull(store, '', true);
+    expect((await push(store, [note('a', 5, 'laptop')], () => 2)).accepted).toEqual([
+      { key: 'note/a', updatedAt: 5 },
+    ]);
+    const { records } = await pull(store, cursor, false);
+    expect(records).toMatchObject([{ updatedAt: 6, data: { updatedAt: 6, title: 'laptop' } }]);
+    // The laptop repeats a push whose reply it never saw.
+    const repeated = await push(store, [note('a', 5, 'laptop')], () => 3);
+    expect(repeated).toMatchObject({ accepted: [], newer: records });
   });
 
   it('a rewind re-reads the clock-skew window but never moves the cursor back', async () => {
@@ -769,6 +796,28 @@ describe('push queue', () => {
     expect(JSON.parse(String(objects.get('records/note/untouched')?.value))).toEqual(unlocked);
     expect(await sweep()).toEqual({ pages: 3, rewritten: 0, removedStages: 0 });
     expect(objects.get('records/note/purged')?.httpEtag).toBe(tombstoneTag);
+  });
+
+  it('gives later revisions to later writes when the clock steps back', async () => {
+    const ledger = new Map<string, unknown>();
+    const storage = {
+      get: async (key: string) => ledger.get(key),
+      put: async (key: string, value: unknown) => ledger.set(key, value),
+      delete: async (key: string) => ledger.delete(key),
+    } as unknown as DurableObjectStorage;
+    const { bucket } = memoryBucket();
+    // This record is from a Worker version that did not keep its last revision.
+    await push(new R2RecordStore(bucket), [note('a', 1)], () => 9000);
+    const store = new R2RecordStore(bucket, storage);
+    const { cursor } = await pull(store, '', false);
+    await push(store, [note('b', 1), note('c', 1)], () => 1000);
+    const next = await pull(store, cursor, false);
+    expect(next.records.map(({ key }) => key)).toEqual(['note/b', 'note/c']);
+    const change = check('first', 2, null);
+    await rotate(store, { attempt: '5'.repeat(32), check: change, keys: [] }, () => 1000);
+    await push(store, [note('d', 1)], () => 1000);
+    expect((await pull(store, next.cursor, false)).records.map(({ key }) => key)).toEqual(['note/d']);
+    expect((await store.get('note/d'))!.rev).toBeGreaterThan((await store.get(change.key))!.rev);
   });
 
   it('uses the observed R2 version so a late write cannot replace a concurrent lock', async () => {

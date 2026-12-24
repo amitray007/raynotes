@@ -59,8 +59,7 @@ several devices at once. They need [Bun](https://bun.sh) and never contact a dep
 
 `npm run test:sim` drives the Worker with [tear](https://github.com/anomalyco/tear). R2 and the
 Durable Object runtime are stand-ins in `test/sim/platform.ts`, because tear does not support R2.
-A failure prints its shortest steps and a replay command. Known bugs are skipped and counted as
-`masked`; add `-- --masks run` to see them fail.
+A failure prints its shortest steps and a replay command.
 
 The app's own sync engine runs against the same Worker code:
 

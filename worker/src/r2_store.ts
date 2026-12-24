@@ -2,6 +2,7 @@ import { BadRequest, isObject, publicRecord, WriteConflict, type IndexEntry, typ
 
 const PREFIX = 'records/';
 const IN_FLIGHT = 'inFlightR2Write';
+const LAST_REVISION = 'lastRevision';
 const BATCH_PREFIX = 'legacy-push/';
 const BATCH_MARKER = BATCH_PREFIX + 'marker';
 const SCRUB_PAGE_SIZE = 16;
@@ -134,6 +135,15 @@ export class R2RecordStore implements RecordStore {
     const batch = await this.readBatch();
     if (batch?.marker.entries.length) await this.finishBatch(batch.marker, batch.etag);
     this.batch = Promise.resolve(null);
+  }
+
+  async reserveRevisions(from: number, count: number): Promise<number> {
+    if (!this.writer) return from;
+    const last = await this.writer.get<number>(LAST_REVISION) ??
+      (await this.index()).reduce((highest, { rev }) => Math.max(highest, rev), 0);
+    const first = Math.max(from, last + 1);
+    await this.writer.put(LAST_REVISION, first + count - 1);
+    return first;
   }
 
   async putBatch(writes: Iterable<{ record: StoredRecord; existing: StoredRecord | null }>): Promise<void> {
