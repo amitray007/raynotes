@@ -40,11 +40,25 @@ class NoteLocker extends ChangeNotifier {
     this.iterations = 310000,
     this.autoLockAfter = const Duration(minutes: 1),
     this.onLock,
+    this._now = DateTime.now,
   }) {
-    _lifecycle = AppLifecycleListener(
-      onPause: () => _autoLock = Timer(autoLockAfter, lockAll),
-      onResume: () => _autoLock?.cancel(),
-    );
+    _lifecycle = AppLifecycleListener(onHide: _startAutoLock, onShow: _endAutoLock);
+  }
+
+  final DateTime Function() _now;
+  DateTime? _hiddenAt;
+
+  void _startAutoLock() {
+    _hiddenAt = _now();
+    _autoLock?.cancel();
+    _autoLock = Timer(autoLockAfter, lockAll);
+  }
+
+  /// The timer stops while the system suspends the app, so the clock decides.
+  void _endAutoLock() {
+    _autoLock?.cancel();
+    final away = _now().difference(_hiddenAt ?? _now());
+    if (away >= autoLockAfter || away.isNegative) lockAll();
   }
 
   /// PBKDF2 rounds for new envelopes. Old envelopes keep their own count.
