@@ -569,5 +569,6 @@
   "showFewerTags": "Mostra meno",
   "notesFileDamaged": "Alcune note potrebbero mancare",
   "notesFileDamagedMessage": "Il file delle note su questo dispositivo era danneggiato. Puoi ripristinare le note mancanti da un backup in Impostazioni.",
-  "storageFullMessage": "Lo spazio di archiviazione di questo dispositivo potrebbe essere esaurito. Libera spazio e tieni aperto Raynotes fino ad allora."
+  "storageFullMessage": "Lo spazio di archiviazione di questo dispositivo potrebbe essere esaurito. Libera spazio e tieni aperto Raynotes fino ad allora.",
+  "backupSkippedMedia": "Foto e file esclusi dal backup perché non presenti su questo dispositivo: {count}."
 }

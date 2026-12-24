@@ -569,5 +569,6 @@
   "showFewerTags": "Tunjukkan Kurang",
   "notesFileDamaged": "Sesetengah Nota Mungkin Hilang",
   "notesFileDamagedMessage": "Fail nota pada peranti ini rosak. Anda boleh memulihkan nota yang hilang daripada sandaran dalam Tetapan.",
-  "storageFullMessage": "Storan peranti ini mungkin penuh. Kosongkan sedikit ruang, dan biarkan Raynotes terbuka sehingga selesai."
+  "storageFullMessage": "Storan peranti ini mungkin penuh. Kosongkan sedikit ruang, dan biarkan Raynotes terbuka sehingga selesai.",
+  "backupSkippedMedia": "Foto dan fail yang dilangkau sandaran kerana tiada pada peranti ini: {count}."
 }

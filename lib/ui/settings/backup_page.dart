@@ -17,6 +17,12 @@ import 'page.dart';
 String _backupDate(BuildContext context, DateTime date) =>
     context.dateFormat('yMMMd').add_jm().format(date);
 
+String? _gaps(BuildContext context, LocalBackup backup) => backupGaps(
+  context.l10n,
+  omittedDrafts: backup.omittedDrafts,
+  missingMedia: backup.missingMedia,
+);
+
 class BackupPage extends StatelessWidget {
   const BackupPage({super.key});
 
@@ -134,7 +140,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
     setState(() => _saving = true);
     try {
       final saved = await _backups!.backupNow(DateTime.now());
-      if (mounted) await announceBackupSaved(context, saved.omittedDrafts);
+      if (mounted) await announceBackupSaved(context, _gaps(context, saved));
     } on FormatException catch (e) {
       if (mounted) {
         await showNotice(
@@ -272,7 +278,6 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
         future: _files,
         builder: (_, snap) {
           final latest = snap.data?.firstOrNull;
-          final omittedDrafts = latest?.omittedDrafts ?? 0;
           final status = snap.hasError
               ? context.l10n.unavailable
               : latest != null
@@ -282,7 +287,7 @@ class _LocalBackupPageState extends State<_LocalBackupPage> {
               : null;
           return InsetGroup(
             separatorIndent: 16,
-            footer: omittedDrafts > 0 ? backupDraftNotice(context.l10n, omittedDrafts) : null,
+            footer: latest == null ? null : _gaps(context, latest),
             children: [
               ListRow(title: context.l10n.lastBackup, value: status, chevron: false),
               ListRow(
@@ -354,9 +359,7 @@ class _RestorePageState extends State<_RestorePage> {
             for (final file in snap.requireData)
               ListRow(
                 title: context.dateFormat('yMMMd').add_jms().format(file.createdAt),
-                subtitle: file.omittedDrafts == 0
-                    ? null
-                    : backupDraftNotice(context.l10n, file.omittedDrafts),
+                subtitle: _gaps(context, file),
                 onTap: _restoring ? null : () => _restore(file),
               ),
         ],

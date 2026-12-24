@@ -569,5 +569,6 @@
   "showFewerTags": "Daha Az Göster",
   "notesFileDamaged": "Bazı Notlar Eksik Olabilir",
   "notesFileDamagedMessage": "Bu cihazdaki not dosyası hasarlıydı. Eksik notları Ayarlar’daki bir yedekten geri yükleyebilirsiniz.",
-  "storageFullMessage": "Bu cihazın depolama alanı dolmuş olabilir. Yer açın ve o zamana kadar Raynotes’u açık tutun."
+  "storageFullMessage": "Bu cihazın depolama alanı dolmuş olabilir. Yer açın ve o zamana kadar Raynotes’u açık tutun.",
+  "backupSkippedMedia": "Bu cihazda olmadığı için yedeklemede atlanan fotoğraf ve dosya sayısı: {count}."
 }

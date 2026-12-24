@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show compute;
 
 import 'blob_store_io.dart'
     if (dart.library.js_interop) 'blob_store_web.dart'
@@ -51,6 +52,11 @@ class BlobJobQueue {
     return result;
   }
 }
+
+/// [blobIdFor] without a long stall of the UI for a large blob.
+Future<String> hashBlob(Uint8List bytes) => bytes.length >= 1024 * 1024
+    ? compute(blobIdFor, bytes, debugLabel: 'Hash note media')
+    : blobIdFor(bytes);
 
 Future<String> blobIdFor(Uint8List bytes) async =>
     (await Sha256().hash(bytes)).bytes.map((byte) => byte.toRadixString(16).padLeft(2, '0')).join();
