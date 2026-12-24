@@ -48,6 +48,15 @@ class Transaction {
   // mark needs to be composed
   bool markNeedsComposing = false;
 
+  /// We use this map to cache the delta waiting to be composed.
+  ///
+  /// This is for make calling the below function as chained.
+  /// For example, transaction..deleteText(..)..insertText(..);
+  ///
+  /// It belongs to one transaction. A rejected or failed transaction must not
+  /// leave its text for the next edit in another document.
+  final Map<Node, List<Delta>> _composeMap = {};
+
   /// Inserts the [Node] at the given [Path].
   void insertNode(
     Path path,
@@ -212,12 +221,6 @@ class Transaction {
 }
 
 extension TextTransaction on Transaction {
-  /// We use this map to cache the delta waiting to be composed.
-  ///
-  /// This is for make calling the below function as chained.
-  /// For example, transaction..deleteText(..)..insertText(..);
-  static final Map<Node, List<Delta>> _composeMap = {};
-
   /// Inserts the [text] at the given [index].
   ///
   /// If the [attributes] is null, the attributes of the previous character will be used.
